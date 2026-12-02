@@ -1,0 +1,69 @@
+import { useRef } from 'react';
+import { articles, copy, services as expertise } from '../content';
+import type { ArticleKey, PageKey, ServiceKey } from '../content';
+import { corridors } from '../config/corridors';
+import { createPreviewServices } from '../core/services';
+import type { PublicServices } from '../core/services';
+import { ArticlePage, News, ServiceCards, ServicePage } from './components/editorial';
+import { About, Faq, InstitutionDetail, LegalPage } from './components/institutional';
+import { Home } from './components/home';
+import { InquiryForm } from './components/inquiry';
+import { Footer, Header } from './components/layout';
+import { PageSection } from './components/shared';
+import { CorridorDirectory, Simulator, Transfers } from './components/transfers';
+import { Account } from './components/transferRequest';
+import type { PageProps } from './components/types';
+import { useSectionMotion } from './useSectionMotion';
+
+const previewServices = createPreviewServices(corridors);
+type AppProps = PageProps & { services?: PublicServices };
+
+function isExpertise(page: PageKey): page is ServiceKey {
+  return Object.prototype.hasOwnProperty.call(expertise, page);
+}
+
+export function isArticle(page: PageKey): page is ArticleKey {
+  return Object.prototype.hasOwnProperty.call(articles, page);
+}
+
+function PageContent({ lang, page, services }: PageProps & { services: PublicServices }) {
+  const c = copy[lang];
+  if (isExpertise(page)) return <ServicePage lang={lang} page={page} />;
+  if (isArticle(page)) return <ArticlePage lang={lang} page={page} />;
+
+  switch (page) {
+    case 'home': return <Home lang={lang} />;
+    case 'about': return <About lang={lang} />;
+    case 'history':
+    case 'mission':
+    case 'vision': return <InstitutionDetail lang={lang} page={page} />;
+    case 'expertise': return <PageSection label="SIRAX" title={c.expertise} intro={c.serviceIntro}>
+      <ServiceCards lang={lang} />
+    </PageSection>;
+    case 'transfers': return <Transfers lang={lang} />;
+    case 'corridors': return <CorridorDirectory lang={lang} records={corridors} />;
+    case 'simulator': return <Simulator lang={lang} records={corridors} services={services} />;
+    case 'news': return <News lang={lang} />;
+    case 'contact':
+    case 'consult': return <InquiryForm lang={lang} consult={page === 'consult'} services={services} />;
+    case 'faq': return <Faq lang={lang} />;
+    case 'legal':
+    case 'privacy':
+    case 'cookies':
+    case 'terms':
+    case 'serviceTerms': return <LegalPage lang={lang} page={page} />;
+    case 'request':
+    case 'login':
+    case 'register': return <Account lang={lang} page={page} />;
+  }
+}
+
+export function App({ lang, page, services = previewServices }: AppProps) {
+  const main = useRef<HTMLElement>(null);
+  useSectionMotion(main);
+  return <>
+    <Header lang={lang} page={page} />
+    <main id="main" tabIndex={-1} ref={main}><PageContent lang={lang} page={page} services={services} /></main>
+    <Footer lang={lang} />
+  </>;
+}

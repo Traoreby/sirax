@@ -1,0 +1,26 @@
+dist/
+node_modules/
+.preview/
+
+# Local configuration, credentials and database exports
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+.netrc
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.dump
+*.backup
+*.sqlite*
+*.log
+/backups/
+/exports/
+/supabase/.branches/
+/supabase/.temp/

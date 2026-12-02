@@ -1,0 +1,67 @@
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const dist = new URL('../dist/', import.meta.url);
+const src = new URL('../src/', import.meta.url);
+const serverBundle = new URL('../node_modules/.cache/sirax/render.cjs', import.meta.url);
+const rawOrigin = process.env.SIRAX_SITE_URL;
+const siteUrl = rawOrigin ? new URL(rawOrigin) : null;
+if (siteUrl && (!['https:', 'http:'].includes(siteUrl.protocol) || siteUrl.href !== siteUrl.origin + '/')) {
+  throw new Error('SIRAX_SITE_URL must be an HTTP(S) origin.');
+}
+const origin = siteUrl?.origin;
+
+const source = name => fileURLToPath(new URL(name, src));
+await Promise.all([
+  build({
+    entryPoints: [source('web/render.tsx')],
+    outfile: fileURLToPath(serverBundle),
+    bundle: true,
+    packages: 'external',
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs'
+  }),
+  build({
+    entryPoints: [source('web/client.tsx')],
+    outfile: fileURLToPath(new URL('assets/client.js', dist)),
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    target: 'es2022',
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    legalComments: 'inline'
+  })
+]);
+const { render, url, pages, locales, isIndexable } = (await import(serverBundle.href)).default;
+
+async function write(relativePath, value) {
+  const target = new URL(relativePath, dist);
+  await mkdir(new URL('./', target), { recursive: true });
+  await writeFile(target, value);
+}
+
+const routes = [];
+for (const lang of locales) {
+  for (const key of pages) {
+    const route = url(lang, key);
+    routes.push(route);
+    await write(join(route.slice(1), 'index.html').replaceAll('\\', '/'), render(lang, key, origin));
+  }
+}
+
+await cp(new URL('assets/', src), new URL('assets/', dist), { recursive: true });
+await cp(new URL('styles.css', src), new URL('assets/styles.css', dist));
+await Promise.all(['assets/content.js', 'assets/corridors.js'].map(file => rm(new URL(file, dist), { force: true })));
+
+await write('index.html', render('fr', 'home', origin, true));
+if (origin) {
+  const indexable = pages.filter(isIndexable);
+  const entries = locales.flatMap(lang => indexable.map(key => `<url><loc>${origin}${url(lang, key)}</loc></url>`)).join('\n');
+  await write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>\n`);
+}
+if (!origin) await rm(new URL('sitemap.xml', dist), { force: true });
+await write('robots.txt', origin ? `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
+console.log(`SIRAX · ${routes.length} localized pages in dist/`);

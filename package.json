@@ -1,0 +1,27 @@
+{
+  "name": "sirax-public",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.core.json && tsc --noEmit",
+    "test": "node --test",
+    "design-system": "node scripts/design-system.mjs",
+    "start": "node scripts/serve.mjs",
+    "dev": "npm run build && npm start"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
