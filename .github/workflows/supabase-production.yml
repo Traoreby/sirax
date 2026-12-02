@@ -1,0 +1,159 @@
+name: Supabase Production
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Déployer Supabase Production
+    needs: ci
+    if: ${{ github.repository == 'Traoreby/sirax' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: sirax-supabase-production
+      queue: max
+    defaults:
+      run:
+        shell: bash
+    env:
+      SUPABASE_CLI_VERSION: '2.75.0'
+      VERIFIED_PROJECT_REF: ntonjvdvgrmqbzlcrlqy
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Vérifier l’activation et la cible
+        id: gate
+        env:
+          DEPLOY_ENABLED: ${{ vars.SIRAX_PRODUCTION_DEPLOY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$DEPLOY_ENABLED" != true ]]; then
+            echo 'Déploiement désactivé. Aucune opération sur Supabase.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$SUPABASE_PROJECT_REF" != "$VERIFIED_PROJECT_REF" ]]; then
+            echo '::error::SUPABASE_PROJECT_REF diffère du projet Production SIRAX vérifié.'
+            exit 1
+          fi
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo 'Déploiement ignoré. Un commit plus récent est présent sur main.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo 'deploy=true' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: steps.gate.outputs.deploy == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la référence dans la configuration Supabase
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          if ! grep -Fxq "project_id = \"$SUPABASE_PROJECT_REF\"" supabase/config.toml; then
+            echo '::error::La référence Production ne correspond pas à supabase/config.toml.'
+            exit 1
+          fi
+
+      - name: Installer la CLI Supabase vérifiée
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          archive="$RUNNER_TEMP/supabase_linux_amd64.tar.gz"
+          bin="$RUNNER_TEMP/sirax-cli"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            "https://github.com/supabase/cli/releases/download/v${SUPABASE_CLI_VERSION}/supabase_linux_amd64.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' 'e5597462f865d5ac72af0453358e37ecb0d85962ad6914a114a53de847303bde' "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$bin" supabase
+          [[ $("$bin/supabase" --version) == "$SUPABASE_CLI_VERSION" ]]
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Identifier les fonctions à déployer
+        if: steps.gate.outputs.deploy == 'true'
+        id: functions
+        run: |
+          shopt -s nullglob
+          functions=()
+          for directory in supabase/functions/*/; do
+            slug=${directory%/}
+            slug=${slug##*/}
+            [[ "$slug" != _* ]] || continue
+            if [[ ! "$slug" =~ ^[a-z][a-z0-9-]*$ || ! -f "$directory/index.ts" ]]; then
+              echo '::error::Chaque fonction SIRAX doit avoir un nom valide et un fichier index.ts.'
+              exit 1
+            fi
+            functions+=("$slug")
+          done
+          printf 'names=%s\n' "${functions[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Lier la CLI et vérifier l’historique avant application
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
+            echo '::error::Les secrets Supabase de l’environnement production sont requis.'
+            exit 1
+          fi
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          if [[ ! -f supabase/.temp/project-ref || $(<supabase/.temp/project-ref) != "$SUPABASE_PROJECT_REF" ]]; then
+            echo '::error::La liaison CLI ne correspond pas au projet Production SIRAX.'
+            exit 1
+          fi
+          supabase migration list --linked
+          supabase db push --linked --dry-run
+
+      - name: Appliquer et vérifier les migrations
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          supabase db push --linked --yes
+          supabase migration list --linked
+          result=$(supabase db push --linked --dry-run 2>&1)
+          printf '%s\n' "$result"
+          if ! grep -Fxq 'Remote database is up to date.' <<< "$result"; then
+            echo '::error::La CLI ne confirme pas que les migrations sont à jour.'
+            exit 1
+          fi
+          echo 'Migrations PostgreSQL à jour.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Déployer et vérifier les Edge Functions
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          FUNCTION_NAMES: ${{ steps.functions.outputs.names }}
+        run: |
+          if [[ -z "$FUNCTION_NAMES" ]]; then
+            echo 'Aucune Edge Function versionnée dans ce commit.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read -r -a functions <<< "$FUNCTION_NAMES"
+          for name in "${functions[@]}"; do
+            supabase functions deploy "$name" --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          done
+          remote=$(supabase functions list --project-ref "$SUPABASE_PROJECT_REF" --output json)
+          for name in "${functions[@]}"; do
+            if ! jq -e --arg slug "$name" 'any(.[]; .slug == $slug and .status == "ACTIVE")' <<< "$remote" > /dev/null; then
+              echo "::error::La fonction $name ne figure pas dans les fonctions actives."
+              exit 1
+            fi
+            printf 'Fonction active : `%s`\n' "$name" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Signaler un échec de déploiement
+        if: failure()
+        run: |
+          echo '::error::Déploiement Supabase en échec. Consulter la première étape en erreur avant de relancer.'
+          echo 'Échec du déploiement. Des étapes précédentes peuvent déjà avoir été appliquées.' >> "$GITHUB_STEP_SUMMARY"

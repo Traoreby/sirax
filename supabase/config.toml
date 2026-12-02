@@ -1,0 +1,7 @@
+project_id = "ntonjvdvgrmqbzlcrlqy"
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false

@@ -1,4 +1,4 @@
-begin;
+-- Supabase CLI runs this file and records its migration version in one batch.
 
 create role sirax_owner nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
 create role sirax_transfer nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
@@ -81,5 +81,3 @@ alter table sirax_private.contact_requests owner to sirax_owner;
 alter table sirax_private.consultation_requests owner to sirax_owner;
 alter table sirax_private.transfer_requests owner to sirax_owner;
 alter table sirax_private.notification_logs owner to sirax_owner;
-
-commit;
