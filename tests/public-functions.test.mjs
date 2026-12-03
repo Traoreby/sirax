@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -58,6 +60,37 @@ test('matches all four official tariff directions while the application declines
   assert.deepEqual(await services.getEstimate({ ...choice, from: 'FR', to: 'US', send: 'EUR', receive: 'USD' }),
     { status: 'unavailable', reason: 'corridor-not-configured' });
   assert.deepEqual(estimate([record], choice, tariffCorridors), { status: 'unavailable', reason: 'corridor-inactive' });
+});
+
+test('the public tariff page renders the four simulator schedules in French and English', async () => {
+  const { outputFiles: [server] } = await build({
+    absWorkingDir: root, entryPoints: ['src/web/render.tsx'], bundle: true,
+    format: 'cjs', platform: 'node', packages: 'external', write: false
+  });
+  const module = { exports: {} };
+  runInNewContext(server.text, { module, exports: module.exports, require: createRequire(import.meta.url) });
+  const { render } = module.exports;
+  const labels = {
+    fr: ['UEMOA', 'Asie', 'Reste du monde'],
+    en: ['WAEMU', 'Asia', 'Rest of world']
+  };
+  for (const lang of ['fr', 'en']) {
+    const [uemoa, asia, restOfWorld] = labels[lang];
+    const zones = { uemoa, asia, restOfWorld };
+    const format = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
+    const html = render(lang, 'corridors');
+    const table = html.match(/<table>(.*?)<\/table>/s)?.[1];
+    assert.ok(table, `Missing official tariff table for ${lang}`);
+    assert.equal([...table.matchAll(/<th scope="row">/g)].length, tariffCases.length);
+    for (const [selection] of tariffCases) {
+      const tariff = findTariff(tariffCorridors, selection.from, selection.to);
+      const minimum = format.format(tariff.minBasisPoints / 10_000);
+      const commission = tariff.maxBasisPoints === undefined ? minimum :
+        `${minimum} – ${format.format(tariff.maxBasisPoints / 10_000)}`;
+      assert.ok(table.includes(`${zones[tariff.fromZone]} → ${zones[tariff.toZone]}</th><td>${commission}</td>`));
+    }
+    assert.match(html, lang === 'fr' ? /estimations chiffrées restent indisponibles/ : /Monetary estimates remain unavailable/);
+  }
 });
 
 test('computes both fixed percentages with approved test rates and keeps fees separate', () => {

@@ -41,7 +41,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
       <ServiceCards lang={lang} />
     </PageSection>;
     case 'transfers': return <Transfers lang={lang} />;
-    case 'corridors': return <CorridorDirectory lang={lang} records={corridors} />;
+    case 'corridors': return <CorridorDirectory lang={lang} records={corridors} tariffs={tariffCorridors} />;
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
     case 'news': return <News lang={lang} />;
     case 'contact':

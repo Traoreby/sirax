@@ -36,17 +36,29 @@ export function Transfers({ lang }: LocaleProps) {
 
 type CorridorProps = LocaleProps & { records: readonly Corridor[] };
 
-export function CorridorDirectory({ lang, records }: CorridorProps) {
+type TariffProps = CorridorProps & { tariffs: readonly TariffCorridor[] };
+
+export function CorridorDirectory({ lang, records, tariffs }: TariffProps) {
   const c = copy[lang];
   const s = secondaryCopy[lang];
+  const m = interactionCopy[lang];
   const published = approvedCorridors(records);
   const rateFormat = new Intl.NumberFormat(lang, { maximumSignificantDigits: 17 });
   const money = (value: number, currency: string) =>
     new Intl.NumberFormat(lang, { style: 'currency', currency, currencyDisplay: 'code' }).format(value);
-  return <PageSection label={c.international} title={c.corridors} intro={published.length ? s.approvedIntro : c.availability}>
+  return <PageSection label={c.international} title={c.corridors} intro={s.tariffAvailability}>
     <div className="secondary-layout">
       <div className="prose">
+        <section><div className="table-scroll" role="region" aria-label={s.officialTariffs} tabIndex={0}><table>
+          <caption>{s.officialTariffs}</caption><thead><tr>
+            <th scope="col">{m.tariffDirection}</th><th scope="col">{m.siraxCommission}</th>
+          </tr></thead><tbody>{tariffs.map(tariff => <tr key={`${tariff.fromZone}-${tariff.toZone}`}>
+            <th scope="row">{`${m.zones[tariff.fromZone]} → ${m.zones[tariff.toZone]}`}</th>
+            <td>{formatTariffCommission(lang, tariff)}</td>
+          </tr>)}</tbody>
+        </table></div></section>
         <section><h2>{s.approved}</h2>
+          {published.length ? <p>{s.approvedIntro}</p> : null}
           {published.length ? <div className="table-scroll" role="region" aria-label={s.approved} tabIndex={0}><table>
             <caption>{s.approvedCaption}</caption><thead><tr>
               {[c.from, c.to, c.rate, c.fee, c.commission].map(label => <th key={label} scope="col">{label}</th>)}
@@ -66,6 +78,11 @@ export function CorridorDirectory({ lang, records }: CorridorProps) {
 
 function formatCommission(lang: LocaleProps['lang'], basisPoints: number) {
   return new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 }).format(basisPoints / 10_000);
+}
+
+function formatTariffCommission(lang: LocaleProps['lang'], { minBasisPoints, maxBasisPoints }: TariffCorridor) {
+  const minimum = formatCommission(lang, minBasisPoints);
+  return maxBasisPoints === undefined ? minimum : `${minimum} – ${formatCommission(lang, maxBasisPoints)}`;
 }
 
 function Quote({ lang, quote, draft }: LocaleProps & { quote: Estimate; draft: TransferDraft }) {
@@ -99,8 +116,7 @@ const countryOptions = { fr: makeCountryOptions('fr'), en: makeCountryOptions('e
 const selectFields = ['from', 'to', 'send', 'receive'] as const;
 type SimulatorResult = EstimateResult | { status: 'error' } | null;
 
-export function Simulator({ lang, records, tariffs, services }:
-  CorridorProps & { tariffs: readonly TariffCorridor[]; services: PublicServices }) {
+export function Simulator({ lang, records, tariffs, services }: TariffProps & { services: PublicServices }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const [draft, setDraft] = useState<TransferDraft>(emptyDraft);
@@ -167,8 +183,7 @@ export function Simulator({ lang, records, tariffs, services }:
   const toZone = transferZone(draft.to);
   const direction = fromZone && toZone && draft.from !== draft.to ? `${m.zones[fromZone]} → ${m.zones[toZone]}` : null;
   const tariff = direction ? findTariff(tariffs, draft.from, draft.to) : undefined;
-  const commission = tariff ? formatCommission(lang, tariff.minBasisPoints) +
-    (tariff.maxBasisPoints === undefined ? '' : ` – ${formatCommission(lang, tariff.maxBasisPoints)}`) : null;
+  const commission = tariff ? formatTariffCommission(lang, tariff) : null;
   const resultText = result?.status === 'same-country' ? c.sameCountry :
     result?.status === 'unavailable' ? result.reason ? m.estimateUnavailable[result.reason] : c.unavailable :
     !result && tariff && !tariff.active ? m.estimateUnavailable['corridor-inactive'] :

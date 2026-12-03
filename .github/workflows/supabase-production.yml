@@ -1,4 +1,4 @@
-name: Supabase Production
+name: CI main et livraison Supabase
 
 on:
   push:
@@ -7,20 +7,54 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sirax-supabase-production
+  queue: max
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  deploy:
-    name: Déployer Supabase Production
+  eligibility:
+    name: Décider du déploiement Supabase
     needs: ci
     if: ${{ github.repository == 'Traoreby/sirax' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+      reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - name: Vérifier l’autorisation initiale et le commit courant
+        id: gate
+        shell: bash
+        env:
+          DEPLOY_ENABLED: ${{ vars.SIRAX_PRODUCTION_DEPLOY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$DEPLOY_ENABLED" != true ]]; then
+            echo 'reason=Activation initiale en attente' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo 'reason=Commit remplacé sur main' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'deploy=true' >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Déployer Supabase Production
+    needs: eligibility
+    if: ${{ needs.eligibility.outputs.deploy == 'true' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
-    concurrency:
-      group: sirax-supabase-production
-      queue: max
+    outputs:
+      migration_step: ${{ steps.migrations.outcome }}
+      migration_state: ${{ steps.migrations.outputs.state }}
+      function_step: ${{ steps.release_functions.outcome }}
+      function_state: ${{ steps.release_functions.outputs.state }}
     defaults:
       run:
         shell: bash
@@ -29,34 +63,18 @@ jobs:
       VERIFIED_PROJECT_REF: ntonjvdvgrmqbzlcrlqy
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
     steps:
-      - name: Vérifier l’activation et la cible
-        id: gate
-        env:
-          DEPLOY_ENABLED: ${{ vars.SIRAX_PRODUCTION_DEPLOY_ENABLED }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Vérifier la cible Production
         run: |
-          if [[ "$DEPLOY_ENABLED" != true ]]; then
-            echo 'Déploiement désactivé. Aucune opération sur Supabase.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           if [[ "$SUPABASE_PROJECT_REF" != "$VERIFIED_PROJECT_REF" ]]; then
             echo '::error::SUPABASE_PROJECT_REF diffère du projet Production SIRAX vérifié.'
             exit 1
           fi
-          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Déploiement ignoré. Un commit plus récent est présent sur main.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo 'deploy=true' >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        if: steps.gate.outputs.deploy == 'true'
         with:
           persist-credentials: false
 
       - name: Vérifier la référence dans la configuration Supabase
-        if: steps.gate.outputs.deploy == 'true'
         run: |
           if ! grep -Fxq "project_id = \"$SUPABASE_PROJECT_REF\"" supabase/config.toml; then
             echo '::error::La référence Production ne correspond pas à supabase/config.toml.'
@@ -64,7 +82,6 @@ jobs:
           fi
 
       - name: Installer la CLI Supabase vérifiée
-        if: steps.gate.outputs.deploy == 'true'
         run: |
           archive="$RUNNER_TEMP/supabase_linux_amd64.tar.gz"
           bin="$RUNNER_TEMP/sirax-cli"
@@ -78,7 +95,6 @@ jobs:
           echo "$bin" >> "$GITHUB_PATH"
 
       - name: Identifier les fonctions à déployer
-        if: steps.gate.outputs.deploy == 'true'
         id: functions
         run: |
           shopt -s nullglob
@@ -96,7 +112,7 @@ jobs:
           printf 'names=%s\n' "${functions[*]}" >> "$GITHUB_OUTPUT"
 
       - name: Lier la CLI et vérifier l’historique avant application
-        if: steps.gate.outputs.deploy == 'true'
+        id: preflight
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -111,34 +127,54 @@ jobs:
             exit 1
           fi
           supabase migration list --linked
-          supabase db push --linked --dry-run
+          plan=$(supabase db push --linked --dry-run 2>&1) || { printf '%s\n' "$plan"; exit 1; }
+          printf '%s\n' "$plan"
+          if grep -Fxq 'Remote database is up to date.' <<< "$plan"; then
+            echo 'pending=false' >> "$GITHUB_OUTPUT"
+          elif grep -Fxq 'Would push these migrations:' <<< "$plan"; then
+            echo 'pending=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::error::Impossible de déterminer les migrations en attente.'
+            exit 1
+          fi
 
       - name: Appliquer et vérifier les migrations
-        if: steps.gate.outputs.deploy == 'true'
+        id: migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          MIGRATIONS_PENDING: ${{ steps.preflight.outputs.pending }}
         run: |
-          supabase db push --linked --yes
+          if [[ "$MIGRATIONS_PENDING" == true ]]; then
+            applied=$(supabase db push --linked --yes 2>&1) || { printf '%s\n' "$applied"; exit 1; }
+            printf '%s\n' "$applied"
+            if grep -q '^Applying migration ' <<< "$applied"; then
+              state='Nouvelles migrations appliquées et vérifiées'
+            elif grep -Fxq 'Remote database is up to date.' <<< "$applied"; then
+              state='Base déjà à jour, aucune migration appliquée par ce workflow'
+            else
+              echo '::error::La CLI ne confirme aucune application ni un état déjà à jour.'
+              exit 1
+            fi
+          else
+            state='Base déjà à jour, aucune migration appliquée par ce workflow'
+          fi
           supabase migration list --linked
-          result=$(supabase db push --linked --dry-run 2>&1)
+          result=$(supabase db push --linked --dry-run 2>&1) || { printf '%s\n' "$result"; exit 1; }
           printf '%s\n' "$result"
           if ! grep -Fxq 'Remote database is up to date.' <<< "$result"; then
             echo '::error::La CLI ne confirme pas que les migrations sont à jour.'
             exit 1
           fi
-          echo 'Migrations PostgreSQL à jour.' >> "$GITHUB_STEP_SUMMARY"
+          printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
 
       - name: Déployer et vérifier les Edge Functions
-        if: steps.gate.outputs.deploy == 'true'
+        id: release_functions
+        if: steps.functions.outputs.names != ''
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           FUNCTION_NAMES: ${{ steps.functions.outputs.names }}
         run: |
-          if [[ -z "$FUNCTION_NAMES" ]]; then
-            echo 'Aucune Edge Function versionnée dans ce commit.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           read -r -a functions <<< "$FUNCTION_NAMES"
           for name in "${functions[@]}"; do
             supabase functions deploy "$name" --project-ref "$SUPABASE_PROJECT_REF" --use-api
@@ -151,9 +187,56 @@ jobs:
             fi
             printf 'Fonction active : `%s`\n' "$name" >> "$GITHUB_STEP_SUMMARY"
           done
+          printf 'state=%s fonction(s) déployée(s) et vérifiée(s) ACTIVE\n' "${#functions[@]}" >> "$GITHUB_OUTPUT"
 
       - name: Signaler un échec de déploiement
         if: failure()
         run: |
           echo '::error::Déploiement Supabase en échec. Consulter la première étape en erreur avant de relancer.'
           echo 'Échec du déploiement. Des étapes précédentes peuvent déjà avoir été appliquées.' >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: Résultat CI, migrations et Edge Functions
+    needs: [ci, eligibility, deploy]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Publier le résumé de l’exécution
+        shell: bash
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+          ELIGIBILITY_RESULT: ${{ needs.eligibility.result }}
+          SKIP_REASON: ${{ needs.eligibility.outputs.reason }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          MIGRATIONS_STEP: ${{ needs.deploy.outputs.migration_step }}
+          MIGRATIONS_STATE: ${{ needs.deploy.outputs.migration_state }}
+          FUNCTIONS_STEP: ${{ needs.deploy.outputs.function_step }}
+          FUNCTIONS_STATE: ${{ needs.deploy.outputs.function_state }}
+        run: |
+          case "$CI_RESULT" in
+            success) ci_label='CI réussie' ;;
+            failure) ci_label='CI en échec' ;;
+            *) ci_label="CI $CI_RESULT" ;;
+          esac
+          case "$DEPLOY_RESULT" in
+            success) deployment='Exécuté et contrôlé' ;;
+            failure) deployment='En échec. Des changements partiels sont possibles.' ;;
+            skipped) deployment="Ignoré — ${SKIP_REASON:-CI ou contrôle préalable non validé ($ELIGIBILITY_RESULT)}" ;;
+            *) deployment="$DEPLOY_RESULT" ;;
+          esac
+          if [[ "$MIGRATIONS_STEP" == failure ]]; then
+            MIGRATIONS_STATE='Échec de l’application ou de sa vérification'
+          fi
+          if [[ "$FUNCTIONS_STEP" == failure ]]; then
+            FUNCTIONS_STATE='Échec du déploiement ou de sa vérification'
+          elif [[ "$FUNCTIONS_STEP" == skipped && "$MIGRATIONS_STEP" == success ]]; then
+            FUNCTIONS_STATE='Ignorées — aucune fonction versionnée'
+          fi
+          {
+            echo '### Résultat SIRAX'
+            printf -- '- CI frontend : %s\n' "$ci_label"
+            printf -- '- Déploiement Supabase : %s\n' "$deployment"
+            printf -- '- Migrations PostgreSQL : %s\n' "${MIGRATIONS_STATE:-Non exécutées}"
+            printf -- '- Edge Functions : %s\n' "${FUNCTIONS_STATE:-Non déployées}"
+          } >> "$GITHUB_STEP_SUMMARY"
