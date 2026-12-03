@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from 'react';
 import { articles, copy, services, url } from '../../content';
 import type { Locale, PageKey } from '../../content';
-import { markets } from '../../core/transfer';
+import { isMarketCode, markets } from '../../core/transfer';
 import type { MarketCode } from '../../core/transfer';
 import type { LocaleProps } from './types';
 
@@ -23,6 +23,15 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export const asset = (name: string) => '/assets/' + name;
+
+const regionNames = {
+  fr: new Intl.DisplayNames('fr', { type: 'region' }),
+  en: new Intl.DisplayNames('en', { type: 'region' })
+};
+
+export function countryName(lang: Locale, code: string): string {
+  return isMarketCode(code) ? markets[code][lang] : regionNames[lang].of(code) ?? code;
+}
 
 export function titleOf(lang: Locale, page: PageKey): string {
   if (page in services) return services[page as keyof typeof services][lang][0];

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { copy, url } from '../../content';
-import { corridors } from '../../config/corridors';
-import { isRequestPurpose, markets, requestPurposes, transferCurrencies, validateTransfer } from '../../core/transfer';
+import { corridors, tariffCorridors } from '../../config/corridors';
+import { isRequestPurpose, requestPurposes, transferCurrencies, validateTransfer } from '../../core/transfer';
 import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import { readDraft, readPurpose, savePurpose } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
 import { interactionCopy } from '../interactionCopy';
 import { Checkbox, Field, Notice } from './fields';
-import { Button, ButtonLink, PageSection, TextLink } from './shared';
+import { Button, ButtonLink, countryName, PageSection, TextLink } from './shared';
 import type { LocaleProps } from './types';
 
-const currencies = transferCurrencies(corridors);
+const currencies = transferCurrencies(corridors, tariffCorridors);
 
 export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login' | 'register' }) {
   const c = copy[lang];
@@ -33,7 +33,7 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
   const alternate = page === 'login' ? 'register' : 'login';
   const selection = draft ? validateTransfer(draft, currencies).selection : null;
   const usable = selection && selection.from !== selection.to;
-  const pair = draft?.from && draft.to ? markets[draft.from][lang] + ' → ' + markets[draft.to][lang] : '';
+  const pair = draft?.from && draft.to ? countryName(lang, draft.from) + ' → ' + countryName(lang, draft.to) : '';
   const amount = selection ? new Intl.NumberFormat(lang, { style: 'currency', currency: selection.send, currencyDisplay: 'code' }).format(selection.amount) : '';
 
   function submit(event: FormEvent<HTMLFormElement>) {

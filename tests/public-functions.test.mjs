@@ -12,15 +12,113 @@ const { outputFiles } = await build({
       export * from './src/core/inquiry';
       export * from './src/core/services';
       export * from './src/config/contactChannels';
+      export * from './src/config/corridors';
+      export * from './src/config/transferGeography';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, createPreviewServices, estimate, validateInquiry, validateTransfer } =
+const { approvedContactLinks, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
+  tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+const tariffCases = [
+  [choice, 'uemoa', 'asia', 150, 200],
+  [{ from: 'FR', to: 'IN', send: 'EUR', receive: 'INR', amount: 100 }, 'restOfWorld', 'asia', 300, undefined],
+  [{ from: 'IN', to: 'SN', send: 'INR', receive: 'XOF', amount: 100 }, 'asia', 'uemoa', 400, 500],
+  [{ from: 'CN', to: 'NG', send: 'CNY', receive: 'NGN', amount: 100 }, 'asia', 'restOfWorld', 600, undefined]
+];
+
+test('classifies countries by geographic zone and limits UEMOA to its eight members', () => {
+  assert.deepEqual(countriesByZone.uemoa, ['BJ', 'BF', 'CI', 'GW', 'ML', 'NE', 'SN', 'TG']);
+  assert.equal(transferCountries.length, 249);
+  assert.equal(new Set(Object.values(countriesByZone).flat()).size, 249);
+  for (const code of countriesByZone.uemoa) assert.equal(transferZone(code), 'uemoa');
+  for (const code of ['CN', 'IN', 'ID', 'JP', 'TH', 'AE']) assert.equal(transferZone(code), 'asia');
+  for (const code of ['GN', 'GH', 'NG', 'MA', 'FR', 'AU']) assert.equal(transferZone(code), 'restOfWorld');
+  assert.equal(transferZone('XX'), undefined);
+  assert.equal(updateDraft(emptyDraft, 'from', 'NG').send, 'NGN');
+  assert.equal(updateDraft(emptyDraft, 'to', 'JP').receive, 'JPY');
+  assert.equal(updateDraft(emptyDraft, 'to', 'XX').to, '');
+});
+
+test('matches all four official tariff directions while the application declines to estimate inactive corridors', async () => {
+  const services = createPreviewServices([], tariffCorridors);
+  assert.equal(tariffCorridors.length, tariffCases.length);
+  for (const [selection, fromZone, toZone, min, max] of tariffCases) {
+    const tariff = findTariff(tariffCorridors, selection.from, selection.to);
+    assert.deepEqual([tariff.fromZone, tariff.toZone, tariff.minBasisPoints, tariff.maxBasisPoints], [fromZone, toZone, min, max]);
+    assert.equal(tariff.active, false);
+    assert.deepEqual(tariff.pairs, []);
+    assert.deepEqual(await services.getEstimate(selection), { status: 'unavailable', reason: 'corridor-inactive' });
+  }
+  assert.deepEqual(await services.getEstimate({ ...choice, from: 'FR', to: 'US', send: 'EUR', receive: 'USD' }),
+    { status: 'unavailable', reason: 'corridor-not-configured' });
+  assert.deepEqual(estimate([record], choice, tariffCorridors), { status: 'unavailable', reason: 'corridor-inactive' });
+});
+
+test('computes both fixed percentages with approved test rates and keeps fees separate', () => {
+  for (const [index, amount, expected] of [[1, 0.5, 0.02], [3, 0.25, 0.02]]) {
+    const selection = { ...tariffCases[index][0], amount };
+    const pair = { ...selection, exchangeRate: { approved: true, value: 2 } };
+    const tariff = { ...tariffCorridors[index], active: true, pairs: [pair] };
+    assert.deepEqual(estimate([], selection, [tariff]), {
+      status: 'available', quote: { amount, rate: 2, fee: null, commission: expected,
+        commissionBasisPoints: tariff.minBasisPoints, received: amount * 2, total: amount + expected }
+    });
+    const withExtraFee = { ...tariff, pairs: [{ ...pair, extraFee: { approved: true, value: 0.005 } }] };
+    const withUnapprovedFee = { ...tariff, pairs: [{ ...pair, extraFee: { approved: false, value: 100 } }] };
+    assert.equal(estimate([], selection, [withExtraFee]).quote.fee, 0.01);
+    assert.equal(estimate([], selection, [withExtraFee]).quote.total, index === 1 ? 0.53 : 0.28);
+    assert.equal(estimate([], selection, [withUnapprovedFee]).quote.fee, null);
+  }
+});
+
+test('range tariffs require an approved amount-based rule within the official bounds', () => {
+  for (const index of [0, 2]) {
+    const selection = { ...tariffCases[index][0], amount: 100 };
+    const pair = { ...selection, exchangeRate: { approved: true, value: 2 } };
+    const tariff = { ...tariffCorridors[index], active: true, pairs: [pair] };
+    const pending = { status: 'unavailable', reason: 'commission-pending' };
+    assert.deepEqual(estimate([], selection, [tariff]), pending);
+    for (const rule of [
+      { approved: false, value: () => tariff.minBasisPoints },
+      { approved: true, value: () => tariff.maxBasisPoints + 1 },
+      { approved: true, value: () => tariff.minBasisPoints - 1 },
+      { approved: true, value: () => undefined }
+    ]) {
+      assert.deepEqual(estimate([], selection, [{ ...tariff, pairs: [{ ...pair, commissionRule: rule }] }]), pending);
+    }
+    const threshold = selection.send === 'XOF' ? 100n : 10_000n;
+    const rule = { approved: true, value: minor => minor <= threshold ? tariff.minBasisPoints : tariff.maxBasisPoints };
+    const active = { ...tariff, pairs: [{ ...pair, commissionRule: rule }] };
+    const first = estimate([], selection, [active]).quote;
+    assert.equal(first.commissionBasisPoints, tariff.minBasisPoints);
+    assert.equal(first.commission, index === 0 ? 2 : 4);
+    assert.equal(first.received, 200);
+    assert.equal(estimate([], { ...selection, amount: 200 }, [active]).quote.commissionBasisPoints, tariff.maxBasisPoints);
+  }
+});
+
+test('requires an exact country and currency pair and a positive approved exchange rate', () => {
+  const [selection] = tariffCases[1];
+  const pair = { ...selection };
+  const tariff = { ...tariffCorridors[1], active: true, pairs: [pair] };
+  const pending = { status: 'unavailable', reason: 'exchange-rate-pending' };
+  assert.deepEqual(estimate([], selection, [tariff]), pending);
+  for (const exchangeRate of [{ approved: false, value: 2 }, { approved: true, value: 0 }, { approved: true, value: NaN }]) {
+    assert.deepEqual(estimate([], selection, [{ ...tariff, pairs: [{ ...pair, exchangeRate }] }]), pending);
+  }
+  for (const different of [{ from: 'DE' }, { receive: 'JPY' }]) {
+    assert.deepEqual(estimate([], { ...selection, ...different }, [tariff]),
+      { status: 'unavailable', reason: 'pair-not-configured' });
+  }
+  assert.deepEqual(estimate([], { ...selection, to: 'FR' }, [tariff]), { status: 'same-country' });
+  assert.ok(transferCurrencies([], [{ ...tariff, pairs: [{ ...pair, send: 'BRL' }] }]).includes('BRL'));
+});
 
 test('rounds payout and each charge independently and sums the displayed principal and fees', () => {
   assert.deepEqual(estimate([record], choice), {

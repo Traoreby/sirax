@@ -1,4 +1,4 @@
-import { amountInputLength, isMarketCode, isRequestPurpose } from '../core/transfer';
+import { amountInputLength, isRequestPurpose, isTransferCountry } from '../core/transfer';
 import type { RequestPurpose, TransferDraft } from '../core/transfer';
 
 const key = 'sirax.transfer-draft.v1';
@@ -20,8 +20,8 @@ export function readDraft(): TransferDraft | null {
     if (typeof value !== 'object' || value === null) return null;
     const draft = value as Record<string, unknown>;
     return {
-      from: isMarketCode(draft.from) ? draft.from : '',
-      to: isMarketCode(draft.to) ? draft.to : '',
+      from: isTransferCountry(draft.from) ? draft.from : '',
+      to: isTransferCountry(draft.to) ? draft.to : '',
       send: currency(draft.send),
       receive: currency(draft.receive),
       amount: amount(draft.amount)

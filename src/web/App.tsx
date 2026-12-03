@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { articles, copy, services as expertise } from '../content';
 import type { ArticleKey, PageKey, ServiceKey } from '../content';
-import { corridors } from '../config/corridors';
+import { corridors, tariffCorridors } from '../config/corridors';
 import { createPreviewServices } from '../core/services';
 import type { PublicServices } from '../core/services';
 import { ArticlePage, News, ServiceCards, ServicePage } from './components/editorial';
@@ -15,7 +15,7 @@ import { Account } from './components/transferRequest';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
 
-const previewServices = createPreviewServices(corridors);
+const previewServices = createPreviewServices(corridors, tariffCorridors);
 type AppProps = PageProps & { services?: PublicServices };
 
 function isExpertise(page: PageKey): page is ServiceKey {
@@ -42,7 +42,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
     </PageSection>;
     case 'transfers': return <Transfers lang={lang} />;
     case 'corridors': return <CorridorDirectory lang={lang} records={corridors} />;
-    case 'simulator': return <Simulator lang={lang} records={corridors} services={services} />;
+    case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
     case 'news': return <News lang={lang} />;
     case 'contact':
     case 'consult': return <InquiryForm lang={lang} consult={page === 'consult'} services={services} />;

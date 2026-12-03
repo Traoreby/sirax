@@ -1,5 +1,5 @@
 import { estimate } from './transfer';
-import type { Corridor, EstimateResult, TransferSelection } from './transfer';
+import type { Corridor, EstimateResult, TariffCorridor, TransferSelection } from './transfer';
 
 export type PublicInquiry = {
   name: string;
@@ -16,11 +16,11 @@ export interface PublicServices {
   submitInquiry(inquiry: PublicInquiry): Promise<InquiryResult>;
 }
 
-export function createPreviewServices(records: readonly Corridor[]): PublicServices {
+export function createPreviewServices(records: readonly Corridor[], tariffs: readonly TariffCorridor[] = []): PublicServices {
   return {
     inquiryAvailable: false,
     async getEstimate(selection) {
-      return estimate(records, selection);
+      return estimate(records, selection, tariffs);
     },
     async submitInquiry() {
       return { status: 'unavailable' };

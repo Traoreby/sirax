@@ -1,4 +1,6 @@
-import { currencyDigits, decimal, majorUnits, minorUnits } from './money';
+import { countriesByZone, defaultTransferCurrencies } from '../config/transferGeography';
+import type { TransferZone } from '../config/transferGeography';
+import { applyBasisPoints, currencyDigits, decimal, majorUnits, minorUnits } from './money';
 
 export const markets = {
   BJ: { fr: 'Bénin', en: 'Benin', currency: 'XOF' },
@@ -17,10 +19,28 @@ export const markets = {
 export type MarketCode = keyof typeof markets;
 export type CorridorKey = { from: MarketCode; to: MarketCode; send: string; receive: string };
 export type Corridor = CorridorKey & { approved: boolean; rate: number; fee: number; commission: number };
-export type TransferSelection = CorridorKey & { amount: number };
+type TransferRoute = { from: string; to: string; send: string; receive: string };
+export type TransferSelection = TransferRoute & { amount: number };
+type ApprovedValue<T> = { approved: boolean; value: T };
+
+export type TariffPair = TransferRoute & {
+  exchangeRate?: ApprovedValue<number>;
+  commissionRule?: ApprovedValue<(amountMinor: bigint) => number | undefined>;
+  extraFee?: ApprovedValue<number>;
+};
+
+export type TariffCorridor = {
+  fromZone: TransferZone;
+  toZone: TransferZone;
+  minBasisPoints: number;
+  maxBasisPoints?: number;
+  active: boolean;
+  pairs: readonly TariffPair[];
+};
+
 export type TransferDraft = {
-  from: MarketCode | '';
-  to: MarketCode | '';
+  from: string;
+  to: string;
   send: string;
   receive: string;
   amount: string;
@@ -29,15 +49,41 @@ export type TransferDraft = {
 export type Estimate = {
   amount: number;
   rate: number;
-  fee: number;
+  fee: number | null;
   commission: number;
+  commissionBasisPoints?: number;
   received: number;
   total: number;
 };
 
+export type UnavailableReason = 'corridor-not-configured' | 'corridor-inactive' |
+  'pair-not-configured' | 'exchange-rate-pending' | 'commission-pending';
+
 export type EstimateResult =
   | { status: 'available'; quote: Estimate }
-  | { status: 'same-country' | 'unavailable' };
+  | { status: 'same-country' }
+  | { status: 'unavailable'; reason?: UnavailableReason };
+
+const countryZones = new Map<string, TransferZone>();
+for (const [zone, countries] of Object.entries(countriesByZone) as [TransferZone, readonly string[]][]) {
+  for (const country of countries) countryZones.set(country, zone);
+}
+
+export const transferCountries = [...countryZones.keys()];
+
+export function transferZone(country: string): TransferZone | undefined {
+  return countryZones.get(country);
+}
+
+export function isTransferCountry(country: unknown): country is string {
+  return typeof country === 'string' && countryZones.has(country);
+}
+
+export function findTariff(tariffs: readonly TariffCorridor[], from: string, to: string) {
+  const fromZone = transferZone(from);
+  const toZone = transferZone(to);
+  return tariffs.find(tariff => tariff.fromZone === fromZone && tariff.toZone === toZone);
+}
 
 export const emptyDraft: Readonly<TransferDraft> = {
   from: '', to: '', send: '', receive: '', amount: ''
@@ -56,8 +102,8 @@ export function isMarketCode(code: unknown): code is MarketCode {
 
 export function updateDraft(draft: TransferDraft, field: keyof TransferDraft, value: string): TransferDraft {
   if (field !== 'from' && field !== 'to') return { ...draft, [field]: value };
-  const country = isMarketCode(value) ? value : '';
-  const currency = country ? markets[country].currency : '';
+  const country = isTransferCountry(value) ? value : '';
+  const currency = defaultTransferCurrencies[country] ?? '';
   return field === 'from' ? { ...draft, from: country, send: currency } : { ...draft, to: country, receive: currency };
 }
 
@@ -70,39 +116,77 @@ export function approvedCorridors(records: readonly Corridor[]) {
     Number.isFinite(item.commission) && item.commission >= 0);
 }
 
-const marketCurrencies = Object.values(markets).map(market => market.currency);
-
-export function transferCurrencies(records: readonly Corridor[]) {
+export function transferCurrencies(records: readonly Corridor[], tariffs: readonly TariffCorridor[] = []) {
   return [...new Set([
-    ...marketCurrencies,
-    ...approvedCorridors(records).flatMap(item => [item.send, item.receive])
-  ])].sort();
+    ...Object.values(defaultTransferCurrencies),
+    ...approvedCorridors(records).flatMap(item => [item.send, item.receive]),
+    ...tariffs.flatMap(tariff => tariff.pairs.flatMap(pair => [pair.send, pair.receive]))
+  ])].filter((code): code is string => typeof code === 'string' && /^[A-Z]{3}$/.test(code)).sort();
 }
 
-export function estimate(records: readonly Corridor[], selection: TransferSelection): EstimateResult {
+function matchesRoute(pair: TransferRoute, { from, to, send, receive }: TransferRoute): boolean {
+  return pair.from === from && pair.to === to && pair.send === send && pair.receive === receive;
+}
+
+function tariffQuote(tariff: TariffCorridor, selection: TransferSelection, sent: bigint): EstimateResult {
+  if (!tariff.active) return { status: 'unavailable', reason: 'corridor-inactive' };
+  const pair = tariff.pairs.find(item => matchesRoute(item, selection));
+  if (!pair) return { status: 'unavailable', reason: 'pair-not-configured' };
+  const rate = pair.exchangeRate;
+  if (!rate?.approved || !Number.isFinite(rate.value) || rate.value <= 0) {
+    return { status: 'unavailable', reason: 'exchange-rate-pending' };
+  }
+
+  const maximum = tariff.maxBasisPoints ?? tariff.minBasisPoints;
+  if (!Number.isSafeInteger(tariff.minBasisPoints) || !Number.isSafeInteger(maximum) || tariff.minBasisPoints < 0 ||
+    maximum < tariff.minBasisPoints) return { status: 'unavailable', reason: 'commission-pending' };
+  const basisPoints = maximum === tariff.minBasisPoints ? tariff.minBasisPoints
+    : pair.commissionRule?.approved ? pair.commissionRule.value(sent) : undefined;
+  if (basisPoints === undefined || !Number.isSafeInteger(basisPoints) ||
+    basisPoints < tariff.minBasisPoints || basisPoints > maximum) {
+    return { status: 'unavailable', reason: 'commission-pending' };
+  }
+  const fee = pair.extraFee;
+  if (fee?.approved && (!Number.isFinite(fee.value) || fee.value < 0)) return { status: 'unavailable' };
+  return calculateQuote(selection, sent, rate.value, applyBasisPoints(sent, basisPoints),
+    fee?.approved ? fee.value : null, basisPoints);
+}
+
+export function estimate(records: readonly Corridor[], selection: TransferSelection,
+  tariffs: readonly TariffCorridor[] = []): EstimateResult {
   const { from, to, send, receive, amount } = selection;
   if (from === to) return { status: 'same-country' };
-  if (!Number.isFinite(amount) || amount <= 0) return { status: 'unavailable' };
-  const corridor = approvedCorridors(records).find(item =>
-    item.from === from && item.to === to && item.send === send && item.receive === receive);
-  if (!corridor) return { status: 'unavailable' };
+  if (!isTransferCountry(from) || !isTransferCountry(to) || !/^[A-Z]{3}$/.test(send) ||
+    !/^[A-Z]{3}$/.test(receive) || !Number.isFinite(amount) || amount <= 0) return { status: 'unavailable' };
+  const sendDigits = currencyDigits(send);
+  const sent = minorUnits(decimal(amount), sendDigits, false);
+  if (sent === null || sent <= 0n || majorUnits(sent, sendDigits) !== amount) return { status: 'unavailable' };
+  const tariff = findTariff(tariffs, from, to);
+  if (tariff) return tariffQuote(tariff, selection, sent);
 
-  const { rate, fee, commission } = corridor;
+  const corridor = approvedCorridors(records).find(item => matchesRoute(item, selection));
+  if (!corridor && tariffs.length) return { status: 'unavailable', reason: 'corridor-not-configured' };
+  if (!corridor) return { status: 'unavailable' };
+  return calculateQuote(selection, sent, corridor.rate,
+    minorUnits(decimal(corridor.commission), sendDigits, true), corridor.fee);
+}
+
+function calculateQuote({ send, receive, amount }: TransferSelection, sent: bigint, rate: number,
+  commissionMinor: bigint, fee: number | null, commissionBasisPoints?: number): EstimateResult {
   const sendDigits = currencyDigits(send);
   const receiveDigits = currencyDigits(receive);
-  const sent = minorUnits(decimal(amount), sendDigits, false);
-  if (sent === null || sent <= 0n) return { status: 'unavailable' };
   const rateDecimal = decimal(rate);
   // Rates are applied to the principal. Each charge and the payout is rounded half-up in its own currency.
-  const feeMinor = minorUnits(decimal(fee), sendDigits, true);
-  const commissionMinor = minorUnits(decimal(commission), sendDigits, true);
+  const feeMinor = fee === null ? 0n : minorUnits(decimal(fee), sendDigits, true);
   const receivedMinor = minorUnits({ units: sent * rateDecimal.units, places: sendDigits + rateDecimal.places }, receiveDigits, true);
   const roundedFee = majorUnits(feeMinor, sendDigits);
   const roundedCommission = majorUnits(commissionMinor, sendDigits);
   const received = majorUnits(receivedMinor, receiveDigits);
   const total = majorUnits(sent + feeMinor + commissionMinor, sendDigits);
   if (roundedFee === null || roundedCommission === null || received === null || total === null) return { status: 'unavailable' };
-  return { status: 'available', quote: { amount, rate, fee: roundedFee, commission: roundedCommission, received, total } };
+  return { status: 'available', quote: { amount, rate, fee: fee === null ? null : roundedFee,
+    commission: roundedCommission, received, total,
+    ...(commissionBasisPoints === undefined ? {} : { commissionBasisPoints }) } };
 }
 
 type AmountError = 'amountInvalid' | 'amountPrecision' | 'amountRange';
@@ -111,8 +195,8 @@ export type TransferErrors = Partial<Record<keyof TransferDraft, AmountError | '
 export function validateTransfer(draft: TransferDraft, currencies?: readonly string[]):
   { errors: TransferErrors; selection: TransferSelection | null } {
   const errors: TransferErrors = {};
-  if (!isMarketCode(draft.from)) errors.from = 'required';
-  if (!isMarketCode(draft.to)) errors.to = 'required';
+  if (!isTransferCountry(draft.from)) errors.from = 'required';
+  if (!isTransferCountry(draft.to)) errors.to = 'required';
   for (const field of ['send', 'receive'] as const) {
     if (!/^[A-Z]{3}$/.test(draft[field]) || (currencies && !currencies.includes(draft[field]))) errors[field] = 'required';
   }

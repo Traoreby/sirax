@@ -27,3 +27,7 @@ export function majorUnits(value: bigint, digits: number): number | null {
   const amount = Number(value) / 10 ** digits;
   return minorUnits(decimal(amount), digits, false) === value ? amount : null;
 }
+
+export function applyBasisPoints(minor: bigint, basisPoints: number): bigint {
+  return minorUnits({ units: minor * BigInt(basisPoints), places: 4 }, 0, true);
+}
