@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Dépôt et branche | `Traoreby/sirax`, `main` | GitHub Actions |
 | Environnement des secrets | `production` | Settings → Environments |
-| `SUPABASE_PROJECT_REF` | `ntonjvdvgrmqbzlcrlqy`, la référence Production vérifiée dans le Dashboard | Variable de l’environnement `production` |
+| `SUPABASE_PROJECT_REF` | `ntonjvdvgrmqbzlcrlqy`, la référence Production vérifiée dans le Dashboard | Valeur versionnée dans le workflow et vérifiée avec `supabase/config.toml` |
 | `SUPABASE_ACCESS_TOKEN` | Jeton de gestion Supabase d’un compte de déploiement autorisé sur la cible | Secret de l’environnement `production` |
 | `SUPABASE_DB_PASSWORD` | Mot de passe PostgreSQL utilisé par la CLI pour le projet ciblé | Secret de l’environnement `production` |
 
