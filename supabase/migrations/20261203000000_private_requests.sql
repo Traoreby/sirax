@@ -2,6 +2,8 @@
 
 create role sirax_owner nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
 create role sirax_transfer nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+-- The migration login needs both SET ROLE and the schema owner's DDL privileges on PostgreSQL 16+.
+grant sirax_owner to current_user with set true, inherit true;
 create schema sirax_private authorization sirax_owner;
 revoke all on schema sirax_private from public, anon, authenticated, service_role;
 

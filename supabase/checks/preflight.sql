@@ -21,10 +21,21 @@ where rolname in (current_user, 'sirax_owner', 'sirax_transfer')
 order by rolname;
 
 select n.nspname as schema_name, c.relname as table_name,
+       pg_get_userbyid(c.relowner) as table_owner,
        c.relrowsecurity as rls_enabled, c.relforcerowsecurity as rls_forced
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
 where c.relkind in ('r', 'p') and n.nspname in ('public', 'sirax_private')
 order by n.nspname, c.relname;
+
+select policyname, tablename, roles, cmd, qual, with_check
+from pg_policies
+where schemaname = 'sirax_private'
+order by tablename, policyname;
+
+select conname, pg_get_constraintdef(oid) as definition
+from pg_constraint
+where conrelid = to_regclass('sirax_private.transfer_requests')
+  and contype = 'f';
 
 rollback;
