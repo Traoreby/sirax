@@ -48,6 +48,40 @@ test('handles expired or consumed e-mail links and leaves successful callbacks t
   assert.equal(readAuthCallbackError(address + '?code=fixture'), null);
 });
 
+test('account forms render a localized link to the alternate page below the form', async () => {
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      resolveDir: root,
+      contents: `
+        import { createElement } from 'react';
+        import { renderToStaticMarkup } from 'react-dom/server';
+        import { EmailSignIn } from './src/web/components/emailSignIn';
+        export const render = (lang, register) => renderToStaticMarkup(
+          createElement(EmailSignIn, { lang, register, retry: false, account: {} })
+        );
+      `
+    },
+    bundle: true, format: 'cjs', platform: 'node', packages: 'external', write: false
+  });
+  const module = { exports: {} };
+  runInNewContext(bundle.text, { module, exports: module.exports, require: createRequire(import.meta.url) });
+
+  const cases = [
+    ['fr', true, 'Vous avez déjà un compte ?', 'Se connecter', '/fr/connexion/'],
+    ['fr', false, 'Vous n&#x27;avez pas encore de compte ?', 'Créer un compte', '/fr/inscription/'],
+    ['en', true, 'Already have an account?', 'Sign in', '/en/sign-in/'],
+    ['en', false, 'Don’t have an account yet?', 'Create an account', '/en/sign-up/']
+  ];
+  for (const [lang, register, prompt, label, href] of cases) {
+    const html = module.exports.render(lang, register);
+    const formEnd = html.indexOf('</form>');
+    assert.match(html.slice(0, formEnd), /<button[^>]+type="submit"/);
+    const navigation = html.slice(formEnd);
+    assert.ok(navigation.includes(prompt), navigation);
+    assert.ok(navigation.includes(`href="${href}">${label}`), navigation);
+  }
+});
+
 const tariffCases = [
   [choice, 'uemoa', 'asia', 150, 200],
   [{ from: 'FR', to: 'IN', send: 'EUR', receive: 'INR', amount: 100 }, 'restOfWorld', 'asia', 300, undefined],

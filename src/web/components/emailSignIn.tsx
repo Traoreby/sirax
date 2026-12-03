@@ -6,7 +6,7 @@ import { authRedirectTo } from '../authCallback';
 import { PublicServiceError } from '../supabaseServices';
 import { interactionCopy } from '../interactionCopy';
 import { Field, Notice } from './fields';
-import { Button, ButtonLink } from './shared';
+import { Button, TextLink } from './shared';
 import type { LocaleProps } from './types';
 
 export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { account: AccountServices; register: boolean; retry: boolean }) {
@@ -47,21 +47,26 @@ export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { 
     }
   }
 
-  return <form className="form-grid" method="post" onSubmit={submit}>
-    {sent ? <>
-      <div className="full"><Notice tone="success">{m.codeSent}</Notice></div>
-      <Field full label={m.otpCode} control="input" input={{ name: 'token', required: true, disabled: waiting,
-        autoComplete: 'one-time-code', inputMode: 'numeric', pattern: '[0-9]{6,8}', maxLength: 8 }} />
-    </> : <Field full label={c.email} control="input" input={{ name: 'email', type: 'email', required: true,
-      autoComplete: 'email', maxLength: 254, disabled: waiting, value: email, onChange: e => setEmail(e.currentTarget.value) }} />}
-    <div className="full actions">
-      <Button type="submit" loading={waiting}>{sent ? m.verifyCode : retry ? m.resendAuthLink : m.sendCode}</Button>
+  return <>
+    <form className="form-grid" method="post" onSubmit={submit}>
       {sent ? <>
-        <Button kind="outline" disabled={waiting} onClick={() => void run(null)}>{m.resendAuthLink}</Button>
-        <Button kind="quiet" disabled={waiting} onClick={() => { setSent(false); setError(''); }}>{m.changeEmail}</Button>
-      </> :
-        <ButtonLink lang={lang} page={register ? 'login' : 'register'} kind="outline">{register ? c.login : c.register}</ButtonLink>}
-    </div>
-    <p className="field-message is-error full" role="status">{error}</p>
-  </form>;
+        <div className="full"><Notice tone="success">{m.codeSent}</Notice></div>
+        <Field full label={m.otpCode} control="input" input={{ name: 'token', required: true, disabled: waiting,
+          autoComplete: 'one-time-code', inputMode: 'numeric', pattern: '[0-9]{6,8}', maxLength: 8 }} />
+      </> : <Field full label={c.email} control="input" input={{ name: 'email', type: 'email', required: true,
+        autoComplete: 'email', maxLength: 254, disabled: waiting, value: email, onChange: e => setEmail(e.currentTarget.value) }} />}
+      <div className="full actions">
+        <Button type="submit" loading={waiting}>{sent ? m.verifyCode : retry ? m.resendAuthLink : m.sendCode}</Button>
+        {sent && <>
+          <Button kind="outline" disabled={waiting} onClick={() => void run(null)}>{m.resendAuthLink}</Button>
+          <Button kind="quiet" disabled={waiting} onClick={() => { setSent(false); setError(''); }}>{m.changeEmail}</Button>
+        </>}
+      </div>
+      <p className="field-message is-error full" role="status">{error}</p>
+    </form>
+    <p>
+      {register ? m.alreadyHaveAccount : m.needAccount}{' '}
+      <TextLink lang={lang} page={register ? 'login' : 'register'}>{register ? m.signInLink : c.register}</TextLink>
+    </p>
+  </>;
 }
