@@ -17,11 +17,12 @@ const { outputFiles } = await build({
       export * from './src/config/corridors';
       export * from './src/config/transferGeography';
       export * from './src/web/authCallback';
+      export * from './src/web/otpRetry';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
+const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, parseRetryAfter, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
@@ -53,6 +54,16 @@ test('distinguishes a sign-in link from a signup link or an expired callback', (
   assert.equal(signInLinkAccessToken('#type=signup&access_token=fixture'), null);
   assert.equal(signInLinkAccessToken('#type=magiclink'), null);
   assert.equal(signInLinkAccessToken('#type=magiclink&access_token=fixture&error_code=otp_expired'), null);
+});
+
+test('takes a retry delay only from a valid Retry-After header', () => {
+  const now = Date.parse('Fri, 04 Dec 2026 10:00:00 GMT');
+  assert.equal(parseRetryAfter('30', now), 30_000);
+  assert.equal(parseRetryAfter('0', now), 0);
+  assert.equal(parseRetryAfter('Fri, 04 Dec 2026 10:00:45 GMT', now), 45_000);
+  assert.equal(parseRetryAfter('Fri, 04 Dec 2026 09:59:00 GMT', now), undefined);
+  assert.equal(parseRetryAfter('2.5', now), undefined);
+  assert.equal(parseRetryAfter(null, now), undefined);
 });
 
 test('account forms render a localized link to the alternate page below the form', async () => {
