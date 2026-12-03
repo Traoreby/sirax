@@ -126,7 +126,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
       {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'} retry={!!callbackError} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
-        <Notice tone="success">{m.signedIn}</Notice><ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink>
+        <Notice tone="success">{page === 'register' && account.returnedFromSignInLink ? m.signedInExistingAccount : m.signedIn}</Notice>
+        <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink>
         <Button kind="quiet" onClick={async () => {
           try { await account.signOut(); setSignedIn(false); } catch { setAuthError(true); }
         }}>{m.signOut}</Button>

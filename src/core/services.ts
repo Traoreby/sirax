@@ -22,6 +22,7 @@ export type TransferReceipt = {
 };
 
 export interface AccountServices {
+  readonly returnedFromSignInLink?: boolean;
   signedIn(): Promise<boolean>;
   sendCode(email: string, createAccount: boolean, redirectTo: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;

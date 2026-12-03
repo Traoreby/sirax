@@ -21,7 +21,7 @@ const { outputFiles } = await build({
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, authRedirectTo, readAuthCallbackError, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
+const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
@@ -46,6 +46,13 @@ test('handles expired or consumed e-mail links and leaves successful callbacks t
   });
   assert.equal(readAuthCallbackError(address + '#access_token=fixture&refresh_token=fixture&type=signup'), null);
   assert.equal(readAuthCallbackError(address + '?code=fixture'), null);
+});
+
+test('distinguishes a sign-in link from a signup link or an expired callback', () => {
+  assert.equal(signInLinkAccessToken('#type=magiclink&access_token=fixture'), 'fixture');
+  assert.equal(signInLinkAccessToken('#type=signup&access_token=fixture'), null);
+  assert.equal(signInLinkAccessToken('#type=magiclink'), null);
+  assert.equal(signInLinkAccessToken('#type=magiclink&access_token=fixture&error_code=otp_expired'), null);
 });
 
 test('account forms render a localized link to the alternate page below the form', async () => {
@@ -76,6 +83,7 @@ test('account forms render a localized link to the alternate page below the form
     const html = module.exports.render(lang, register);
     const formEnd = html.indexOf('</form>');
     assert.match(html.slice(0, formEnd), /<button[^>]+type="submit"/);
+    assert.equal(html.includes(lang === 'fr' ? 'qu’à un seul compte' : 'linked to one account'), register);
     const navigation = html.slice(formEnd);
     assert.ok(navigation.includes(prompt), navigation);
     assert.ok(navigation.includes(`href="${href}">${label}`), navigation);

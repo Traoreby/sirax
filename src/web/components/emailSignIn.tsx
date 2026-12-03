@@ -48,6 +48,7 @@ export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { 
   }
 
   return <>
+    {register && <p>{m.oneAccountPerEmail}</p>}
     <form className="form-grid" method="post" onSubmit={submit}>
       {sent ? <>
         <div className="full"><Notice tone="success">{m.codeSent}</Notice></div>

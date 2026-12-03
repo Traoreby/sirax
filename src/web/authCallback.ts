@@ -8,6 +8,12 @@ export function authRedirectTo(lang: Locale, register: boolean) {
   return new URL(url(lang, register ? 'register' : 'login'), publicSupabase.siteOrigin).href;
 }
 
+export function signInLinkAccessToken(hash: string) {
+  const values = new URLSearchParams(hash.slice(1));
+  if (values.get('type') !== 'magiclink' || errorParameters.some(name => values.has(name))) return null;
+  return values.get('access_token') || null;
+}
+
 export function readAuthCallbackError(href: string) {
   const address = new URL(href);
   const fragment = new URLSearchParams(address.hash.slice(1));
