@@ -4,16 +4,19 @@ import { copy, url } from '../../content';
 import { corridors, tariffCorridors } from '../../config/corridors';
 import { isRequestPurpose, requestPurposes, transferCurrencies, validateTransfer } from '../../core/transfer';
 import type { RequestPurpose, TransferDraft } from '../../core/transfer';
-import { readDraft, readPurpose, savePurpose } from '../draftStorage';
+import type { AccountServices, TransferReceipt } from '../../core/services';
+import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
 import { interactionCopy } from '../interactionCopy';
+import { PublicServiceError } from '../supabaseServices';
+import { EmailSignIn } from './emailSignIn';
 import { Checkbox, Field, Notice } from './fields';
 import { Button, ButtonLink, countryName, PageSection, TextLink } from './shared';
 import type { LocaleProps } from './types';
 
 const currencies = transferCurrencies(corridors, tariffCorridors);
 
-export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login' | 'register' }) {
+export function Account({ lang, page, account }: LocaleProps & { page: 'request' | 'login' | 'register'; account?: AccountServices }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const [draft, setDraft] = useState<TransferDraft | null>(null);
@@ -21,13 +24,25 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
   const [ready, setReady] = useState(false);
   const [errors, setErrors] = useState<{ purpose?: 'required'; confirmed?: 'confirmError' }>({});
   const [storageError, setStorageError] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [authError, setAuthError] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [submissionError, setSubmissionError] = useState('');
+  const [reference, setReference] = useState('');
+  const [receipt, setReceipt] = useState<TransferReceipt | null>(null);
+  const attempt = useRef<{ key: string; id: string } | null>(null);
   const leaving = useRef(false);
   useEffect(() => {
     const restored = readDraft();
     setDraft(restored);
     setPurpose(readPurpose(restored));
-    setReady(true);
-  }, []);
+    if (!account) { setReady(true); return; }
+    let active = true;
+    account.signedIn().then(value => { if (active) setSignedIn(value); })
+      .catch(() => { if (active) setAuthError(true); })
+      .finally(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [account]);
 
   const isRequest = page === 'request';
   const alternate = page === 'login' ? 'register' : 'login';
@@ -36,7 +51,7 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
   const pair = draft?.from && draft.to ? countryName(lang, draft.from) + ' → ' + countryName(lang, draft.to) : '';
   const amount = selection ? new Intl.NumberFormat(lang, { style: 'currency', currency: selection.send, currencyDisplay: 'code' }).format(selection.amount) : '';
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!usable || !draft || leaving.current) return;
     const form = event.currentTarget;
@@ -53,11 +68,42 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
       setStorageError(true);
       return;
     }
+    setPurpose(selected);
     leaving.current = true;
-    window.location.assign(url(lang, 'login'));
+    if (!account || !signedIn) {
+      window.location.assign(url(lang, 'login'));
+      return;
+    }
+    setWaiting(true);
+    setSubmissionError('');
+    try {
+      const payload = { from: selection.from, to: selection.to, send: selection.send, receive: selection.receive,
+        amount: draft.amount.trim().replace(',', '.'), purpose: selected };
+      const key = JSON.stringify(payload);
+      if (attempt.current?.key !== key) attempt.current = { key, id: transferSubmissionId(draft, selected, lang) };
+      const id = await account.submitTransfer(payload, lang, attempt.current.id);
+      setReference(id);
+    } catch (error) {
+      if (error instanceof PublicServiceError && error.status === 401) setSignedIn(false);
+      setSubmissionError(error instanceof PublicServiceError && error.status === 429 ? m.rateLimited : c.serviceError);
+    } finally {
+      leaving.current = false;
+      setWaiting(false);
+    }
   }
 
-  return <PageSection label={c.transfers} title={c[page]} intro={isRequest ? m.prepareIntro : c.authPending}>
+  async function refreshReceipt() {
+    if (!account || !reference || leaving.current) return;
+    leaving.current = true;
+    setWaiting(true);
+    setSubmissionError('');
+    try { setReceipt(await account.readTransfer(reference)); }
+    catch { setSubmissionError(c.serviceError); }
+    finally { leaving.current = false; setWaiting(false); }
+  }
+
+  return <PageSection label={c.transfers} title={c[page]}
+    intro={ready && account ? isRequest ? m.manualReview : m.emailSignIn : isRequest ? m.prepareIntro : c.authPending}>
     <div className="panel prose" id="transfer-draft">
       <h2>{m.draftTitle}</h2>
       {draft && Object.values(draft).some(Boolean) ? <>
@@ -67,7 +113,22 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
         {purpose && usable && !isRequest ? <p>{m.purpose} · {m.purposes[purpose]}</p> : null}
       </> : null}
       {ready && !usable ? <p>{m.missingDraft}</p> : null}
-      {isRequest && usable ? <form id="transfer-request-form" className="form-grid" method="post" noValidate onSubmit={submit}>
+      {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
+      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'} /> : null}
+      {ready && account && signedIn && !isRequest ? <div className="actions">
+        <Notice tone="success">{m.signedIn}</Notice><ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink>
+        <Button kind="quiet" onClick={async () => {
+          try { await account.signOut(); setSignedIn(false); } catch { setAuthError(true); }
+        }}>{m.signOut}</Button>
+      </div> : null}
+      {reference ? <div>
+        <Notice tone="success">{m.requestRecorded} {reference}</Notice>
+        <p>{m.manualReview}</p>
+        {receipt ? <p>{m.requestStatus[receipt.status]}{receipt.notification ? ' · ' + m.notificationStatus[receipt.notification] : ''}</p> : null}
+        <Button kind="outline" loading={waiting} onClick={refreshReceipt}>{m.refreshStatus}</Button>
+        <p role="status" className="field-message is-error">{submissionError}</p>
+      </div> : null}
+      {ready && isRequest && usable && !reference ? <form id="transfer-request-form" className="form-grid" method="post" noValidate onSubmit={submit}>
         <Field full label={m.purpose} feedback={fieldError(lang, errors.purpose)} control="select"
           input={{ name: 'purpose', value: purpose, required: true, onChange: event => {
             const value = event.currentTarget.value;
@@ -79,14 +140,14 @@ export function Account({ lang, page }: LocaleProps & { page: 'request' | 'login
           </> }} />
         <div className="full"><Checkbox label={m.confirmDraft} name="confirmed" required
           feedback={fieldError(lang, errors.confirmed)} onChange={() => setErrors(current => ({ ...current, confirmed: undefined }))} /></div>
-        <div className="full"><Button type="submit">{m.continueLogin}</Button>
+        <div className="full"><Button type="submit" loading={waiting}>{signedIn ? m.submitTransfer : m.continueLogin}</Button>
           <p role="status" data-form-status="" className="field-message is-error">
-            {storageError ? m.draftStorageError : Object.values(errors).some(Boolean) ? m.invalidFields : ''}
+            {storageError ? m.draftStorageError : Object.values(errors).some(Boolean) ? m.invalidFields : submissionError}
           </p>
         </div>
       </form> : null}
       <div className="actions">
-        {isRequest ? null : <>
+        {isRequest || (ready && account) ? null : <>
           <ButtonLink lang={lang} page={alternate} kind="outline">{c[alternate]}</ButtonLink>
           <TextLink lang={lang} page="request">{m.prepare}</TextLink>
         </>}

@@ -15,7 +15,7 @@ import { Account } from './components/transferRequest';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
 
-const previewServices = createPreviewServices(corridors, tariffCorridors);
+export const previewServices = createPreviewServices(corridors, tariffCorridors);
 type AppProps = PageProps & { services?: PublicServices };
 
 function isExpertise(page: PageKey): page is ServiceKey {
@@ -54,7 +54,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
     case 'serviceTerms': return <LegalPage lang={lang} page={page} />;
     case 'request':
     case 'login':
-    case 'register': return <Account lang={lang} page={page} />;
+    case 'register': return <Account lang={lang} page={page} account={services.account} />;
   }
 }
 

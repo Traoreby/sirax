@@ -3,6 +3,7 @@ import type { RequestPurpose, TransferDraft } from '../core/transfer';
 
 const key = 'sirax.transfer-draft.v1';
 const purposeKey = 'sirax.transfer-purpose.v1';
+const submissionKey = 'sirax.transfer-submission.v1';
 
 function currency(value: unknown) {
   return typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : '';
@@ -61,4 +62,15 @@ export function savePurpose(draft: TransferDraft, purpose: RequestPurpose) {
   } catch {
     return false;
   }
+}
+
+export function transferSubmissionId(draft: TransferDraft, purpose: RequestPurpose, locale: string): string {
+  const key = JSON.stringify([signature(draft), purpose, locale]);
+  const id = crypto.randomUUID();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(submissionKey) ?? 'null') as { key?: unknown; id?: unknown } | null;
+    if (saved?.key === key && typeof saved.id === 'string') return saved.id;
+    sessionStorage.setItem(submissionKey, JSON.stringify({ key, id }));
+  } catch { /* The caller can still use the current in-memory identifier. */ }
+  return id;
 }

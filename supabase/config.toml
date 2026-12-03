@@ -5,3 +5,12 @@ enabled = true
 
 [db.seed]
 enabled = false
+
+[functions.submit-inquiry]
+verify_jwt = false
+
+[functions.transfer-requests]
+verify_jwt = true
+
+[functions.process-notifications]
+verify_jwt = false

@@ -22,6 +22,7 @@ export function InquiryForm({ lang, consult, services }: LocaleProps & { consult
   const [errors, setErrors] = useState<InquiryErrors>({});
   const [status, setStatus] = useState<{ tone: MessageTone; message: string } | null>(null);
   const inFlight = useRef(false);
+  const attempt = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => { setEnabled(true); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -47,10 +48,15 @@ export function InquiryForm({ lang, consult, services }: LocaleProps & { consult
     setWaiting(true);
     setStatus(null);
     try {
-      const result = await services.submitInquiry(inquiry);
+      const key = JSON.stringify(inquiry);
+      if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
+      const result = await services.submitInquiry(inquiry, lang, attempt.current.id);
       if (result.status === 'sent') {
+        attempt.current = null;
         form.reset();
-        setStatus({ tone: 'success', message: c.formSent });
+        setStatus({ tone: 'success', message: m.requestRecorded + ' ' + result.id });
+      } else if (result.status === 'rate_limited') {
+        setStatus({ tone: 'warning', message: m.rateLimited });
       } else {
         setStatus({ tone: 'warning', message: m.notSent });
       }
@@ -72,7 +78,7 @@ export function InquiryForm({ lang, consult, services }: LocaleProps & { consult
         }
       }}>
       <div id="form-hint" className="full">
-        {services.inquiryAvailable ? null : <p className="notice">{c.formPreview}</p>}
+        {enabled && !services.inquiryAvailable ? <p className="notice">{c.formPreview}</p> : null}
         <TextLink lang={lang} page="privacy">{c.privacy}</TextLink>
       </div>
       <Field label={c.name} feedback={fieldError(lang, errors.name)} control="input"
