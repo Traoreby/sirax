@@ -3,6 +3,13 @@ name: CI main et livraison Supabase
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      initialiser_production:
+        description: Appliquer la première migration sur une Production vierge après les contrôles
+        type: boolean
+        default: false
+        required: true
 
 permissions:
   contents: read
@@ -45,7 +52,7 @@ jobs:
   migrations:
     name: Supabase Production — Migrations
     needs: eligibility
-    if: ${{ needs.eligibility.outputs.deploy == 'true' }}
+    if: ${{ needs.eligibility.outputs.deploy == 'true' && (github.event_name != 'workflow_dispatch' || inputs.initialiser_production) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -90,6 +97,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          BOOTSTRAP_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.initialiser_production }}
         run: |
           if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
             echo '::error::Les secrets Supabase de l’environnement production sont requis.'
@@ -111,9 +119,20 @@ jobs:
             remote == version { found = 1 }
             END { exit !found }
           '; then
+            if [[ "$BOOTSTRAP_REQUESTED" == true ]]; then
+              bash scripts/ci/bootstrap-supabase.sh
+              echo 'pending=false' >> "$GITHUB_OUTPUT"
+              echo 'bootstrapped=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo 'bootstrap_state=Initialisation contrôlée requise — aucun changement appliqué' >> "$GITHUB_OUTPUT"
             echo '::error::La version initiale est absente de l’historique distant. Suivre le contrôle de première migration avant toute écriture.'
             exit 1
+          fi
+          if [[ "$BOOTSTRAP_REQUESTED" == true ]]; then
+            bash scripts/ci/bootstrap-supabase.sh verify
+            echo 'pending=false' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           plan=$(supabase db push --linked --dry-run 2>&1) || { printf '%s\n' "$plan"; exit 1; }
           printf '%s\n' "$plan"
@@ -136,8 +155,11 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           MIGRATIONS_PENDING: ${{ steps.preflight.outputs.pending }}
+          BOOTSTRAPPED: ${{ steps.preflight.outputs.bootstrapped }}
         run: |
-          if [[ "$MIGRATIONS_PENDING" == true ]]; then
+          if [[ "$BOOTSTRAPPED" == true ]]; then
+            state='Migration initiale appliquée et vérifiée'
+          elif [[ "$MIGRATIONS_PENDING" == true ]]; then
             applied=$(supabase db push --linked --yes 2>&1) || { printf '%s\n' "$applied"; exit 1; }
             printf '%s\n' "$applied"
             if grep -q '^Applying migration ' <<< "$applied"; then
