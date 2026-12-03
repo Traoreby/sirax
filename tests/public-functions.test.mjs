@@ -16,16 +16,37 @@ const { outputFiles } = await build({
       export * from './src/config/contactChannels';
       export * from './src/config/corridors';
       export * from './src/config/transferGeography';
+      export * from './src/web/authCallback';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
+const { approvedContactLinks, authRedirectTo, readAuthCallbackError, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('registration and sign-in redirects use the deployed route for each language', () => {
+  const origin = 'https://sirax-psi.vercel.app';
+  assert.equal(authRedirectTo('fr', true), origin + '/fr/inscription/');
+  assert.equal(authRedirectTo('fr', false), origin + '/fr/connexion/');
+  assert.equal(authRedirectTo('en', true), origin + '/en/sign-up/');
+  assert.equal(authRedirectTo('en', false), origin + '/en/sign-in/');
+});
+
+test('handles expired or consumed e-mail links and leaves successful callbacks to Supabase', () => {
+  const address = authRedirectTo('fr', false);
+  assert.deepEqual(readAuthCallbackError(address + '#error=access_denied&error_code=otp_expired&error_description=technical'), {
+    reason: 'expiredAuthLink', cleanPath: '/fr/connexion/'
+  });
+  assert.deepEqual(readAuthCallbackError(address + '?lang=fr&error=access_denied&error_code=bad_oauth_state#transfer-draft'), {
+    reason: 'invalidAuthLink', cleanPath: '/fr/connexion/?lang=fr#transfer-draft'
+  });
+  assert.equal(readAuthCallbackError(address + '#access_token=fixture&refresh_token=fixture&type=signup'), null);
+  assert.equal(readAuthCallbackError(address + '?code=fixture'), null);
+});
 
 const tariffCases = [
   [choice, 'uemoa', 'asia', 150, 200],

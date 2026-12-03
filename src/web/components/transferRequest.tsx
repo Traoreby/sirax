@@ -5,6 +5,7 @@ import { corridors, tariffCorridors } from '../../config/corridors';
 import { isRequestPurpose, requestPurposes, transferCurrencies, validateTransfer } from '../../core/transfer';
 import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
+import { readAuthCallbackError } from '../authCallback';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
 import { interactionCopy } from '../interactionCopy';
@@ -26,6 +27,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const [storageError, setStorageError] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [authError, setAuthError] = useState(false);
+  const [callbackError, setCallbackError] = useState<ReturnType<typeof readAuthCallbackError>>(null);
   const [waiting, setWaiting] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [reference, setReference] = useState('');
@@ -37,12 +39,19 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
     setDraft(restored);
     setPurpose(readPurpose(restored));
     if (!account) { setReady(true); return; }
+    if (page === 'login' || page === 'register') {
+      const failure = readAuthCallbackError(window.location.href);
+      if (failure) {
+        setCallbackError(failure);
+        window.history.replaceState(window.history.state, '', failure.cleanPath);
+      }
+    }
     let active = true;
     account.signedIn().then(value => { if (active) setSignedIn(value); })
       .catch(() => { if (active) setAuthError(true); })
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
-  }, [account]);
+  }, [account, page]);
 
   const isRequest = page === 'request';
   const alternate = page === 'login' ? 'register' : 'login';
@@ -114,7 +123,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       </> : null}
       {ready && !usable ? <p>{m.missingDraft}</p> : null}
       {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
-      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'} /> : null}
+      {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
+      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'} retry={!!callbackError} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
         <Notice tone="success">{m.signedIn}</Notice><ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink>
         <Button kind="quiet" onClick={async () => {

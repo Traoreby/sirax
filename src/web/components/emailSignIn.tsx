@@ -2,13 +2,14 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { copy, url } from '../../content';
 import type { AccountServices } from '../../core/services';
+import { authRedirectTo } from '../authCallback';
 import { PublicServiceError } from '../supabaseServices';
 import { interactionCopy } from '../interactionCopy';
 import { Field, Notice } from './fields';
 import { Button, ButtonLink } from './shared';
 import type { LocaleProps } from './types';
 
-export function EmailSignIn({ lang, account, register }: LocaleProps & { account: AccountServices; register: boolean }) {
+export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { account: AccountServices; register: boolean; retry: boolean }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const [email, setEmail] = useState('');
@@ -19,30 +20,34 @@ export function EmailSignIn({ lang, account, register }: LocaleProps & { account
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current) return;
     const code = String(new FormData(event.currentTarget).get('token') ?? '').trim();
+    await run(sent ? code : null);
+  }
+
+  async function run(code: string | null) {
+    if (inFlight.current) return;
     inFlight.current = true;
     setWaiting(true);
     setError('');
     try {
-      if (sent) {
+      if (code !== null) {
         await account.verifyCode(email, code);
         window.location.assign(url(lang, 'request'));
       } else {
-        await account.sendCode(email.trim(), register, new URL(url(lang, 'login'), window.location.origin).href);
+        await account.sendCode(email.trim(), register, authRedirectTo(lang, register));
         setEmail(email.trim());
         setSent(true);
       }
     } catch (exception) {
       setError(exception instanceof PublicServiceError && exception.status === 429 ? m.rateLimited :
-        sent && exception instanceof PublicServiceError && exception.status < 500 ? m.invalidCode : c.serviceError);
+        code !== null && exception instanceof PublicServiceError && exception.status < 500 ? m.invalidCode : c.serviceError);
     } finally {
       inFlight.current = false;
       setWaiting(false);
     }
   }
 
-  return <form className="form-grid" onSubmit={submit}>
+  return <form className="form-grid" method="post" onSubmit={submit}>
     {sent ? <>
       <div className="full"><Notice tone="success">{m.codeSent}</Notice></div>
       <Field full label={m.otpCode} control="input" input={{ name: 'token', required: true, disabled: waiting,
@@ -50,8 +55,11 @@ export function EmailSignIn({ lang, account, register }: LocaleProps & { account
     </> : <Field full label={c.email} control="input" input={{ name: 'email', type: 'email', required: true,
       autoComplete: 'email', maxLength: 254, disabled: waiting, value: email, onChange: e => setEmail(e.currentTarget.value) }} />}
     <div className="full actions">
-      <Button type="submit" loading={waiting}>{sent ? m.verifyCode : m.sendCode}</Button>
-      {sent ? <Button kind="quiet" disabled={waiting} onClick={() => { setSent(false); setError(''); }}>{m.changeEmail}</Button> :
+      <Button type="submit" loading={waiting}>{sent ? m.verifyCode : retry ? m.resendAuthLink : m.sendCode}</Button>
+      {sent ? <>
+        <Button kind="outline" disabled={waiting} onClick={() => void run(null)}>{m.resendAuthLink}</Button>
+        <Button kind="quiet" disabled={waiting} onClick={() => { setSent(false); setError(''); }}>{m.changeEmail}</Button>
+      </> :
         <ButtonLink lang={lang} page={register ? 'login' : 'register'} kind="outline">{register ? c.login : c.register}</ButtonLink>}
     </div>
     <p className="field-message is-error full" role="status">{error}</p>
