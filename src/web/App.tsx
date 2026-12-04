@@ -10,7 +10,7 @@ import { Home } from './components/home';
 import { InquiryForm } from './components/inquiry';
 import { Footer, Header } from './components/layout';
 import { PageSection } from './components/shared';
-import { CorridorDirectory, Simulator, Transfers } from './components/transfers';
+import { Simulator } from './components/transfers';
 import { Account } from './components/transferRequest';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
@@ -37,11 +37,9 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
     case 'history':
     case 'mission':
     case 'vision': return <InstitutionDetail lang={lang} page={page} />;
-    case 'expertise': return <PageSection label="SIRAX" title={c.expertise} intro={c.serviceIntro}>
+    case 'expertise': return <PageSection label={c.heroLabel} title={c.expertise} intro={c.serviceIntro}>
       <ServiceCards lang={lang} />
     </PageSection>;
-    case 'transfers': return <Transfers lang={lang} />;
-    case 'corridors': return <CorridorDirectory lang={lang} records={corridors} tariffs={tariffCorridors} />;
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
     case 'news': return <News lang={lang} />;
     case 'contact':

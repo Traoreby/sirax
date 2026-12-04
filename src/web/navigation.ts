@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { articleKeys, copy, serviceKeys, services } from '../content';
 import type { Locale, PageKey } from '../content';
 
-type GroupId = 'about' | 'expertise' | 'international' | 'news' | 'contact';
+type GroupId = 'about' | 'expertise' | 'news' | 'contact';
 type MenuLink = [page: PageKey, label: string, fragment?: string];
 type MenuGroup = { id: GroupId; label: string; links: MenuLink[] };
 
@@ -12,15 +12,13 @@ export function navigationGroups(lang: Locale): MenuGroup[] {
   return [
     { id: 'about', label: c.about, links: [['about', c.aboutLink], ['about', c.history, '#histoire'], ['about', c.mission, '#mission'], ['about', c.values, '#valeurs']] },
     { id: 'expertise', label: c.expertise, links: [['expertise', c.expertise], ...serviceKeys.map((key): MenuLink => [key, services[key][lang][0]])] },
-    { id: 'international', label: c.international, links: [['transfers', c.transfers], ['corridors', c.corridors], ['simulator', c.simulator]] },
     { id: 'news', label: c.news, links: [['news', c.allNews], ['news', c.publications, '#publications'], ['news', c.guides, '#guides']] },
     { id: 'contact', label: c.contact, links: [['contact', c.contactGeneral], ['consult', c.consult], ['contact', c.contactsTitle, '#coordonnees']] }
   ];
 }
 
 const aliases: Partial<Record<PageKey, GroupId>> = {
-  home: 'about', history: 'about', mission: 'about', vision: 'about',
-  login: 'international', register: 'international', request: 'international'
+  home: 'about', history: 'about', mission: 'about', vision: 'about'
 };
 
 export function pageGroup(page: PageKey, groups: MenuGroup[]): GroupId | undefined {
@@ -30,13 +28,13 @@ export function pageGroup(page: PageKey, groups: MenuGroup[]): GroupId | undefin
 
 const homeSections: readonly [selector: string, group: GroupId][] = [
   ['.hero', 'about'], ['.home-about', 'about'], ['.expertise-section', 'expertise'],
-  ['.transfer-section', 'international'], ['.home-corridors', 'international'], ['.home-values', 'about'],
+  ['.home-values', 'about'],
   ['.news-section', 'news'], ['.consultation', 'contact']
 ];
 const anchorSections: Partial<Record<PageKey, readonly string[]>> = {
   about: ['histoire', 'mission', 'vision', 'valeurs'],
   news: ['publications', 'guides'],
-  faq: ['faq-transfers', 'faq-account', 'faq-services', 'faq-data'],
+  faq: ['faq-account', 'faq-services', 'faq-data'],
   contact: ['contact-form', 'coordonnees'],
   consult: ['contact-form', 'coordonnees'],
   simulator: ['simulator', 'estimate-out'],

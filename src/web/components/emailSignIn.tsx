@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { copy, url } from '../../content';
+import { copy } from '../../content';
 import type { AccountServices } from '../../core/services';
 import { authRedirectTo } from '../authCallback';
+import { accountSearch } from '../accountFlow';
 import { OtpRateLimitError, PublicServiceError } from '../supabaseServices';
 import { interactionCopy } from '../interactionCopy';
 import { Field, Notice } from './fields';
@@ -13,7 +14,9 @@ const resendPauseMs = 60_000;
 type Operation = 'send' | 'verify';
 type Pause = { until: number; showTimer: boolean };
 
-export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { account: AccountServices; register: boolean; retry: boolean }) {
+export function EmailSignIn({ lang, account, register, retry, onVerified, forTransfer = false }: LocaleProps & {
+  account: AccountServices; register: boolean; retry: boolean; onVerified: () => void; forTransfer?: boolean;
+}) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const [email, setEmail] = useState('');
@@ -55,7 +58,7 @@ export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { 
     try {
       if (code !== null) {
         await account.verifyCode(email, code);
-        window.location.assign(url(lang, 'request'));
+        onVerified();
       } else {
         await account.sendCode(email.trim(), register, authRedirectTo(lang, register));
         pause('send', resendPauseMs, true);
@@ -100,7 +103,7 @@ export function EmailSignIn({ lang, account, register, retry }: LocaleProps & { 
     </form>
     <p>
       {register ? m.alreadyHaveAccount : m.needAccount}{' '}
-      <TextLink lang={lang} page={register ? 'login' : 'register'}>{register ? m.signInLink : c.register}</TextLink>
+      <TextLink lang={lang} page={register ? 'login' : 'register'} search={forTransfer ? accountSearch('transfer') : ''}>{register ? m.signInLink : c.register}</TextLink>
     </p>
   </>;
 }

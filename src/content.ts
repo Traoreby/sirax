@@ -11,15 +11,11 @@ export const slugs = {
   brvm: ['expertises/brvm', 'expertise/brvm'],
   wealth: ['expertises/patrimoine', 'expertise/wealth'],
   projects: ['expertises/projets', 'expertise/projects'],
-  advice: ['expertises/conseil-financier', 'expertise/financial-advice'],
   stable: ['stablecoins', 'stablecoins'],
-  transfers: ['transferts', 'transfers'],
-  corridors: ['corridors-et-tarifs', 'corridors-and-fees'],
   simulator: ['simulateur', 'simulator'],
   news: ['actualites', 'news'],
   articleBrvm: ['actualites/comprendre-la-brvm', 'news/understanding-the-brvm'],
   articleProject: ['actualites/preparer-un-projet', 'news/preparing-a-project'],
-  articleTransfer: ['actualites/preparer-un-transfert', 'news/preparing-a-transfer'],
   contact: ['contact', 'contact'],
   consult: ['consultation', 'consultation'],
   faq: ['faq', 'faq'],
@@ -35,6 +31,12 @@ export const slugs = {
 
 export type PageKey = keyof typeof slugs;
 
+export const retiredPublicPaths = [
+  '/fr/transferts/', '/en/transfers/', '/fr/corridors-et-tarifs/', '/en/corridors-and-fees/',
+  '/fr/actualites/preparer-un-transfert/', '/en/news/preparing-a-transfer/',
+  '/fr/expertises/conseil-financier/', '/en/expertise/financial-advice/'
+] as const;
+
 export function url(lang: Locale, key: PageKey) {
   const slug = slugs[key][lang === 'fr' ? 0 : 1];
   return '/' + lang + '/' + (slug ? slug + '/' : '');
@@ -43,28 +45,23 @@ export function url(lang: Locale, key: PageKey) {
 export const services = {
   brvm: {
     icon: 'chart',
-    fr: ['Formation et conseil BRVM', 'Comprendre le marché régional et acquérir les bases pour investir.', 'Explorez le fonctionnement de la Bourse régionale des valeurs mobilières, les principales catégories de titres et les critères à examiner avant une décision d’investissement.'],
-    en: ['BRVM training and guidance', 'Understand the regional market and build your investing foundations.', 'Explore how the regional stock exchange works, its main asset classes and the questions to ask before making an investment decision.']
+    fr: ['Formation et conseil en investissement', 'Comprendre le marché boursier et acquérir les bases pour investir.', 'Explorez le fonctionnement de la Bourse régionale des valeurs mobilières, les principales catégories de titres et les critères à examiner avant une décision d’investissement.'],
+    en: ['Investment education and advice', 'Understand the stock market and learn the basics of investing.', 'Explore how the regional stock exchange works, its main asset classes and the questions to ask before making an investment decision.']
   },
   wealth: {
     icon: 'layers',
-    fr: ['Gestion d’actifs et patrimoine', 'Structurer votre patrimoine en fonction de vos objectifs.', 'Clarifiez vos objectifs, votre horizon et votre tolérance au risque pour orienter vos décisions patrimoniales.'],
-    en: ['Asset and wealth planning', 'Structure your assets around your goals.', 'Clarify your goals, time horizon and risk tolerance to guide your financial decisions.']
+    fr: ['Gestion d’actifs et de patrimoine', 'Structurer vos actifs et valoriser votre patrimoine en fonction de vos objectifs.', 'Clarifiez vos objectifs, votre horizon et votre tolérance au risque pour orienter vos décisions patrimoniales.'],
+    en: ['Asset and wealth management', 'Structure your assets and build wealth around your goals.', 'Clarify your goals, time horizon and risk tolerance to guide your financial decisions.']
   },
   projects: {
     icon: 'target',
-    fr: ['Structuration et financement', 'Préparer votre projet et explorer les pistes de financement.', 'Organisez votre dossier, précisez les besoins du projet et identifiez les éléments attendus par des financeurs potentiels.'],
-    en: ['Project structuring and funding', 'Prepare your project and explore potential funding options.', 'Organize your proposal, define the project’s needs and identify what prospective funders may expect.']
-  },
-  advice: {
-    icon: 'chat',
-    fr: ['Conseil financier', 'Éclairer les décisions financières des particuliers et des entreprises.', 'Une consultation permet de présenter votre situation et de préciser la nature de l’accompagnement recherché.'],
-    en: ['Financial advice', 'Make informed financial decisions as an individual or business.', 'A consultation provides an opportunity to describe your situation and clarify the support you are seeking.']
+    fr: ['Structuration et financement de projets', 'Préparer votre projet et explorer les pistes de financement.', 'L’accompagnement en conseil financier vous aide à organiser votre dossier, à préciser les besoins du projet et à préparer vos échanges avec des financeurs potentiels.'],
+    en: ['Project structuring and financing', 'Prepare your project and explore potential financing options.', 'Financial guidance helps you organize your proposal, define the project’s needs and prepare for discussions with prospective funders.']
   },
   stable: {
     icon: 'coins',
-    fr: ['Solutions stablecoins', 'Découvrir les usages de l’échange et du transfert de stablecoins.', 'SIRAX étudie des usages d’échange et de transfert de stablecoins. Leur disponibilité dépend des conditions opérationnelles, des contrôles applicables et du cadre réglementaire.'],
-    en: ['Stablecoin solutions', 'Explore stablecoin exchange and transfer use cases.', 'SIRAX is exploring stablecoin exchange and transfer use cases. Availability depends on operational requirements, applicable checks and regulatory conditions.']
+    fr: ['Conseil et gestion des opérations de change', 'Découvrir les usages de l’échange et du transfert de stablecoins.', 'SIRAX vous aide à comprendre les opérations de change, leurs conditions et leurs risques. Les usages liés aux stablecoins sont à l’étude.'],
+    en: ['Foreign exchange advice and management', 'Explore stablecoin exchange and transfer use cases.', 'SIRAX helps you understand foreign exchange transactions, their conditions and their risks. Stablecoin use cases are under review.']
   }
 } as const;
 
@@ -95,12 +92,6 @@ export const articles = {
     publication: { status: 'preview' },
     fr: ['Préparer un dossier de financement', 'Les éléments à réunir pour présenter un projet de manière structurée.', 'Décrivez le besoin, les personnes concernées, les hypothèses de coûts et les ressources déjà mobilisées. Un calendrier et un budget lisibles facilitent la discussion avec un financeur potentiel.'],
     en: ['Preparing a funding proposal', 'What to gather when presenting a structured project.', 'Describe the need, the people involved, cost assumptions and the resources already secured. A clear timeline and budget can help discussions with prospective funders.']
-  },
-  articleTransfer: {
-    image: 'transfert.jpg', category: 'education',
-    publication: { status: 'preview' },
-    fr: ['Préparer un transfert international', 'Les informations à vérifier avant de soumettre une demande.', 'Vérifiez le pays et la devise de destination. Lorsque les conditions sont disponibles, examinez le montant reçu, le taux de change et le coût total avant de prendre une décision.'],
-    en: ['Preparing an international transfer', 'What to check before submitting a request.', 'Confirm the destination country and currency. When terms are available, review the received amount, exchange rate and total cost before deciding.']
   }
 } as const satisfies Record<string, ArticleEntry>;
 
@@ -111,23 +102,26 @@ export function publicationOf(key: ArticleKey): ArticlePublication {
   return articles[key].publication;
 }
 
+const institutionalText = {
+  fr: 'SIRAX vous accompagne dans la formation à l’investissement et la gestion de votre patrimoine.',
+  en: 'SIRAX supports you with investment education and wealth management.'
+} as const;
+
 export const copy = {
   fr: {
     brand: 'Votre portefeuille numérique', signature: 'La finance au bout des doigts.',
-    home: 'Accueil', about: 'SIRAX', expertise: 'Nos expertises', international: 'Solutions internationales',
-    transfers: 'Transferts internationaux', corridors: 'Corridors et tarifs', simulator: 'Simulateur',
+    home: 'Accueil', about: 'SIRAX', expertise: 'Services', simulator: 'Simulateur',
     news: 'Actualités', contact: 'Contact', consult: 'Consultation financière', faq: 'Questions fréquentes',
     legal: 'Mentions légales', privacy: 'Politique de confidentialité', terms: 'Conditions générales d’utilisation',
     vision: 'Notre vision', cookies: 'Politique relative aux cookies', serviceTerms: 'Conditions générales de service',
     login: 'Connexion', register: 'Créer un compte', request: 'Demander un transfert',
-    simulate: 'Simuler un transfert', discover: 'Découvrir nos expertises', consultAction: 'Demander une consultation',
+    walletAction: 'Assimilez votre portefeuille numérique', discover: 'Découvrir les services', consultAction: 'Demander une consultation',
     learn: 'Découvrir', read: 'Lire l’article', allNews: 'Toutes les actualités', education: 'Pédagogie', guides: 'Conseils financiers',
     skip: 'Aller au contenu', navigation: 'Navigation principale', language: 'Langue', menu: 'Menu',
-    heroLabel: 'Services financiers & transferts internationaux',
-    heroText: 'SIRAX développe des solutions pour vos projets financiers, de l’investissement aux transferts internationaux.',
-    serviceIntro: 'Des expertises pour préparer vos décisions, structurer vos projets et découvrir la finance numérique.',
-    transferTitle: 'Vos projets au-delà des frontières.',
-    transferText: 'Préparez votre transfert, consultez l’estimation disponible et soumettez une demande pour examen par l’équipe SIRAX.',
+    heroLabel: 'Services financiers & gestion de patrimoine',
+    heroSignature: 'Investissez, gérez, transférez en toute confiance.',
+    heroText: institutionalText.fr,
+    serviceIntro: 'Nous mettons nos compétences au service de vos décisions stratégiques, de la structuration de vos projets et de la valorisation durable de votre patrimoine.',
     marketLabel: 'Marchés envisagés', west: 'Afrique de l’Ouest', asia: 'Asie',
     availability: 'La disponibilité des corridors sera publiée après validation par SIRAX.',
     newsIntro: 'Des repères pour mieux comprendre les marchés et préparer vos projets.',
@@ -154,36 +148,30 @@ export const copy = {
     draftSaved: 'Votre simulation est conservée dans cet onglet.', backSimulator: 'Revenir au simulateur',
     requestText: 'La soumission de cette demande nécessite un compte SIRAX.',
     authBack: 'Consulter la demande',
-    aboutIntro: 'SIRAX développe une offre de services financiers, de transferts internationaux et de finance numérique.',
+    aboutIntro: institutionalText.fr,
     historyText: 'SIRAX présentera son parcours ici après validation de ses informations institutionnelles.',
-    missionText: 'Rendre les services financiers plus accessibles et accompagner les particuliers et les entreprises dans leurs projets, en Afrique de l’Ouest et à l’international.',
+    missionText: 'Rendre les services financiers plus accessibles et accompagner les particuliers et les entreprises dans leurs projets, en Afrique.',
+    missionFocus: 'Relier les besoins d’épargne, d’investissement et de gestion de patrimoine.',
     valuesText: 'Clarté de l’information, accompagnement et examen attentif des demandes.',
     legalText: 'Les informations relatives à l’éditeur et à l’hébergement seront publiées après validation par SIRAX.',
     privacyText: 'La politique de confidentialité sera publiée avant l’activation des services de collecte et d’envoi. Le simulateur conserve son brouillon dans le stockage de session du navigateur.',
     termsText: 'Les conditions générales d’utilisation seront publiées après validation par SIRAX.',
-    risk: 'Les stablecoins comportent des risques liés notamment à l’émetteur, à la liquidité et aux réseaux utilisés.',
-    faqEntries: [
-      ['Faut-il un compte pour simuler un transfert ?', 'La simulation est accessible librement. Un compte est requis pour soumettre une demande.'],
-      ['Quels corridors sont disponibles ?', 'Consultez la page Corridors et tarifs pour retrouver les informations validées.'],
-      ['Comment sont confirmés les frais ?', 'L’équipe SIRAX examine la demande et communique les conditions définitives.']
-    ]
+    risk: 'Les stablecoins comportent des risques liés notamment à l’émetteur, à la liquidité et aux réseaux utilisés.'
   },
   en: {
     brand: 'Your digital wallet', signature: 'Finance at your fingertips.',
-    home: 'Home', about: 'SIRAX', expertise: 'Our expertise', international: 'International solutions',
-    transfers: 'International transfers', corridors: 'Corridors and fees', simulator: 'Simulator',
+    home: 'Home', about: 'SIRAX', expertise: 'Services', simulator: 'Simulator',
     news: 'News', contact: 'Contact', consult: 'Financial consultation', faq: 'Frequently asked questions',
     legal: 'Legal notice', privacy: 'Privacy policy', terms: 'Terms of use',
     vision: 'Our vision', cookies: 'Cookie policy', serviceTerms: 'Terms of service',
     login: 'Sign in', register: 'Create an account', request: 'Request a transfer',
-    simulate: 'Simulate a transfer', discover: 'Explore our expertise', consultAction: 'Request a consultation',
+    walletAction: 'Get to know your digital wallet', discover: 'Explore the services', consultAction: 'Request a consultation',
     learn: 'Explore', read: 'Read article', allNews: 'All news', education: 'Education', guides: 'Financial guides',
     skip: 'Skip to content', navigation: 'Main navigation', language: 'Language', menu: 'Menu',
-    heroLabel: 'Financial services & international transfers',
-    heroText: 'SIRAX is developing solutions for your financial goals, from investing to international transfers.',
-    serviceIntro: 'Expertise to guide your decisions, structure your projects and explore digital finance.',
-    transferTitle: 'Take your plans across borders.',
-    transferText: 'Prepare your transfer, review the available estimate and submit a request for the SIRAX team to review.',
+    heroLabel: 'Financial services & wealth management',
+    heroSignature: 'Invest, manage and transfer with confidence.',
+    heroText: institutionalText.en,
+    serviceIntro: 'We use our expertise to support your strategic decisions, structure your projects and build lasting value for your wealth.',
     marketLabel: 'Proposed markets', west: 'West Africa', asia: 'Asia',
     availability: 'Corridor availability will be published once confirmed by SIRAX.',
     newsIntro: 'Get to know the markets and prepare for your next project.',
@@ -210,18 +198,14 @@ export const copy = {
     draftSaved: 'Your simulation is saved in this tab.', backSimulator: 'Back to the simulator',
     requestText: 'Submitting this request requires a SIRAX account.',
     authBack: 'View request',
-    aboutIntro: 'SIRAX is developing financial services, international transfers and digital finance solutions.',
+    aboutIntro: institutionalText.en,
     historyText: 'SIRAX will share its history here once the company information has been approved.',
-    missionText: 'Make financial services more accessible and support individuals and businesses in West Africa and internationally.',
+    missionText: 'Make financial services more accessible and support individuals and businesses with their projects in Africa.',
+    missionFocus: 'Connect savings, investment and wealth management needs.',
     valuesText: 'Clear information, guidance and careful review of requests.',
     legalText: 'Publisher and hosting information will be provided after approval by SIRAX.',
     privacyText: 'The privacy policy will be published before data collection and submission become available. The simulator stores your draft in your browser’s session storage.',
     termsText: 'The terms of use will be published after approval by SIRAX.',
-    risk: 'Stablecoins carry risks relating to issuers, liquidity and the networks used.',
-    faqEntries: [
-      ['Do I need an account to simulate a transfer?', 'The simulator is available to everyone. An account is required to submit a request.'],
-      ['Which corridors are available?', 'Visit Corridors and fees for confirmed information.'],
-      ['How are fees confirmed?', 'The SIRAX team reviews the request and provides the final terms.']
-    ]
+    risk: 'Stablecoins carry risks relating to issuers, liquidity and the networks used.'
   }
 };

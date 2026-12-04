@@ -7,7 +7,7 @@ import { secondaryCopy } from './secondaryCopy';
 import { asset, titleOf } from './components/shared';
 import type { PageProps } from './components/types';
 
-const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'request']);
+const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request']);
 export const pages = Object.keys(slugs) as PageKey[];
 export function isIndexable(page: PageKey) {
   if (pending.has(page)) return false;
@@ -15,7 +15,7 @@ export function isIndexable(page: PageKey) {
   if (page === 'news') return articleKeys.some(key => publicationOf(key).status === 'published');
   return true;
 }
-export { locales, url };
+export { locales, retiredPublicPaths, url } from '../content';
 
 type DocumentProps = PageProps & { origin?: string; atRoot?: boolean };
 
@@ -24,7 +24,8 @@ function Document({ lang, page, origin, atRoot }: DocumentProps) {
   const pageTitle = page === 'mission' ? secondaryCopy[lang].missionTitle : titleOf(lang, page);
   const title = page === 'home' ? 'SIRAX — ' + c.brand : pageTitle + ' | SIRAX';
   const description = articles[page as ArticleKey]?.[lang][1] ?? services[page as ServiceKey]?.[lang][1] ??
-    (page === 'home' ? c.heroText : pageTitle + ' — SIRAX');
+    ({ home: c.heroText, about: c.aboutIntro, expertise: c.serviceIntro, mission: c.missionText } as Partial<Record<PageKey, string>>)[page] ??
+    pageTitle + ' — SIRAX';
   const canonical = origin ? origin + url(lang, page) : atRoot ? url(lang, page) : undefined;
 
   return <html lang={lang}>

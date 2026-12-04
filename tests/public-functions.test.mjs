@@ -18,11 +18,12 @@ const { outputFiles } = await build({
       export * from './src/config/transferGeography';
       export * from './src/web/authCallback';
       export * from './src/web/otpRetry';
+      export * from './src/web/accountFlow';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, parseRetryAfter, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
+const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
@@ -75,7 +76,7 @@ test('account forms render a localized link to the alternate page below the form
         import { renderToStaticMarkup } from 'react-dom/server';
         import { EmailSignIn } from './src/web/components/emailSignIn';
         export const render = (lang, register) => renderToStaticMarkup(
-          createElement(EmailSignIn, { lang, register, retry: false, account: {} })
+          createElement(EmailSignIn, { lang, register, retry: false, account: {}, onVerified() {} })
         );
       `
     },
@@ -136,35 +137,45 @@ test('matches all four official tariff directions while the application declines
   assert.deepEqual(estimate([record], choice, tariffCorridors), { status: 'unavailable', reason: 'corridor-inactive' });
 });
 
-test('the public tariff page renders the four simulator schedules in French and English', async () => {
+test('the FR and EN public site shows the new positioning and has no retired links', async () => {
   const { outputFiles: [server] } = await build({
     absWorkingDir: root, entryPoints: ['src/web/render.tsx'], bundle: true,
     format: 'cjs', platform: 'node', packages: 'external', write: false
   });
   const module = { exports: {} };
   runInNewContext(server.text, { module, exports: module.exports, require: createRequire(import.meta.url) });
-  const { render } = module.exports;
-  const labels = {
-    fr: ['UEMOA', 'Asie', 'Reste du monde'],
-    en: ['WAEMU', 'Asia', 'Rest of world']
-  };
+  const { render, pages, retiredPublicPaths, url, isIndexable } = module.exports;
   for (const lang of ['fr', 'en']) {
-    const [uemoa, asia, restOfWorld] = labels[lang];
-    const zones = { uemoa, asia, restOfWorld };
-    const format = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
-    const html = render(lang, 'corridors');
-    const table = html.match(/<table>(.*?)<\/table>/s)?.[1];
-    assert.ok(table, `Missing official tariff table for ${lang}`);
-    assert.equal([...table.matchAll(/<th scope="row">/g)].length, tariffCases.length);
-    for (const [selection] of tariffCases) {
-      const tariff = findTariff(tariffCorridors, selection.from, selection.to);
-      const minimum = format.format(tariff.minBasisPoints / 10_000);
-      const commission = tariff.maxBasisPoints === undefined ? minimum :
-        `${minimum} – ${format.format(tariff.maxBasisPoints / 10_000)}`;
-      assert.ok(table.includes(`${zones[tariff.fromZone]} → ${zones[tariff.toZone]}</th><td>${commission}</td>`));
+    const home = render(lang, 'home');
+    const route = accountPath(lang, 'login', 'wallet');
+    assert.equal([...home.matchAll(/class="service-card"/g)].length, 4);
+    assert.ok(home.includes('href="' + route + '"'));
+    const headline = lang === 'fr' ? 'Investissez, gérez, transférez en toute confiance.' : 'Invest, manage and transfer with confidence.';
+    const mission = lang === 'fr' ? 'Relier les besoins d’épargne, d’investissement et de gestion de patrimoine.' : 'Connect savings, investment and wealth management needs.';
+    assert.ok(home.includes(headline));
+    assert.ok(render(lang, 'mission').includes(mission));
+    for (const page of pages) {
+      assert.ok(!retiredPublicPaths.includes(url(lang, page)));
+      if (page === 'simulator' || page === 'request') continue;
+      const html = render(lang, page, 'https://example.test');
+      for (const path of [...retiredPublicPaths, url(lang, 'simulator'), url(lang, 'request')]) {
+        assert.ok(!html.includes('href="' + path), lang + ' ' + page + ' links to ' + path);
+      }
     }
-    assert.match(html, lang === 'fr' ? /estimations chiffrées restent indisponibles/ : /Monetary estimates remain unavailable/);
+    assert.match(render(lang, 'simulator'), /<form id="simulator"/);
+    assert.ok(render(lang, 'simulator').includes(accountPath(lang, 'login', 'transfer')));
   }
+  assert.equal(isIndexable('simulator'), false);
+  assert.equal(isIndexable('request'), false);
+});
+
+test('wallet links reset transfer context and technical sign-in can recover its same-tab intent', () => {
+  assert.equal(accountPath('fr', 'login', 'wallet'), '/fr/connexion/?flow=wallet');
+  assert.equal(accountPath('en', 'login', 'transfer'), '/en/sign-in/?flow=transfer');
+  assert.equal(readAccountFlow('?flow=wallet', 'transfer'), 'wallet');
+  assert.equal(readAccountFlow('', 'transfer'), 'transfer');
+  assert.equal(readAccountFlow('?flow=transfer', 'wallet'), 'transfer');
+  assert.equal(readAccountFlow('', null), 'wallet');
 });
 
 test('computes both fixed percentages with approved test rates and keeps fees separate', () => {

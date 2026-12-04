@@ -5,6 +5,7 @@ import { corridors, tariffCorridors } from '../../config/corridors';
 import { isRequestPurpose, requestPurposes, transferCurrencies, validateTransfer } from '../../core/transfer';
 import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
+import { accountPath, restoreAccountFlow } from '../accountFlow';
 import { readAuthCallbackError } from '../authCallback';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
@@ -20,6 +21,8 @@ const currencies = transferCurrencies(corridors, tariffCorridors);
 export function Account({ lang, page, account }: LocaleProps & { page: 'request' | 'login' | 'register'; account?: AccountServices }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
+  const isRequest = page === 'request';
+  const [forTransfer, setForTransfer] = useState(isRequest);
   const [draft, setDraft] = useState<TransferDraft | null>(null);
   const [purpose, setPurpose] = useState<RequestPurpose | ''>('');
   const [ready, setReady] = useState(false);
@@ -35,7 +38,9 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const leaving = useRef(false);
   useEffect(() => {
-    const restored = readDraft();
+    const transfer = isRequest || restoreAccountFlow() === 'transfer';
+    setForTransfer(transfer);
+    const restored = transfer ? readDraft() : null;
     setDraft(restored);
     setPurpose(readPurpose(restored));
     if (!account) { setReady(true); return; }
@@ -51,9 +56,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       .catch(() => { if (active) setAuthError(true); })
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
-  }, [account, page]);
+  }, [account, isRequest, page]);
 
-  const isRequest = page === 'request';
   const alternate = page === 'login' ? 'register' : 'login';
   const selection = draft ? validateTransfer(draft, currencies).selection : null;
   const usable = selection && selection.from !== selection.to;
@@ -80,7 +84,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
     setPurpose(selected);
     leaving.current = true;
     if (!account || !signedIn) {
-      window.location.assign(url(lang, 'login'));
+      window.location.assign(accountPath(lang, 'login', 'transfer'));
       return;
     }
     setWaiting(true);
@@ -111,23 +115,29 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
     finally { leaving.current = false; setWaiting(false); }
   }
 
-  return <PageSection label={c.transfers} title={c[page]}
-    intro={ready && account ? isRequest ? m.manualReview : m.emailSignIn : isRequest ? m.prepareIntro : c.authPending}>
-    <div className="panel prose" id="transfer-draft">
-      <h2>{m.draftTitle}</h2>
+  const walletReady = signedIn && !forTransfer;
+  const intro = isRequest ? ready && account ? m.manualReview : m.prepareIntro : forTransfer ? m.emailSignIn : m.walletSignIn;
+  return <PageSection label={forTransfer || walletReady ? 'SIRAX' : c.brand}
+    title={walletReady ? c.brand : c[page]} intro={walletReady ? undefined : intro}>
+    <div className="panel prose" id="account">
+      {forTransfer && <h2 id="transfer-draft">{m.draftTitle}</h2>}
       {draft && Object.values(draft).some(Boolean) ? <>
         <Notice tone="warning">{purpose && usable && !isRequest ? m.draftPrepared : c.draftSaved}</Notice>
         {pair ? <p>{pair}{amount ? ' · ' + amount : ''}</p> : null}
         {draft.send && draft.receive ? <p>{c.send} {draft.send} · {c.receive} {draft.receive}</p> : null}
         {purpose && usable && !isRequest ? <p>{m.purpose} · {m.purposes[purpose]}</p> : null}
       </> : null}
-      {ready && !usable ? <p>{m.missingDraft}</p> : null}
+      {forTransfer && ready && !usable ? <p>{m.missingDraft}</p> : null}
       {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
       {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
-      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'} retry={!!callbackError} /> : null}
+      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'}
+        retry={!!callbackError} forTransfer={forTransfer} onVerified={() => {
+          if (forTransfer) window.location.assign(url(lang, 'request'));
+          else setSignedIn(true);
+        }} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
         <Notice tone="success">{page === 'register' && account.returnedFromSignInLink ? m.signedInExistingAccount : m.signedIn}</Notice>
-        <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink>
+        {forTransfer ? <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink> : <p>{m.walletNextPending}</p>}
         <Button kind="quiet" onClick={async () => {
           try { await account.signOut(); setSignedIn(false); } catch { setAuthError(true); }
         }}>{m.signOut}</Button>
@@ -160,9 +170,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       <div className="actions">
         {isRequest || (ready && account) ? null : <>
           <ButtonLink lang={lang} page={alternate} kind="outline">{c[alternate]}</ButtonLink>
-          <TextLink lang={lang} page="request">{m.prepare}</TextLink>
         </>}
-        <TextLink lang={lang} page="simulator">{c.backSimulator}</TextLink>
+        {forTransfer && <TextLink lang={lang} page="simulator">{c.backSimulator}</TextLink>}
       </div>
     </div>
   </PageSection>;

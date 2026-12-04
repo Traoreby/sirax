@@ -35,7 +35,7 @@ await Promise.all([
     legalComments: 'inline'
   })
 ]);
-const { render, url, pages, locales, isIndexable } = (await import(serverBundle.href)).default;
+const { render, url, pages, locales, isIndexable, retiredPublicPaths } = (await import(serverBundle.href)).default;
 
 async function write(relativePath, value) {
   const target = new URL(relativePath, dist);
@@ -44,6 +44,7 @@ async function write(relativePath, value) {
 }
 
 const routes = [];
+await Promise.all(retiredPublicPaths.map(path => rm(new URL(path.slice(1) + 'index.html', dist), { force: true })));
 for (const lang of locales) {
   for (const key of pages) {
     const route = url(lang, key);

@@ -59,8 +59,11 @@ function ButtonContent({ children, icon = 'arrow', loading = false }: Pick<Butto
   return <>{children}{loading ? <span className="button-spinner" aria-hidden="true" /> : icon ? <Icon name={icon} /> : null}</>;
 }
 
-export function ButtonLink({ lang, page, children, kind = 'primary', icon, onClick }: LinkProps & ButtonOptions & { onClick?: MouseEventHandler<HTMLAnchorElement> }) {
-  return <a className={'button ' + kind} href={url(lang, page)} onClick={onClick}><ButtonContent icon={icon}>{children}</ButtonContent></a>;
+export function ButtonLink({ lang, page, children, kind = 'primary', icon, onClick, search = '' }: LinkProps & ButtonOptions & {
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  search?: string;
+}) {
+  return <a className={'button ' + kind} href={url(lang, page) + search} onClick={onClick}><ButtonContent icon={icon}>{children}</ButtonContent></a>;
 }
 
 export function Button({ children, kind = 'primary', icon, loading = false, disabled, type = 'button', className, ...props }:
@@ -71,8 +74,8 @@ export function Button({ children, kind = 'primary', icon, loading = false, disa
   </button>;
 }
 
-export function TextLink({ lang, page, children, fragment = '', label }: LinkProps & { fragment?: string; label?: string }) {
-  return <a className="text-link" href={url(lang, page) + fragment} aria-label={label}>{children} <Icon name="diagonal" /></a>;
+export function TextLink({ lang, page, children, fragment = '', label, search = '' }: LinkProps & { fragment?: string; label?: string; search?: string }) {
+  return <a className="text-link" href={url(lang, page) + search + fragment} aria-label={label}>{children} <Icon name="diagonal" /></a>;
 }
 
 type HeadingProps = { label: string; title: string; intro?: string };

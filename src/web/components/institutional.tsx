@@ -1,4 +1,5 @@
 import { copy } from '../../content';
+import { accountSearch } from '../accountFlow';
 import { homeCopy } from '../homeCopy';
 import { secondaryCopy } from '../secondaryCopy';
 import { Notice } from './fields';
@@ -23,7 +24,7 @@ export function About({ lang }: LocaleProps) {
   return <PageSection label="SIRAX" title={c.aboutLink} intro={c.aboutIntro}>
     <div className="secondary-three">{content.map(([id, page, text]) =>
       <section id={id} key={id} className="panel secondary-panel">
-        <h2>{institutionTitle(lang, page)}</h2><p>{text}</p>
+        <h2>{institutionTitle(lang, page)}</h2><p>{text}</p>{page === 'mission' && <p>{c.missionFocus}</p>}
         <TextLink lang={lang} page={page}>{institutionTitle(lang, page)}</TextLink>
       </section>)}</div>
     <section id="valeurs" className="prose secondary-block"><h2>{c.values}</h2><p>{c.valuesText}</p>
@@ -43,7 +44,8 @@ export function InstitutionDetail({ lang, page }: LocaleProps & { page: Institut
   const [intro, heading, text] = descriptions[page];
   return <PageSection label="SIRAX" title={institutionTitle(lang, page)} intro={intro}>
     <div className="secondary-layout">
-      <section className="prose"><h2>{heading}</h2><p>{text}</p>
+        <section className="prose"><h2>{heading}</h2><p>{page === 'mission' ? c.missionFocus : text}</p>
+          {page === 'mission' && <p>{text}</p>}
         {page === 'history' ? <Notice tone="warning">{s.historyPending}</Notice> : null}
       </section>
       <aside className="panel secondary-panel">
@@ -79,10 +81,9 @@ export function Faq({ lang }: LocaleProps) {
   const c = copy[lang];
   const s = secondaryCopy[lang];
   const groups = [
-    { id: 'faq-transfers', title: s.faqTransfer, entries: c.faqEntries.slice(1), page: 'corridors' },
-    { id: 'faq-account', title: s.faqAccount, entries: [c.faqEntries[0]], page: 'transfers' },
+    { id: 'faq-account', title: s.faqAccount, entries: [[s.faqSignIn, s.faqSignInText]], page: 'login' },
     { id: 'faq-services', title: s.faqServices, entries: [[s.faqSupport, s.faqSupportText], [s.faqStable, s.faqStableText]], page: 'contact' },
-    { id: 'faq-data', title: s.faqData, entries: [[s.faqStorage, s.faqStorageText]], page: 'privacy' }
+    { id: 'faq-data', title: s.faqData, entries: [[s.faqPrivacy, s.faqPrivacyText]], page: 'privacy' }
   ] as const;
   return <PageSection label="SIRAX" title={c.faq} intro={s.faqIntro}>
     <div className="secondary-layout secondary-faq">
@@ -93,7 +94,7 @@ export function Faq({ lang }: LocaleProps) {
         <section id={group.id} key={group.id} tabIndex={-1}><h2>{group.title}</h2>
           {group.entries.map(([question, answer]) =>
             <details key={question}><summary>{question} <Icon name="chevron" /></summary><p>{answer}</p></details>)}
-          <TextLink lang={lang} page={group.page}>{c[group.page]}</TextLink>
+          <TextLink lang={lang} page={group.page} search={group.page === 'login' ? accountSearch('wallet') : ''}>{c[group.page]}</TextLink>
         </section>)}</div>
     </div>
   </PageSection>;

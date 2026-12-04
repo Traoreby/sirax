@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent } from 'react';
 import { copy, locales, url } from '../../content';
 import type { PageKey } from '../../content';
+import { accountSearch } from '../accountFlow';
 import { navigationGroups, pageGroup, useNavigationLocation } from '../navigation';
 import { Brand, ButtonLink, Icon, TextLink, titleOf } from './shared';
 import type { LocaleProps, PageProps } from './types';
@@ -131,7 +132,7 @@ export function Header({ lang, page }: PageProps) {
           </details>;
         })}
         <div className="nav-mobile-action">
-          <ButtonLink lang={lang} page="simulator" onClick={closeNavigation}>{c.simulate}</ButtonLink>
+          <ButtonLink lang={lang} page="login" search={accountSearch('wallet')} onClick={closeNavigation}>{c.walletAction}</ButtonLink>
         </div>
       </nav>
       <div className="header-actions">
@@ -140,7 +141,7 @@ export function Header({ lang, page }: PageProps) {
             aria-current={locale === lang ? 'page' : undefined} onClick={closeNavigation}>
             {locale.toUpperCase()}
           </a>)}</div>
-        <ButtonLink lang={lang} page="simulator">{c.simulate}</ButtonLink>
+        <ButtonLink lang={lang} page="login" search={accountSearch('wallet')}>{c.walletAction}</ButtonLink>
         <button className="menu-toggle" type="button" ref={toggle} aria-label={c.menu} aria-expanded={mobileOpen}
           aria-controls="navigation" onClick={event => {
             if (mobileOpen) {
@@ -168,8 +169,8 @@ export function Footer({ lang }: LocaleProps) {
   const c = copy[lang];
   return <footer className="site-footer"><div className="wrap"><div className="footer-grid">
     <div><Brand lang={lang} footer /><p>{c.signature}</p></div>
-    <FooterLinks lang={lang} title={c.footerNav} pages={['about', 'expertise', 'transfers', 'news']} />
-    <FooterLinks lang={lang} title={c.footerUseful} pages={['simulator', 'corridors', 'faq', 'consult']} />
+    <FooterLinks lang={lang} title={c.footerNav} pages={['about', 'expertise', 'news']} />
+    <FooterLinks lang={lang} title={c.footerUseful} pages={['faq', 'consult']} />
     <div><h2>{c.contactsTitle}</h2><p>{c.contactsPending}</p><TextLink lang={lang} page="contact">{c.contactGeneral}</TextLink></div>
   </div><div className="footer-bottom"><span>© SIRAX</span><div>
     {legalPages.map(page => <a key={page} href={url(lang, page)}>{c[page]}</a>)}
