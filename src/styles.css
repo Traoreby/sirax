@@ -218,7 +218,6 @@ summary::-webkit-details-marker { display: none; }
 }
 .hero .eyebrow, .home-values .eyebrow { color: var(--gold-on-dark); }
 .hero h1 { margin-block: 16px 11px; font-size: clamp(2.7rem, 4.55vw, 5rem); line-height: 1.04; }
-.hero h1 span { display: block; }
 .hero-signature { color: var(--gold-on-dark); font: clamp(1.18rem, 1.75vw, 1.55rem)/1.25 var(--serif); }
 .hero-text { max-width: 50ch; margin: 16px 0 22px; color: var(--green-on-dark); }
 .hero .actions { gap: 10px 12px; }

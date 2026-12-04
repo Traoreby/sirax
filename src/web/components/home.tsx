@@ -10,13 +10,13 @@ const benefitIcons = ['chart', 'layers', 'target'] as const;
 export function Home({ lang }: LocaleProps) {
   const c = copy[lang];
   const h = homeCopy[lang];
-  const titleBreak = c.brand.lastIndexOf(' ');
+  const [firstLine, secondLine, thirdLine] = c.heroTitle;
   return <>
     <section className="hero"><div className="wrap hero-inner">
       <div className="hero-copy">
         <p className="eyebrow">{c.heroLabel}</p>
-        <h1>{c.brand.slice(0, titleBreak)}{' '}<span>{c.brand.slice(titleBreak + 1)}</span></h1>
-        <p className="hero-signature">{c.heroSignature}</p>
+        <h1>{firstLine}<br />{secondLine}<br />{thirdLine}</h1>
+        <p className="hero-signature">{c.signature}</p>
         <p className="hero-text">{c.heroText}</p><div className="actions">
           <ButtonLink lang={lang} page="login" search={accountSearch('wallet')} kind="gold">{c.walletAction}</ButtonLink>
           <ButtonLink lang={lang} page="expertise" kind="outline-light">{c.discover}</ButtonLink>
