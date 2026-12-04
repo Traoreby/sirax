@@ -11,6 +11,7 @@ export const slugs = {
   brvm: ['expertises/brvm', 'expertise/brvm'],
   wealth: ['expertises/patrimoine', 'expertise/wealth'],
   projects: ['expertises/projets', 'expertise/projects'],
+  advice: ['expertises/conseil-financier', 'expertise/financial-advice'],
   stable: ['stablecoins', 'stablecoins'],
   simulator: ['simulateur', 'simulator'],
   news: ['actualites', 'news'],
@@ -33,8 +34,7 @@ export type PageKey = keyof typeof slugs;
 
 export const retiredPublicPaths = [
   '/fr/transferts/', '/en/transfers/', '/fr/corridors-et-tarifs/', '/en/corridors-and-fees/',
-  '/fr/actualites/preparer-un-transfert/', '/en/news/preparing-a-transfer/',
-  '/fr/expertises/conseil-financier/', '/en/expertise/financial-advice/'
+  '/fr/actualites/preparer-un-transfert/', '/en/news/preparing-a-transfer/'
 ] as const;
 
 export function url(lang: Locale, key: PageKey) {
@@ -57,6 +57,11 @@ export const services = {
     icon: 'target',
     fr: ['Structuration et financement de projets', 'Préparer votre projet et explorer les pistes de financement.', 'L’accompagnement en conseil financier vous aide à organiser votre dossier, à préciser les besoins du projet et à préparer vos échanges avec des financeurs potentiels.'],
     en: ['Project structuring and financing', 'Prepare your project and explore potential financing options.', 'Financial guidance helps you organize your proposal, define the project’s needs and prepare for discussions with prospective funders.']
+  },
+  advice: {
+    icon: 'chat',
+    fr: ['Conseil financier', 'Comparer les options et préparer vos décisions financières.', 'Une consultation permet de faire le point sur votre situation, de préciser vos objectifs et d’identifier les options adaptées à vos besoins.'],
+    en: ['Financial advice', 'Compare your options and prepare for financial decisions.', 'A consultation helps you review your circumstances, clarify your goals and identify options suited to your needs.']
   },
   stable: {
     icon: 'coins',
@@ -110,6 +115,7 @@ const institutionalText = {
 export const copy = {
   fr: {
     brand: 'Votre portefeuille numérique', signature: 'La finance au bout des doigts.',
+    brandMotto: 'La confiance au cœur de chaque ambition',
     home: 'Accueil', about: 'SIRAX', expertise: 'Services', simulator: 'Simulateur',
     news: 'Actualités', contact: 'Contact', consult: 'Consultation financière', faq: 'Questions fréquentes',
     legal: 'Mentions légales', privacy: 'Politique de confidentialité', terms: 'Conditions générales d’utilisation',
@@ -160,6 +166,7 @@ export const copy = {
   },
   en: {
     brand: 'Your digital wallet', signature: 'Finance at your fingertips.',
+    brandMotto: 'Trust at the heart of every ambition',
     home: 'Home', about: 'SIRAX', expertise: 'Services', simulator: 'Simulator',
     news: 'News', contact: 'Contact', consult: 'Financial consultation', faq: 'Frequently asked questions',
     legal: 'Legal notice', privacy: 'Privacy policy', terms: 'Terms of use',

@@ -2,7 +2,7 @@
 
 ## Routes publiques
 
-Les pages commerciales de transferts, le répertoire des corridors et l’aperçu éditorial consacré au transfert ont été retirés en FR et EN. Le conseil financier est intégré à l’offre de structuration et de financement de projets, avec le formulaire de consultation existant. La page de conseil financier autonome a été retirée. Les anciennes URL retirées ne sont plus générées et répondent 404 sur le serveur de prévisualisation.
+Les pages commerciales de transferts, le répertoire des corridors et l’aperçu éditorial consacré au transfert ont été retirés en FR et EN. Le conseil financier est une offre indépendante qui réutilise le formulaire de consultation existant. Les anciennes URL retirées ne sont plus générées et répondent 404 sur le serveur de prévisualisation.
 
 La rubrique Services garde ses adresses historiques `/fr/expertises/` et `/en/expertise/`. La page des opérations de change garde ses adresses `/fr/stablecoins/` et `/en/stablecoins/`. Le titre, le résumé et les métadonnées affichent les nouvelles appellations.
 

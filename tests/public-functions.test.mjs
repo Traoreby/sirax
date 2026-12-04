@@ -148,7 +148,15 @@ test('the FR and EN public site shows the new positioning and has no retired lin
   for (const lang of ['fr', 'en']) {
     const home = render(lang, 'home');
     const route = accountPath(lang, 'login', 'wallet');
-    assert.equal([...home.matchAll(/class="service-card"/g)].length, 4);
+    const services = render(lang, 'expertise');
+    assert.equal([...home.matchAll(/class="service-card"/g)].length, 5);
+    assert.equal([...services.matchAll(/class="service-card"/g)].length, 5);
+    const advice = lang === 'fr' ? 'Conseil financier' : 'Financial advice';
+    const motto = lang === 'fr' ? 'La confiance au cœur de chaque ambition' : 'Trust at the heart of every ambition';
+    assert.match(services, new RegExp('<h3>' + advice + '</h3><p>'));
+    assert.ok(services.includes('href="' + url(lang, 'advice') + '"'));
+    assert.ok(render(lang, 'advice').includes('href="' + url(lang, 'consult') + '"'));
+    assert.ok(home.includes('<span class="brand-name">SIRAX</span><span class="brand-motto">' + motto + '</span></a>'));
     assert.ok(home.includes('href="' + route + '"'));
     const headline = lang === 'fr'
       ? '<h1>Investissez,<br/>gérez, transférez<br/>en toute confiance.</h1><p class="hero-signature">La finance au bout des doigts.</p>'

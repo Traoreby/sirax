@@ -27,6 +27,11 @@ export const serviceDetails: Record<Locale, Record<ServiceKey, ServiceDetail>> =
       outcome: 'Un dossier plus lisible et des besoins de financement mieux documentés.',
       scope: 'La décision de financement relève du financeur et de ses propres critères.'
     },
+    advice: {
+      needs: ['Comparer des options avant une décision financière.', 'Comprendre les conséquences d’un changement de budget ou de trésorerie.'],
+      support: ['Préciser vos objectifs, vos contraintes et vos échéances.', 'Mettre en regard les options et leurs principaux compromis.'],
+      outcome: 'Des repères pour prendre une décision et définir vos prochaines étapes.'
+    },
     stable: {
       needs: ['Comprendre le rôle des stablecoins dans un échange ou un transfert.', 'Identifier les informations à vérifier avant d’envisager une opération.'],
       support: ['Distinguer l’actif, le réseau, les frais et les conditions de réception.', 'Déterminer les vérifications nécessaires en fonction de l’usage envisagé.'],
@@ -52,6 +57,11 @@ export const serviceDetails: Record<Locale, Record<ServiceKey, ServiceDetail>> =
       support: ['Organize assumptions, milestones and funding requirements.', 'Identify supporting documents and questions to resolve before presenting the proposal.'],
       outcome: 'A clearer proposal with better-documented funding needs.',
       scope: 'Funding decisions are made by prospective funders under their own criteria.'
+    },
+    advice: {
+      needs: ['Compare options before making a financial decision.', 'Understand the impact of a change in budget or cash flow.'],
+      support: ['Define your goals, constraints and deadlines.', 'Review the options and their main trade-offs.'],
+      outcome: 'A clearer basis for making a decision and identifying your next steps.'
     },
     stable: {
       needs: ['Understand the role of stablecoins in an exchange or transfer.', 'Identify what to check before considering an operation.'],

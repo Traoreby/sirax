@@ -155,7 +155,23 @@ main:focus { outline: none; }
 .brand { display: inline-flex; align-items: center; gap: var(--logo-gap); flex: none; width: fit-content; color: var(--forest); transition: color var(--motion-quick); }
 .brand img { width: var(--logo-size); height: auto; }
 .brand:hover { color: var(--green); }
-.brand span { font-size: 1.35rem; line-height: 1; font-weight: 800; letter-spacing: .15em; }
+.brand-name { font-size: 1.35rem; line-height: 1; font-weight: 800; letter-spacing: .15em; }
+.brand-header { display: inline-grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr); gap: 3px 0; flex: 0 1 auto; min-width: 0; padding-block: 6px; }
+.brand-header img { grid-area: 1 / 2; margin-inline-end: var(--logo-gap); }
+.brand-header .brand-name { grid-area: 1 / 3; }
+.brand-motto {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: 8px minmax(0, auto) 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--forest);
+  font: .75rem/1.25 var(--serif);
+  text-align: center;
+}
+.brand-motto::before, .brand-motto::after { content: ''; height: 1px; background: var(--gold-edge); }
 .main-nav, .header-actions, .languages { display: flex; align-items: center; }
 .main-nav { align-self: stretch; align-items: stretch; gap: clamp(9px, 1.65vw, 26px); }
 .header-actions { gap: 15px; }
@@ -243,7 +259,7 @@ summary::-webkit-details-marker { display: none; }
 .home-purpose p { margin-top: var(--space-2); color: var(--muted); }
 
 .expertise-section { background: var(--ivory); }
-.service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-top: 32px; }
+.service-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-top: 32px; }
 .service-card, .article-card, .panel { border: var(--border-width) solid var(--line); border-radius: var(--radius-card); background: var(--white); }
 .service-card { display: flex; align-items: flex-start; flex-direction: column; min-height: 230px; padding: 19px; transition: border-color var(--motion-quick), box-shadow var(--motion-panel), transform var(--motion-panel) var(--motion-ease); }
 .service-card:focus-within { border-color: var(--border-emphasis); box-shadow: var(--shadow-lift); }
@@ -411,7 +427,7 @@ textarea.field-control { resize: vertical; }
   .wrap { width: calc(100% - 38px); }
   .header-inner { min-height: 63px; }
   .brand img { width: var(--logo-size-compact); }
-  .brand span { font-size: 1.13rem; }
+  .brand-name { font-size: 1.13rem; }
   .header-actions { gap: 8px; }
   .header-actions > .button { display: none; }
   .nav-mobile-action { display: block; padding-top: var(--space-3); border-top: var(--border-width) solid var(--line); }
