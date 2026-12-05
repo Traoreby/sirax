@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { copy, url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
 import { asset, Button, Icon, TextLink } from './shared';
@@ -22,16 +22,19 @@ const messages = {
     positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
     logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF',
     subtitle: 'Suivez votre portefeuille d’apprentissage et explorez le marché BRVM.',
-    marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage des cotations indisponible', marketSession: 'État de séance indisponible',
+    marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage des cotations indisponible', marketSession: 'État de séance',
     cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Valorisation partielle · espèces uniquement',
     holdings: 'Titres détenus', gains: 'Gains', losses: 'Pertes', outcome: 'Réalisés — · Latents —',
     unavailable: 'Indisponible', pendingWallet: 'En attente du portefeuille', positionsPending: 'Positions boursières indisponibles',
     overview: 'Vue d’ensemble', details: 'Voir les détails', hideDetails: 'Masquer les détails',
+    welcome: 'Bienvenue ! Créez votre portefeuille virtuel pour commencer la simulation.',
+    createWallet: 'Créer mon portefeuille', hideCreation: 'Masquer le formulaire',
     holdingCount: 'Nombre de lignes détenues', securitiesQuantity: 'Quantité totale de titres',
     availableCash: 'Disponible', contributions: 'Apports cumulés',
     holdingsExplanation: 'Une ligne correspond à une société détenue. La quantité totale additionne les actions de toutes les sociétés détenues.',
     holdingsPending: 'Le nombre de lignes et la quantité seront disponibles avec les positions en actions.',
-    walletSettings: 'Paramètres du portefeuille', fundingIntro: 'L’apport augmente le solde virtuel de votre portefeuille.',
+    walletSettings: 'Paramètres du portefeuille', addFunds: 'Ajouter un apport',
+    fundingIntro: 'L’apport augmente le solde virtuel de votre portefeuille.',
     close: 'Fermer',
     chart: 'Évolution du portefeuille', chartPending: 'Le graphique sera disponible quand un historique de valorisation pourra être établi.',
     outcomePending: 'Le calcul des gains et pertes nécessite des opérations boursières et des cours validés.',
@@ -48,16 +51,19 @@ const messages = {
     positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
     logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF',
     subtitle: 'Track your learning portfolio and explore the BRVM market.',
-    marketStatus: 'Quotes unavailable', marketTime: 'Market quote timestamp unavailable', marketSession: 'Session status unavailable',
+    marketStatus: 'Quotes unavailable', marketTime: 'Market quote timestamp unavailable', marketSession: 'Trading session status',
     cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Partial valuation · cash only',
     holdings: 'Securities held', gains: 'Gains', losses: 'Losses', outcome: 'Realized — · Unrealized —',
     unavailable: 'Unavailable', pendingWallet: 'Awaiting portfolio', positionsPending: 'Equity positions unavailable',
     overview: 'Overview', details: 'View details', hideDetails: 'Hide details',
+    welcome: 'Welcome! Create your virtual portfolio to start the simulation.',
+    createWallet: 'Create my portfolio', hideCreation: 'Hide the form',
     holdingCount: 'Number of holdings', securitiesQuantity: 'Total shares held',
     availableCash: 'Available cash', contributions: 'Total added',
     holdingsExplanation: 'Each holding represents one company. Total shares adds up the shares held across all companies.',
     holdingsPending: 'The holding count and share total will be available once equity positions are available.',
-    walletSettings: 'Portfolio settings', fundingIntro: 'Adding virtual funds increases your portfolio cash balance.',
+    walletSettings: 'Portfolio settings', addFunds: 'Add virtual funds',
+    fundingIntro: 'Adding virtual funds increases your portfolio cash balance.',
     close: 'Close',
     chart: 'Portfolio value over time', chartPending: 'The chart will appear once a valuation history can be established.',
     outcomePending: 'Calculating gains and losses requires equity trades and validated prices.',
@@ -90,6 +96,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const settingsTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     function readHash() { setHash(window.location.hash); }
     readHash();
@@ -114,9 +121,11 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
     [m.holdingCount, '—'], [m.securitiesQuantity, '—'], [m.availableCash, overviewCash], [m.contributions, overviewContributions]
   ];
 
-  function openSettings() {
-    if (!settings.current) return;
-    if (accountMenu.current) accountMenu.current.open = false;
+  function openSettings(event: MouseEvent<HTMLButtonElement>) {
+    if (!settings.current || settings.current.open) return;
+    const menu = accountMenu.current;
+    settingsTrigger.current = menu?.contains(event.currentTarget) ? menu.querySelector('summary') : event.currentTarget;
+    if (menu) menu.open = false;
     resetFunding();
     settings.current.showModal();
   }
@@ -168,7 +177,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
       <div className="wallet-ticker" role="region" aria-label={m.market} tabIndex={0}><Icon name="globe" /><strong>{m.marketStatus}</strong>
-        <span>{m.marketTime}</span><span>{m.marketSession}</span>
+        <span>{m.marketTime}</span>
       </div>
       <div className="wallet-metrics">
         {metrics.map(([label, value, note, icon]) => <dl className="wallet-metric" key={label}>
@@ -180,23 +189,36 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
         <section className="wallet-card wallet-position-card" id="positions" tabIndex={-1}>
           <div className="wallet-position-head">
             <div><h2>{m.positions}</h2><p>{m.overview} · XOF</p></div>
-            {snapshot && <Button kind="outline" icon="chevron" aria-expanded={detailsOpen} aria-controls="wallet-position-details"
+            {snapshot && <Button icon="chevron" aria-expanded={detailsOpen} aria-controls="wallet-position-details"
               onClick={() => setDetailsOpen(!detailsOpen)}>{detailsOpen ? m.hideDetails : m.details}</Button>}
           </div>
+          {snapshot === null && <div className="wallet-onboarding">
+            <p>{m.welcome}</p>
+            <details onToggle={event => {
+              if (event.currentTarget.open) event.currentTarget.querySelector('input')?.focus();
+            }}>
+              <summary className="button primary">
+                <span className="wallet-create-label">{m.createWallet}</span>
+                <span className="wallet-creation-close-label">{m.hideCreation}</span>
+                <Icon name="chevron" />
+              </summary>
+              {funding}
+            </details>
+          </div>}
           <dl className="wallet-position-tiles">
             {overview.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           {snapshot && <div id="wallet-position-details" hidden={!detailsOpen}>
             {positions}<p>{m.holdingsExplanation}</p><p>{m.holdingsPending}</p>
+            <Button className="wallet-add-funds" kind="outline" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
           </div>}
-          {snapshot === null && funding}
           {created && <p className="wallet-load" role="status">{created}</p>}
         </section>
         <section className="wallet-card wallet-recent">
           <h2>{m.recent}</h2>
           {recent && <p>{m.operationTimes}</p>}
           {recent ?? <p>{m.historyPending}</p>}
-          <a className="wallet-inline-link" href="#history">{m.historyLink}<Icon name="diagonal" /></a>
+          {snapshot && <a className="wallet-inline-link" href="#history">{m.historyLink}<Icon name="diagonal" /></a>}
         </section>
         <section className="wallet-card wallet-analytics" id="performance" tabIndex={-1}>
           <h2>{m.performance}</h2>
@@ -207,7 +229,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
         </section>
         <section className="wallet-card wallet-market-overview">
           <h2>{m.marketOverview}</h2>
-          <dl>{[m.indices, m.volume, m.risers, m.fallers].map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}</dl>
+          <dl>{[m.marketSession, m.indices, m.volume, m.risers, m.fallers].map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}</dl>
           <a className="wallet-inline-link" href="#market">{m.marketLink}<Icon name="diagonal" /></a>
         </section>
         <section className="wallet-card wallet-wide" id="history" tabIndex={-1}>
@@ -234,7 +256,10 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
       </details>
     </nav>
     {snapshot && <dialog className="wallet-settings" ref={settings} aria-labelledby="wallet-settings-title"
-      onClose={() => accountMenu.current?.querySelector('summary')?.focus()}>
+      onClose={() => {
+        settingsTrigger.current?.focus();
+        settingsTrigger.current = null;
+      }}>
       <div className="wallet-settings-head">
         <h2 id="wallet-settings-title">{m.walletSettings}</h2>
         <Button kind="quiet" icon="close" onClick={() => settings.current?.close()}>{m.close}</Button>

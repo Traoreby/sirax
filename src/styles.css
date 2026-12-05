@@ -210,6 +210,12 @@
 .wallet-position-head .button { min-height: 36px; margin-block: 0; padding: 5px 10px; border-radius: 9px; font-size: .8rem; }
 .wallet-position-head .button svg { width: 14px; height: 14px; rotate: -90deg; }
 .wallet-position-head .button[aria-expanded="true"] svg { rotate: 0deg; }
+.wallet-onboarding { margin-top: 13px; }
+.wallet-onboarding summary { list-style: none; cursor: pointer; margin-top: 8px; }
+.wallet-onboarding summary::-webkit-details-marker { display: none; }
+.wallet-onboarding details[open] .wallet-create-label,
+.wallet-onboarding details:not([open]) .wallet-creation-close-label { display: none; }
+.wallet-add-funds { margin-top: 12px; }
 .wallet-position-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; }
 .wallet-position-tiles > div {
   min-width: 0;
