@@ -66,7 +66,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
   const [amount, setAmount] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [fundingError, setFundingError] = useState('');
+  const [saved, setSaved] = useState<'create' | 'deposit' | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const attempt = useRef<Attempt | null>(null);
@@ -84,9 +85,10 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       pending.current = false;
       setBusy(false);
       setAmount('');
-      setSaved(false);
+      setSaved(null);
       setInvalid(false);
       setError('');
+      setFundingError('');
       setSnapshot(undefined);
       setSessionReady(false);
       setRevision(previous => previous + 1);
@@ -121,8 +123,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     if (!wallet || snapshot === undefined || pending.current) return;
     const value = walletAmount(amount.trim(), snapshot === null);
     setInvalid(value === null);
-    setSaved(false);
-    setError('');
+    setSaved(null);
+    setFundingError('');
     if (value === null) return;
     const action = snapshot ? 'deposit' : 'create';
     const key = action + ':' + value;
@@ -141,9 +143,12 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       storeAttempt(null);
       setSnapshot(result);
       setAmount('');
-      setSaved(true);
+      setSaved(action);
     } catch (exception) {
-      if (generation.current === current) failed(exception);
+      if (generation.current === current) {
+        if (exception instanceof PublicServiceError && exception.status === 401) failed(exception);
+        else setFundingError(exception instanceof PublicServiceError && exception.status === 409 ? m.conflict : c.serviceError);
+      }
     } finally {
       if (generation.current === current) { pending.current = false; setBusy(false); }
     }
@@ -190,22 +195,21 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     {error && <Notice tone="error">{error} <Button kind="quiet" disabled={busy}
       onClick={() => { setError(''); setSnapshot(undefined); setRevision(previous => previous + 1); }}>{m.retry}</Button></Notice>}
   </>;
-  const positions = <>
-    {snapshot && <dl className="quote-list wallet-cash">
+  const positions = snapshot && <dl className="quote-list wallet-cash">
       <dt>{m.initial}</dt><dd>{xof(snapshot.initialCapital)}</dd>
       <dt>{m.deposits}</dt><dd>{xof(snapshot.deposits)}</dd>
       <dt>{m.balance}</dt><dd>{xof(snapshot.balance)}</dd>
-    </dl>}
-    {snapshot !== undefined && <form className="form-grid wallet-funding" method="post" noValidate onSubmit={fund}>
+    </dl>;
+  const funding = snapshot !== undefined && <form className="form-grid wallet-funding" method="post" noValidate onSubmit={fund}>
       {!snapshot && <p className="full">{m.empty}</p>}
       <Field full label={m.amount} control="input"
         feedback={invalid ? { tone: 'error', text: snapshot ? m.invalidDeposit : m.invalidInitial } : undefined}
         input={{ name: 'amount', required: true, inputMode: 'numeric', value: amount, disabled: busy,
-          onChange: e => { setAmount(e.currentTarget.value); setInvalid(false); } }} />
+          onChange: e => { setAmount(e.currentTarget.value); setInvalid(false); setFundingError(''); } }} />
       <div className="full"><Button type="submit" loading={busy}>{snapshot ? m.deposit : m.create}</Button></div>
-      {saved && <p className="full" role="status">{m.saved}</p>}
-    </form>}
-  </>;
+      {saved === 'deposit' && <p className="full" role="status">{m.saved}</p>}
+      {fundingError && <div className="full" role="alert"><Notice tone="error">{fundingError}</Notice></div>}
+    </form>;
   const history = snapshot && <>
       <div className="table-scroll" role="region" aria-label={m.history} tabIndex={0}><table>
         <thead><tr>{[m.kind, m.date, m.reference, m.amount, m.before, m.after].map(label =>
@@ -226,5 +230,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     </li>)}
   </ul> : null;
   return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} xof={xof} status={status} positions={positions}
-    history={history} recent={recent} signOut={signOut} busy={busy} />;
+    funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
+      setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);
+    }} history={history} recent={recent} signOut={signOut} busy={busy} />;
 }

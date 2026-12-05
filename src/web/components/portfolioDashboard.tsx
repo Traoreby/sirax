@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { copy, url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
@@ -26,6 +26,10 @@ const messages = {
     cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Espèces uniquement',
     holdings: 'Titres détenus', gains: 'Gains', losses: 'Pertes', outcome: 'Réalisés — · Latents —',
     unavailable: 'Indisponible', pendingWallet: 'En attente du portefeuille', positionsPending: 'Positions boursières indisponibles',
+    overview: 'Vue d’ensemble', details: 'Voir les détails', hideDetails: 'Masquer les détails',
+    equities: 'Actions', securitiesTotal: 'Total titres', availableCash: 'Disponible', cashTotal: 'Total espèces',
+    walletSettings: 'Paramètres du portefeuille', fundingIntro: 'L’apport augmente le solde virtuel de votre portefeuille.',
+    close: 'Fermer',
     chart: 'Évolution du portefeuille', chartPending: 'Le graphique sera disponible quand un historique de valorisation pourra être établi.',
     allocation: 'Répartition', allocationPending: 'La répartition nécessite des positions et des cours validés.',
     marketLink: 'Consulter le marché', marketOverview: 'Le marché en bref', indices: 'Indices', volume: 'Volume',
@@ -43,6 +47,10 @@ const messages = {
     cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Cash only',
     holdings: 'Securities held', gains: 'Gains', losses: 'Losses', outcome: 'Realized — · Unrealized —',
     unavailable: 'Unavailable', pendingWallet: 'Awaiting portfolio', positionsPending: 'Equity positions unavailable',
+    overview: 'Overview', details: 'View details', hideDetails: 'Hide details',
+    equities: 'Equities', securitiesTotal: 'Total securities', availableCash: 'Available', cashTotal: 'Total cash',
+    walletSettings: 'Portfolio settings', fundingIntro: 'Adding virtual funds increases your portfolio cash balance.',
+    close: 'Close',
     chart: 'Portfolio value over time', chartPending: 'The chart will appear once a valuation history can be established.',
     allocation: 'Allocation', allocationPending: 'Allocation requires holdings and validated prices.',
     marketLink: 'Explore the market', marketOverview: 'Market overview', indices: 'Indices', volume: 'Volume',
@@ -52,12 +60,16 @@ const messages = {
   }
 } as const;
 
-export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, positions, history, recent, signOut, busy }: LocaleProps & {
+export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, positions, funding, created, resetFunding,
+  history, recent, signOut, busy }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   xof: (value: string) => string;
   status: ReactNode;
   positions: ReactNode;
+  funding: ReactNode;
+  created?: string;
+  resetFunding: () => void;
   history: ReactNode;
   recent: ReactNode;
   signOut: () => Promise<void>;
@@ -65,6 +77,9 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
 }) {
   const m = messages[lang];
   const [hash, setHash] = useState('');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const settings = useRef<HTMLDialogElement>(null);
+  const accountMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function readHash() { setHash(window.location.hash); }
     readHash();
@@ -82,6 +97,17 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
     [m.gains, '—', m.outcome, 'chart'],
     [m.losses, '—', m.outcome, 'chart']
   ] as const;
+  const overviewCash = snapshot ? new Intl.NumberFormat(lang).format(BigInt(snapshot.balance)) : '—';
+  const overview = [
+    [m.equities, '—'], [m.securitiesTotal, '—'], [m.availableCash, overviewCash], [m.cashTotal, overviewCash]
+  ];
+
+  function openSettings() {
+    if (!settings.current) return;
+    if (accountMenu.current) accountMenu.current.open = false;
+    resetFunding();
+    settings.current.showModal();
+  }
 
   function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {
     return <a key={key} href={'#' + key} aria-current={section === key ? 'location' : undefined}
@@ -115,12 +141,13 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
           <summary><Icon name="menu" />{copy[lang].menu}</summary>
           <nav className="wallet-popover" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
         </details>
-        <details className="wallet-account" onKeyDown={closeOnEscape}>
+        <details className="wallet-account" ref={accountMenu} onKeyDown={closeOnEscape}>
           <summary><Icon name="account" /><span>{m.account}</span><Icon name="chevron" /></summary>
           <div className="wallet-popover">
             <a href={url(alternate, 'wallet') + (section === 'dashboard' ? '' : '#' + section)} lang={alternate} hrefLang={alternate}>
               {alternate === 'fr' ? 'Français' : 'English'}
             </a>
+            {snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}
             {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
           </div>
         </details>
@@ -138,8 +165,18 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
       </div>
       {status}
       <div className="wallet-dashboard-grid">
-        <section className="wallet-card" id="positions" tabIndex={-1}>
-          <h2>{m.positions}</h2><p>{m.positionsPending}</p>{positions}
+        <section className="wallet-card wallet-position-card" id="positions" tabIndex={-1}>
+          <div className="wallet-position-head">
+            <div><h2>{m.positions}</h2><p>{m.overview} · XOF</p></div>
+            {snapshot && <Button kind="outline" icon="chevron" aria-expanded={detailsOpen} aria-controls="wallet-position-details"
+              onClick={() => setDetailsOpen(!detailsOpen)}>{detailsOpen ? m.hideDetails : m.details}</Button>}
+          </div>
+          <dl className="wallet-position-tiles">
+            {overview.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          {snapshot && <div id="wallet-position-details" hidden={!detailsOpen}>{positions}<p>{m.positionsPending}</p></div>}
+          {snapshot === null && funding}
+          {created && <p className="wallet-load" role="status">{created}</p>}
         </section>
         <section className="wallet-card wallet-recent">
           <h2>{m.recent}</h2>
@@ -181,5 +218,13 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
         </div>
       </details>
     </nav>
+    {snapshot && <dialog className="wallet-settings" ref={settings} aria-labelledby="wallet-settings-title"
+      onClose={() => accountMenu.current?.querySelector('summary')?.focus()}>
+      <div className="wallet-settings-head">
+        <h2 id="wallet-settings-title">{m.walletSettings}</h2>
+        <Button kind="quiet" icon="close" onClick={() => settings.current?.close()}>{m.close}</Button>
+      </div>
+      <p>{m.fundingIntro}</p>{funding}
+    </dialog>}
   </div>;
 }
