@@ -22,13 +22,15 @@ const { outputFiles } = await build({
       export * from './src/core/wallet';
       export * from './src/core/password';
       export * from './src/core/market';
+      export * from './src/config/marketCompanies';
+      export * from './src/web/companyRoute';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
 const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff, validateNewPassword,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount,
-  filterMarketEquities, marketMovers } =
+  filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
@@ -226,6 +228,7 @@ test('the FR and EN public site shows the new positioning and has no retired lin
   assert.equal(isIndexable('request'), false);
   assert.equal(isIndexable('wallet'), false);
   assert.equal(isIndexable('market'), false);
+  assert.equal(isIndexable('company'), false);
   for (const lang of ['fr', 'en']) {
     const html = render(lang, 'wallet');
     assert.match(html, /<meta name="robots" content="noindex"/);
@@ -249,6 +252,11 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     for (const index of ['BRVM Composite', 'BRVM 30', 'BRVM Prestige']) assert.ok(market.includes(index));
     assert.ok(market.includes(`href="${url(lang, 'wallet')}"`));
     assert.ok(market.includes(lang === 'fr' ? 'Chargement du catalogue' : 'Loading the catalogue'));
+    const company = render(lang, 'company');
+    assert.match(company, /<meta name="robots" content="noindex"/);
+    assert.match(company, /<script type="module" src="\/assets\/client\.js"/);
+    assert.doesNotMatch(company, /Sonatel|class="site-header"/);
+    assert.ok(company.includes(`href="${url(lang, 'market')}"`));
   }
 });
 
@@ -262,6 +270,20 @@ test('wallet links reset transfer context and technical sign-in can recover its 
   assert.equal(accountPath('fr', 'login', 'market'), '/fr/connexion/?flow=market');
   assert.equal(readAccountFlow('?flow=market', 'transfer'), 'market');
   assert.equal(readAccountFlow('', 'market'), 'market');
+  assert.equal(readAccountFlow('?flow=company', 'transfer'), 'company');
+  assert.equal(readAccountFlow('', 'company'), 'company');
+});
+
+test('verified issuer profiles can appear without quotes and preserve any existing market row', () => {
+  assert.equal(companyProfile(' snts ').symbol, 'SNTS');
+  assert.equal(companyProfile('UNKNOWN'), undefined);
+  assert.equal(companyCatalogue(null).length, 1);
+  assert.equal(companyCatalogue(null)[0].quote, null);
+  const quoted = { symbol: 'SNTS', name: 'Sonatel', sector: null, quote: { price: 100 } };
+  assert.deepEqual(companyCatalogue([quoted]), [quoted]);
+  assert.equal(companyUrl('fr', 'SNTS'), '/fr/portefeuille/marche/societe/?symbol=SNTS');
+  assert.equal(companyUrl('en', 'https://example.test'), '/en/portfolio/market/');
+  assert.equal(companyLoginPath('en', 'SNTS'), '/en/sign-in/?flow=company&symbol=SNTS');
 });
 
 test('market search is accent-insensitive and rankings use the validated reference date only', () => {

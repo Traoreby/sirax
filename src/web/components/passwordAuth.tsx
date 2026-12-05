@@ -5,6 +5,7 @@ import { validateNewPassword } from '../../core/password';
 import type { AccountServices } from '../../core/services';
 import { accountSearch } from '../accountFlow';
 import type { AccountFlow } from '../accountFlow';
+import { companySearch } from '../companyRoute';
 import { authRedirectTo } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { interactionCopy } from '../interactionCopy';
@@ -15,15 +16,15 @@ import type { LocaleProps } from './types';
 
 export type PasswordMode = 'login' | 'register' | 'forgot' | 'resend' | 'reset';
 
-export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet' }: LocaleProps & {
-  account: AccountServices; mode: PasswordMode; onVerified: () => void; flow?: AccountFlow;
+export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet', companySymbol }: LocaleProps & {
+  account: AccountServices; mode: PasswordMode; onVerified: () => void; flow?: AccountFlow; companySymbol?: string;
 }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const a = authCopy[lang];
   const newPassword = mode === 'register' || mode === 'reset';
   const passwordField = newPassword || mode === 'login';
-  const search = flow === 'wallet' ? '' : accountSearch(flow);
+  const search = flow === 'wallet' ? '' : accountSearch(flow) + (flow === 'company' ? companySearch(companySymbol) : '');
   const hintId = useId();
   const passwordId = useId();
   const confirmationId = useId();

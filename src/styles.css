@@ -176,6 +176,8 @@
 .wallet-heading { padding-block: 25px 20px; }
 .wallet-heading h1 { color: var(--forest); font-size: clamp(2.25rem, 4.8vw, 3.75rem); }
 .wallet-heading p { margin-top: 8px; color: var(--muted); }
+#dashboard:focus-visible { outline: none; }
+#dashboard:focus-visible h1 { text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
 .wallet-ticker { display: flex; align-items: center; gap: 13px; overflow-x: auto; white-space: nowrap; padding: 10px 13px; color: var(--green-on-dark); background: var(--forest); border-radius: 12px; font-size: .83rem; }
 .wallet-ticker svg { color: var(--gold-on-dark); }
 .wallet-ticker strong { color: var(--text-on-dark); }
@@ -307,6 +309,42 @@
 .market-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: .86rem; }
 .market-pagination .button { min-height: 38px; }
 .market-mobile-equities { display: none; }
+.market-catalogue-note { margin: 0 0 10px; font-size: .88rem; }
+.market-company-link { color: var(--green); font-weight: 650; text-decoration: underline; text-underline-offset: .16em; }
+
+.company-page { display: grid; gap: 14px; }
+.company-back { padding-top: 15px; font-size: .88rem; }
+.company-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding-block: 4px 0; }
+.company-heading > div { flex: 1 1 240px; min-width: 0; }
+.company-heading h1 { font-size: clamp(2rem, 4.4vw, 3.65rem); }
+.company-heading p { margin-top: 4px; }
+.company-heading .company-identity { color: var(--green); font-size: .88rem; font-weight: 650; }
+.company-heading > .button { margin-left: auto; }
+.company-heading:focus-visible { outline: none; }
+.company-heading:focus-visible h1 { text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.company-symbol { display: grid; place-items: center; width: 66px; height: 66px; flex: 0 0 auto; border-radius: 12px; background: var(--gold-tint); color: var(--forest); font: 700 1rem var(--serif); }
+.company-shortcuts { display: flex; flex-wrap: wrap; gap: 4px 17px; border-bottom: 1px solid var(--line-warm); }
+.company-shortcuts a { padding-block: 7px; color: var(--green); font-size: .88rem; font-weight: 650; }
+.company-shortcuts a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.company-quote-status { margin: 0; }
+.company-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.company-card h2[id] { scroll-margin-block-start: 16px; }
+.company-card h2[id]:focus-visible, #market-catalogue-title:focus-visible {
+  outline: none;
+  text-decoration: underline solid var(--focus) 1px;
+  text-underline-offset: .14em;
+}
+.company-card p + p { margin-top: 8px; }
+.company-card .market-company-link { display: inline-block; margin-top: 12px; font-size: .88rem; }
+.company-sources { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.company-quote-list { display: grid; gap: 2px; margin: 0; }
+.company-quote-list > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; border-bottom: 1px solid var(--line-warm); }
+.company-quote-list dd { margin: 0; }
+.company-financials { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+@media (max-width: 840px) {
+  .company-grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
   .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-rankings { grid-template-columns: minmax(0, 1fr); }
@@ -314,6 +352,12 @@
   .market-search { grid-column: 1 / -1; }
 }
 @media (max-width: 570px) {
+  .company-heading { column-gap: 10px; }
+  .company-heading > div { flex-basis: 180px; }
+  .company-heading > .button { margin-left: 0; }
+  .company-symbol { width: 49px; height: 49px; }
+  .market-metrics.company-financials { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .company-financials > div { padding-inline: 6px; overflow-wrap: anywhere; }
   .market-page { gap: 13px; }
   .market-indices { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(78%, 240px); overflow-x: auto; padding: 0 2px 5px; scroll-snap-type: x proximity; }
   .market-index { scroll-snap-align: start; }

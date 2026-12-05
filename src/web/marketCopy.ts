@@ -22,7 +22,8 @@ export const marketCopy = {
     emptyCatalogue: 'Le catalogue ne contient aucune action.', noResults: 'Aucun résultat',
     search: 'Rechercher une société ou un symbole', sector: 'Secteur', allSectors: 'Tous les secteurs',
     allChanges: 'Toutes', company: 'Société', symbol: 'Symbole', last: 'Dernier cours',
-    fiche: 'Fiche', upcoming: 'À venir',
+    fiche: 'Fiche', upcoming: 'À venir', viewProfile: 'Voir la fiche',
+    verifiedProfiles: 'Profils vérifiés. Les cotations restent indisponibles.',
     previous: 'Précédent', next: 'Suivant', page: (current: number, total: number) => `Page ${current} sur ${total}`
   },
   en: {
@@ -48,7 +49,8 @@ export const marketCopy = {
     emptyCatalogue: 'There are no equities in the catalogue.', noResults: 'No results',
     search: 'Search by company or symbol', sector: 'Sector', allSectors: 'All sectors',
     allChanges: 'All', company: 'Company', symbol: 'Symbol', last: 'Last close',
-    fiche: 'Company profile', upcoming: 'Coming later',
+    fiche: 'Company profile', upcoming: 'Coming later', viewProfile: 'View profile',
+    verifiedProfiles: 'Verified profiles. Quotes are currently unavailable.',
     previous: 'Previous', next: 'Next', page: (current: number, total: number) => `Page ${current} of ${total}`
   }
 } as const;

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { copy } from '../../content';
 import type { Locale } from '../../content';
+import { companyCatalogue, companyProfile } from '../../config/marketCompanies';
 import { filterMarketEquities, marketIndices, marketMovers, marketPageSize } from '../../core/market';
 import type { MarketDirection, MarketEquity, MarketReference, MarketServices, MarketSnapshot } from '../../core/market';
 import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
 import { accountPath } from '../accountFlow';
+import { companyUrl } from '../companyRoute';
 import { marketCopy } from '../marketCopy';
 import { Button, ButtonLink, Icon } from './shared';
 import { Notice } from './fields';
@@ -56,14 +58,17 @@ function Movers({ title, equities, message, format }: {
   </section>;
 }
 
-function Catalogue({ lang, snapshot, format, loading }: LocaleProps & { snapshot?: MarketSnapshot; format: Format; loading: boolean }) {
+function Catalogue({ lang, snapshot, format, loading, sessionReady }: LocaleProps & {
+  snapshot?: MarketSnapshot; format: Format; loading: boolean; sessionReady: boolean;
+}) {
   const m = marketCopy[lang];
   const [query, setQuery] = useState('');
   const [sector, setSector] = useState('');
   const [direction, setDirection] = useState<MarketDirection>('');
   const [page, setPage] = useState(1);
-  const catalogue = snapshot?.equities;
+  const catalogue = sessionReady ? companyCatalogue(snapshot?.equities) : undefined;
   const equities = catalogue ?? noEquities;
+  const changesAvailable = equities.some(equity => equity.quote?.date === snapshot?.reference.date && equity.quote?.changePercent != null);
   const sectors = [...new Map(equities.flatMap(equity => equity.sector ? [[equity.sector.id, equity.sector[lang]] as const] : []))]
     .sort((a, b) => a[1].localeCompare(b[1], lang));
   const filtered = filterMarketEquities(equities, query, sector, direction, snapshot?.reference.date ?? '', lang);
@@ -72,8 +77,16 @@ function Catalogue({ lang, snapshot, format, loading }: LocaleProps & { snapshot
   const rows = filtered.slice((current - 1) * marketPageSize, current * marketPageSize);
   const message = loading ? m.loadingCatalogue : !catalogue ? m.unavailableCatalogue : equities.length ? m.noResults : m.emptyCatalogue;
 
+  function profileLink(equity: MarketEquity) {
+    return companyProfile(equity.symbol)
+      ? <a className="market-company-link" href={companyUrl(lang, equity.symbol)}
+          aria-label={`${m.viewProfile} · ${equity.name}`}>{m.viewProfile}</a>
+      : m.upcoming;
+  }
+
   return <section className="wallet-card market-catalogue" aria-labelledby="market-catalogue-title">
-    <h2 id="market-catalogue-title">{m.catalogue}</h2>
+    <h2 id="market-catalogue-title" tabIndex={-1}>{m.catalogue}</h2>
+    {catalogue?.length && !snapshot?.equities?.length ? <p className="market-catalogue-note">{m.verifiedProfiles}</p> : null}
     <div className="market-filter">
       <label className="market-search">{m.search}
         <input type="search" className="field-control" value={query} disabled={!catalogue}
@@ -84,7 +97,7 @@ function Catalogue({ lang, snapshot, format, loading }: LocaleProps & { snapshot
         <option value="">{m.allSectors}</option>
         {sectors.map(([id, name]) => <option value={id} key={id}>{name}</option>)}
       </select></label>
-      <label>{m.variation}<select className="field-control" value={direction} disabled={!catalogue}
+      <label>{m.variation}<select className="field-control" value={direction} disabled={!changesAvailable}
         onChange={event => { setDirection(event.currentTarget.value as MarketDirection); setPage(1); }}>
         <option value="">{m.allChanges}</option><option value="up">{m.up}</option>
         <option value="down">{m.down}</option><option value="flat">{m.flat}</option>
@@ -97,7 +110,7 @@ function Catalogue({ lang, snapshot, format, loading }: LocaleProps & { snapshot
           <th scope="row">{equity.name}</th><td>{equity.symbol}</td>
           <td>{format.currency(equity.quote?.price)}</td>
           <td data-direction={marketTone(equity.quote?.changePercent)}>{format.percent(equity.quote?.changePercent)}</td>
-          <td>{format.number(equity.quote?.volume)}</td><td>{format.date(equity.quote)}</td><td>{m.upcoming}</td>
+          <td>{format.number(equity.quote?.volume)}</td><td>{format.date(equity.quote)}</td><td>{profileLink(equity)}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -109,7 +122,7 @@ function Catalogue({ lang, snapshot, format, loading }: LocaleProps & { snapshot
       </summary><dl>
         <div><dt>{m.volume}</dt><dd>{format.number(equity.quote?.volume)}</dd></div>
         <div><dt>{m.date}</dt><dd>{format.date(equity.quote)}</dd></div>
-        <div><dt>{m.fiche}</dt><dd>{m.upcoming}</dd></div>
+        <div><dt>{m.fiche}</dt><dd>{profileLink(equity)}</dd></div>
       </dl></details>
     </li>)}</ul>}
     {!rows.length && <div className="market-empty" role="status"><Icon name="layers" /><strong>{message}</strong></div>}
@@ -222,7 +235,7 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         <Movers title={m.losers} equities={movers?.losers ?? noEquities}
           message={state.status === 'loading' ? '—' : movers?.down === 0 && movers.hasChanges ? m.noLosers : m.rankingUnavailable} format={format} />
       </div>
-      <Catalogue lang={lang} snapshot={snapshot} format={format} loading={state.status === 'loading'} />
+      <Catalogue lang={lang} snapshot={snapshot} format={format} loading={state.status === 'loading'} sessionReady={sessionReady} />
     </div>
   </WalletLayout>;
 }

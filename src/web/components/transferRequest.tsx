@@ -7,6 +7,7 @@ import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
 import { accountPath, restoreAccountFlow } from '../accountFlow';
 import type { AccountFlow } from '../accountFlow';
+import { companyUrl, restoreCompanySymbol } from '../companyRoute';
 import { readAuthCallbackError } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
@@ -21,12 +22,17 @@ import type { LocaleProps } from './types';
 
 const currencies = transferCurrencies(corridors, tariffCorridors);
 
+function accountDestination(lang: LocaleProps['lang'], flow: AccountFlow, symbol?: string) {
+  return flow === 'company' ? companyUrl(lang, symbol) : url(lang, flow === 'transfer' ? 'request' : flow);
+}
+
 export function Account({ lang, page, account }: LocaleProps & { page: 'request' | 'login' | 'register'; account?: AccountServices }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const a = authCopy[lang];
   const isRequest = page === 'request';
   const [flow, setFlow] = useState<AccountFlow>(isRequest ? 'transfer' : 'wallet');
+  const [companySymbol, setCompanySymbol] = useState<string>();
   const forTransfer = flow === 'transfer';
   const [draft, setDraft] = useState<TransferDraft | null>(null);
   const [purpose, setPurpose] = useState<RequestPurpose | ''>('');
@@ -45,8 +51,10 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const leaving = useRef(false);
   useEffect(() => {
     const initialFlow = isRequest ? 'transfer' : restoreAccountFlow();
+    const symbol = initialFlow === 'company' ? restoreCompanySymbol(window.location.search) : undefined;
     const transfer = initialFlow === 'transfer';
     setFlow(initialFlow);
+    setCompanySymbol(symbol);
     const restored = transfer ? readDraft() : null;
     setDraft(restored);
     setPurpose(readPurpose(restored));
@@ -70,7 +78,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       const value = await services.signedIn();
       if (!active) return;
       if (!isRequest && (requestedMode === 'forgot' || requestedMode === 'resend')) setAuthMode(requestedMode);
-      else if (value && !isRequest && !transfer) window.location.replace(url(lang, initialFlow === 'market' ? 'market' : 'wallet'));
+      else if (value && !isRequest && !transfer) window.location.replace(accountDestination(lang, initialFlow, symbol));
       else setSignedIn(value);
     }
     initialize(account)
@@ -156,10 +164,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
       {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
       {ready && account && !isRequest && !signedIn && !authError ? <PasswordAuth key={authMode} lang={lang} account={account}
-        mode={authMode} flow={flow} onVerified={() => {
-          if (forTransfer) window.location.assign(url(lang, 'request'));
-          else window.location.assign(url(lang, flow === 'market' ? 'market' : 'wallet'));
-        }} /> : null}
+        mode={authMode} flow={flow} companySymbol={companySymbol}
+        onVerified={() => window.location.assign(accountDestination(lang, flow, companySymbol))} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
         <Notice tone="success">{m.signedIn}</Notice>
         {forTransfer ? <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink> : <ButtonLink lang={lang} page="wallet">{c.wallet}</ButtonLink>}
