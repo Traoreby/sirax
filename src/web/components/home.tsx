@@ -22,7 +22,7 @@ export function Home({ lang }: LocaleProps) {
           <ButtonLink lang={lang} page="expertise" kind="outline-light">{c.discover}</ButtonLink>
         </div>
       </div>
-      <div className="hero-visual" aria-hidden="true" />
+      <div className="hero-visual" aria-hidden="true"><span /></div>
     </div></section>
     <section className="section home-about"><div className="wrap home-about-layout">
       <div>

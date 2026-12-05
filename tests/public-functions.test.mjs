@@ -120,6 +120,13 @@ test('account forms render a localized link to the alternate page below the form
     assert.ok(navigation.includes(`href="${href}">${label}`), navigation);
     assert.match(html, register ? /autoComplete="new-password"/ : /autoComplete="current-password"/i);
     assert.equal(html.includes('name="confirmation"'), register);
+    const controls = [...html.matchAll(/<button[^>]*class="password-eye"[^>]*aria-controls="([^"]+)"[^>]*aria-label="([^"]+)"[^>]*>/g)];
+    assert.equal(controls.length, register ? 2 : 1);
+    assert.equal(new Set(controls.map(control => control[1])).size, controls.length);
+    for (const [, id, label] of controls) {
+      assert.ok(html.includes(`id="${id}"`));
+      assert.match(label, lang === 'fr' ? /^Afficher / : /^Show /);
+    }
     assert.equal(html.includes('mode=forgot'), !register);
     assert.doesNotMatch(html, /one-time-code/);
   }

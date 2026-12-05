@@ -133,13 +133,15 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
     finally { leaving.current = false; setWaiting(false); }
   }
 
-  const walletReady = signedIn && !forTransfer;
   const intro = isRequest ? ready && account ? m.manualReview : m.prepareIntro : forTransfer ? m.emailSignIn : m.walletSignIn;
   const authTitle = authMode === 'reset' ? a.resetTitle : authMode === 'forgot' ? a.forgotTitle : authMode === 'resend' ? a.resend : c[page];
   const formTitle = !isRequest && authMode !== 'login' && authMode !== 'register';
-  return <PageSection label={forTransfer || walletReady ? 'SIRAX' : c.brand}
-    title={walletReady ? c.brand : authTitle} intro={walletReady || formTitle ? undefined : intro}>
-    <div className="panel prose" id="account">
+  const content = <div className={isRequest ? 'panel prose' : 'auth-content'} id="account">
+      {!isRequest && <div className="auth-heading">
+        <p className="eyebrow">{forTransfer ? 'SIRAX' : c.brand}</p>
+        <h1 id="auth-title">{authTitle}</h1>
+        {!formTitle && <p>{intro}</p>}
+      </div>}
       {forTransfer && <h2 id="transfer-draft">{m.draftTitle}</h2>}
       {draft && Object.values(draft).some(Boolean) ? <>
         <Notice tone="warning">{purpose && usable && !isRequest ? m.draftPrepared : c.draftSaved}</Notice>
@@ -193,6 +195,13 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
         </>}
         {forTransfer && <TextLink lang={lang} page="simulator">{c.backSimulator}</TextLink>}
       </div>
+    </div>;
+  if (isRequest) return <PageSection label="SIRAX" title={c.request} intro={intro}>{content}</PageSection>;
+  return <section className="auth-stage" aria-labelledby="auth-title"><div className="wrap auth-layout">
+    <div className="auth-brand-panel" aria-hidden="true">
+      <div className="auth-orbit" />
+      <div className="auth-brand-copy"><span>SIRAX</span><p>{c.signature}</p></div>
     </div>
-  </PageSection>;
+    {content}
+  </div></section>;
 }

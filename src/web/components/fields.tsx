@@ -9,7 +9,7 @@ type FieldOptions = {
 };
 
 type NativeFieldProps =
-  | { control: 'input'; input: InputHTMLAttributes<HTMLInputElement> }
+  | { control: 'input'; input: InputHTMLAttributes<HTMLInputElement>; trailing?: ReactNode }
   | { control: 'select'; input: SelectHTMLAttributes<HTMLSelectElement> }
   | { control: 'textarea'; input: TextareaHTMLAttributes<HTMLTextAreaElement> };
 
@@ -25,7 +25,9 @@ export function Field({ label, full, feedback, ...field }: FieldOptions & Native
   };
   return <div className={full ? 'field full' : 'field'}>
     <label htmlFor={id}>{label}</label>
-    {field.control === 'input' ? <input {...field.input} {...attributes} />
+    {field.control === 'input' ? field.trailing
+      ? <div className="field-with-action"><input {...field.input} {...attributes} />{field.trailing}</div>
+      : <input {...field.input} {...attributes} />
       : field.control === 'select' ? <select {...field.input} {...attributes} />
       : <textarea {...field.input} {...attributes} />}
     {feedback ? <p id={messageId} className={'field-message is-' + feedback.tone}>{feedback.text}</p> : null}

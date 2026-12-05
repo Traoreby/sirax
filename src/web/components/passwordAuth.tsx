@@ -9,7 +9,7 @@ import { authCopy } from '../authCopy';
 import { interactionCopy } from '../interactionCopy';
 import { AccountError } from '../supabaseServices';
 import { Field, Notice } from './fields';
-import { Button, TextLink } from './shared';
+import { Button, Icon, TextLink } from './shared';
 import type { LocaleProps } from './types';
 
 export type PasswordMode = 'login' | 'register' | 'forgot' | 'resend' | 'reset';
@@ -24,8 +24,11 @@ export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = fa
   const passwordField = newPassword || mode === 'login';
   const search = forTransfer ? accountSearch('transfer') : '';
   const hintId = useId();
+  const passwordId = useId();
+  const confirmationId = useId();
   const inFlight = useRef(false);
-  const [visible, setVisible] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmationVisible, setConfirmationVisible] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -98,7 +101,8 @@ export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = fa
       }
       if (passwordField) {
         form.reset();
-        setVisible(false);
+        setPasswordVisible(false);
+        setConfirmationVisible(false);
       }
     } catch (failure) {
       if (!(failure instanceof AccountError)) setError(c.serviceError);
@@ -118,11 +122,15 @@ export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = fa
   }
 
   const label = { login: m.signInLink, register: c.register, forgot: a.sendReset, resend: a.resend, reset: a.savePassword }[mode];
+  function visibilityButton(id: string, visible: boolean, toggle: () => void, action: string) {
+    return <button className="password-eye" type="button" aria-controls={id} aria-label={action}
+      title={action} disabled={waiting} onClick={toggle}><Icon name={visible ? 'eyeOff' : 'eye'} /></button>;
+  }
   return <>
     {mode === 'register' && <p>{m.oneAccountPerEmail}</p>}
     {mode === 'forgot' && <p>{a.forgotIntro}</p>}
     {mode === 'resend' && <p>{a.resendIntro}</p>}
-    <form className="form-grid" method="post" noValidate onSubmit={submit}>
+    <form className="form-grid auth-form" method="post" noValidate onSubmit={submit}>
       {mode !== 'reset' && <Field full label={c.email} control="input"
         feedback={emailError ? { tone: 'error', text: emailError } : undefined} input={{
         name: 'email', type: 'email', required: true, autoComplete: mode === 'login' ? 'username' : 'email',
@@ -130,27 +138,31 @@ export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = fa
       }} />}
       {passwordField && <>
         <Field full label={mode === 'reset' ? a.newPassword : a.password} control="input"
+          trailing={visibilityButton(passwordId, passwordVisible, () => setPasswordVisible(!passwordVisible),
+            passwordVisible ? a.hidePassword : a.showPassword)}
           feedback={fieldError && fieldError !== 'passwordMismatch' ?
             { tone: 'error', text: fieldError === 'required' ? m.required : a[fieldError] } : undefined}
-          input={{ name: 'password', type: visible ? 'text' : 'password', required: true, disabled: waiting,
+          input={{ id: passwordId, name: 'password', type: passwordVisible ? 'text' : 'password', required: true, disabled: waiting,
             autoComplete: newPassword ? 'new-password' : 'current-password', 'aria-describedby': newPassword ? hintId : undefined,
             onChange: () => setFieldError(null), spellCheck: false, autoCapitalize: 'none' }} />
         {newPassword && <Field full label={a.confirmPassword} control="input"
+          trailing={visibilityButton(confirmationId, confirmationVisible, () => setConfirmationVisible(!confirmationVisible),
+            confirmationVisible ? a.hideConfirmation : a.showConfirmation)}
           feedback={fieldError === 'passwordMismatch' ? { tone: 'error', text: a.passwordMismatch } : undefined}
-          input={{ name: 'confirmation', type: visible ? 'text' : 'password', required: true, disabled: waiting,
+          input={{ id: confirmationId, name: 'confirmation', type: confirmationVisible ? 'text' : 'password', required: true, disabled: waiting,
             autoComplete: 'new-password', onChange: () => setFieldError(null), spellCheck: false, autoCapitalize: 'none' }} />}
         {newPassword && <p className="field-message full" id={hintId}>{a.passwordTooShort}</p>}
-        <div className="full"><Button kind="quiet" icon={false} onClick={() => setVisible(!visible)}>{visible ? a.hidePassword : a.showPassword}</Button></div>
       </>}
       <div className="full actions">
         <Button type="submit" loading={waiting} disabled={!!retry}>{label}</Button>
       </div>
-      <div className="full" role="status">
+      <div className="full auth-form-status" role="status">
         {notice && <Notice tone="success">{notice}</Notice>}
         {error && <p className="field-message is-error">{error}</p>}
         {!!retry?.known && seconds > 0 && <p className="field-message">{a.retryIn(seconds)}</p>}
       </div>
     </form>
+    <div className="auth-links">
     {mode === 'login' && <p><TextLink lang={lang} page="login" search={search ? search + '&mode=forgot' : '?mode=forgot'}>{a.forgot}</TextLink></p>}
     {(mode === 'register' || mode === 'login') && <p>
       {mode === 'register' ? m.alreadyHaveAccount : m.needAccount}{' '}
@@ -167,5 +179,6 @@ export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = fa
     {(mode === 'forgot' || mode === 'resend') && <p>
       <TextLink lang={lang} page="login" search={search}>{m.signInLink}</TextLink>
     </p>}
+    </div>
   </>;
 }
