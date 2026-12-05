@@ -6,13 +6,13 @@ import { walletAmount } from '../../core/wallet';
 import type { WalletServices, WalletSnapshot } from '../../core/wallet';
 import { accountPath } from '../accountFlow';
 import { PublicServiceError } from '../supabaseServices';
-import { Button, PageSection } from './shared';
+import { Button } from './shared';
 import { Field, Notice } from './fields';
+import { PortfolioDashboard } from './portfolioDashboard';
 import type { LocaleProps } from './types';
 
 const messages = {
   fr: {
-    title: 'Mon portefeuille', disclaimer: 'Simulateur pédagogique BRVM. Tous les montants sont virtuels.',
     loading: 'Vérification de la session et chargement du portefeuille…', retry: 'Réessayer',
     empty: 'Créez votre portefeuille avec un capital initial d’au moins 100 000 XOF. Ce capital ne pourra plus être modifié.',
     create: 'Créer mon portefeuille', deposit: 'Ajouter un apport virtuel', amount: 'Montant entier en XOF',
@@ -24,7 +24,6 @@ const messages = {
     conflict: 'Cette opération est en conflit avec un enregistrement existant. Actualisez votre portefeuille.'
   },
   en: {
-    title: 'My portfolio', disclaimer: 'BRVM learning simulator. All amounts are virtual.',
     loading: 'Checking your session and loading your portfolio…', retry: 'Try again',
     empty: 'Create your portfolio with at least XOF 100,000 in initial capital. This amount cannot be changed later.',
     create: 'Create my portfolio', deposit: 'Add virtual funds', amount: 'Whole amount in XOF',
@@ -62,6 +61,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
   const m = messages[lang];
   const c = copy[lang];
   const [snapshot, setSnapshot] = useState<WalletSnapshot>();
+  const [sessionReady, setSessionReady] = useState(false);
   const [revision, setRevision] = useState(0);
   const [amount, setAmount] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -88,13 +88,15 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       setInvalid(false);
       setError('');
       setSnapshot(undefined);
+      setSessionReady(false);
       setRevision(previous => previous + 1);
     };
     const unsubscribe = wallet.onAccountChanged(refresh);
     account.signedIn().then(active => {
       if (generation.current !== current) return;
       if (!active) window.location.replace(login);
-      else return wallet.read().then(result => {
+      setSessionReady(active);
+      if (active) return wallet.read().then(result => {
         if (generation.current === current) setSnapshot(result);
       });
     }).catch(exception => {
@@ -165,20 +167,36 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     }
   }
 
+  async function signOut() {
+    if (!account || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      await account.signOut();
+      window.location.replace(login);
+    } catch (exception) {
+      failed(exception);
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   const money = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
   const xof = (value: string) => money.format(BigInt(value));
 
-  return <PageSection label="SIRAX · BRVM" title={m.title} intro={m.disclaimer}>
-    {snapshot === undefined && !error ? <p role="status">{m.loading}</p> : null}
+  const status = <>
+    {snapshot === undefined && !error ? <p className="wallet-load" role="status">{m.loading}</p> : null}
     {error && <Notice tone="error">{error} <Button kind="quiet" disabled={busy}
       onClick={() => { setError(''); setSnapshot(undefined); setRevision(previous => previous + 1); }}>{m.retry}</Button></Notice>}
-    {snapshot && <dl className="panel quote-list">
+  </>;
+  const positions = <>
+    {snapshot && <dl className="quote-list wallet-cash">
       <dt>{m.initial}</dt><dd>{xof(snapshot.initialCapital)}</dd>
       <dt>{m.deposits}</dt><dd>{xof(snapshot.deposits)}</dd>
       <dt>{m.balance}</dt><dd>{xof(snapshot.balance)}</dd>
     </dl>}
-    {snapshot !== undefined && <form className="panel form-grid secondary-block" method="post" noValidate onSubmit={fund}>
+    {snapshot !== undefined && <form className="form-grid wallet-funding" method="post" noValidate onSubmit={fund}>
       {!snapshot && <p className="full">{m.empty}</p>}
       <Field full label={m.amount} control="input"
         feedback={invalid ? { tone: 'error', text: snapshot ? m.invalidDeposit : m.invalidInitial } : undefined}
@@ -187,8 +205,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       <div className="full"><Button type="submit" loading={busy}>{snapshot ? m.deposit : m.create}</Button></div>
       {saved && <p className="full" role="status">{m.saved}</p>}
     </form>}
-    {snapshot && <section className="secondary-block">
-      <h2>{m.history}</h2>
+  </>;
+  const history = snapshot && <>
       <div className="table-scroll" role="region" aria-label={m.history} tabIndex={0}><table>
         <thead><tr>{[m.kind, m.date, m.reference, m.amount, m.before, m.after].map(label =>
           <th key={label} scope="col">{label}</th>)}</tr></thead>
@@ -199,6 +217,14 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
         </tr>)}</tbody>
       </table></div>
       {snapshot.next && <Button kind="outline" disabled={busy} onClick={loadMore}>{m.more}</Button>}
-    </section>}
-  </PageSection>;
+    </>;
+  const recent = snapshot?.operations.length ? <ul className="wallet-operations">
+    {snapshot.operations.slice(0, 3).map(operation => <li key={operation.id}>
+      <span><strong>{operation.kind === 'initial' ? m.initialEntry : m.depositEntry}</strong>
+        <time dateTime={operation.at}>{date.format(new Date(operation.at))} UTC</time></span>
+      <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
+    </li>)}
+  </ul> : null;
+  return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} xof={xof} status={status} positions={positions}
+    history={history} recent={recent} signOut={signOut} busy={busy} />;
 }

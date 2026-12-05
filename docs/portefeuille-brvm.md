@@ -16,3 +16,9 @@ Le même compte Supabase Auth ouvre `/fr/portefeuille/` ou `/en/portfolio/` depu
 - Vérifier deux comptes de recette et les redirections Auth FR/EN. Configurer l’origine du frontend de recette dans `SIRAX_PUBLIC_ORIGINS` et employer les identifiants publiables d’un projet de recette pour ce test.
 
 Les données de marché, les achats et ventes simulés, les positions et les rendements relèvent des phases suivantes. Avant leur développement, la piste des clôtures officielles BRVM reste soumise à la validation des droits de réutilisation, de l’historique, de la couverture et des conditions d’accès aux données.
+
+## Tableau de bord et navigation
+
+La page privée ouvre le tableau de bord en français ou en anglais. Les ancres internes Tableau de bord, Marché BRVM, Mon portefeuille, Historique, Performance et Découvrir donnent accès aux sections du premier incrément. L’accès se fait par la navigation latérale sur ordinateur, un volet sur tablette et une barre inférieure sur mobile. Le compte permet de changer de langue et de se déconnecter. Découvrir relie les contenus publics SIRAX.
+
+Le solde, les apports et l’historique utilisent le service du portefeuille existant. La valeur totale porte la mention « Espèces uniquement » tant que le portefeuille est constitué de cash virtuel. Les cours, positions, gains, pertes et graphiques de valorisation ont des états d’indisponibilité. Ils seront raccordés après validation des données de marché, de la valorisation et des règles de calcul.

@@ -62,8 +62,8 @@ export function App({ lang, page, services = previewServices }: AppProps) {
   const main = useRef<HTMLElement>(null);
   useSectionMotion(main);
   return <>
-    <Header lang={lang} page={page} />
+    {page !== 'wallet' && <Header lang={lang} page={page} />}
     <main id="main" tabIndex={-1} ref={main}><PageContent lang={lang} page={page} services={services} /></main>
-    <Footer lang={lang} />
+    {page !== 'wallet' && <Footer lang={lang} />}
   </>;
 }

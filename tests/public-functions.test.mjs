@@ -220,6 +220,12 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     const html = render(lang, 'wallet');
     assert.match(html, /<meta name="robots" content="noindex"/);
     assert.doesNotMatch(html, /<input|<table/);
+    assert.doesNotMatch(html, /class="site-header"|href="#simulator"/);
+    assert.equal([...html.matchAll(/class="wallet-metric"/g)].length, 5);
+    for (const section of ['dashboard', 'market', 'positions', 'history', 'performance', 'discover']) {
+      assert.ok(html.includes(`href="#${section}"`) && html.includes(`id="${section}"`));
+    }
+    assert.ok(html.includes(lang === 'fr' ? 'Cotations indisponibles' : 'Quotes unavailable'));
   }
 });
 
