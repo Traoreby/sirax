@@ -14,11 +14,12 @@ const messages = {
   fr: {
     back: 'Retour au Marché BRVM', portfolio: 'Mon portefeuille', other: 'Autres sociétés', navigation: 'Sections de la fiche',
     presentation: 'Présentation et activités', quotes: 'Informations boursières', finances: 'Informations financières',
-    history: 'Historique du titre', shortcuts: ['Présentation', 'Cotations', 'Finances', 'Historique du titre'],
+    history: 'Historique du titre', documents: 'Documents officiels',
+    shortcuts: ['Présentation', 'Cotations', 'Finances', 'Historique du titre', 'Documents officiels'],
     priceFields: ['Dernier cours', 'Variation journalière', 'Ouverture', 'Plus haut', 'Plus bas', 'Volume échangé', 'Dernière cotation'],
     financeFields: ['Chiffre d’affaires', 'Résultat net', 'Dividendes'],
     quotesUnavailable: 'Cotations indisponibles', financesUnavailable: 'Chiffres financiers non intégrés à SIRAX.',
-    historyUnavailable: 'Historique des cours indisponible.', reports: 'Consulter les rapports officiels',
+    historyUnavailable: 'Historique des cours indisponible.', reports: 'Consulter les rapports sur le site de la BRVM',
     profileSource: 'Fiche de l’émetteur · BRVM', officialWebsite: 'Présentation du groupe', corporateHistory: 'Historique de l’entreprise',
     listing: 'Introduction à la BRVM', share: 'Action cotée à la BRVM sous le symbole',
     founding: 'Année de création', coming: 'Simulation d’achat à venir',
@@ -28,11 +29,12 @@ const messages = {
   en: {
     back: 'Back to the BRVM market', portfolio: 'My portfolio', other: 'Other companies', navigation: 'Company profile sections',
     presentation: 'Company and activities', quotes: 'Market data', finances: 'Financial information',
-    history: 'Share history', shortcuts: ['Company', 'Quotes', 'Financials', 'Share history'],
+    history: 'Share history', documents: 'Official documents',
+    shortcuts: ['Company', 'Quotes', 'Financials', 'Share history', 'Official documents'],
     priceFields: ['Last close', 'Daily change', 'Open', 'Session high', 'Session low', 'Traded volume', 'Last quote date'],
     financeFields: ['Revenue', 'Net income', 'Dividends'],
     quotesUnavailable: 'Quotes unavailable', financesUnavailable: 'Financial figures are not yet available in SIRAX.',
-    historyUnavailable: 'Price history unavailable.', reports: 'View official reports',
+    historyUnavailable: 'Price history unavailable.', reports: 'View reports on the BRVM website',
     profileSource: 'BRVM issuer profile', officialWebsite: 'Company overview', corporateHistory: 'Company history',
     listing: 'BRVM listing date', share: 'Share listed on the BRVM under the symbol',
     founding: 'Year founded', coming: 'Purchase simulation coming later',
@@ -41,7 +43,7 @@ const messages = {
   }
 } as const;
 
-const sectionIds = ['company-overview', 'company-quotes', 'company-financials', 'company-history'] as const;
+const sectionIds = ['company-overview', 'company-quotes', 'company-financials', 'company-history', 'company-documents'] as const;
 
 type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile };
 
@@ -141,7 +143,6 @@ function CompanySections({ lang, profile, marketPath }: LocaleProps & { profile:
       <section className="wallet-card company-card" aria-labelledby="company-financials">
         <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2><p>{m.financesUnavailable}</p>
         <dl className="market-metrics company-financials">{m.financeFields.map(label => <div key={label}><dt>{label}</dt><dd>—</dd></div>)}</dl>
-        <a className="market-company-link" href={profile.sources.reports}>{m.reports}</a>
       </section>
       <section className="wallet-card company-card" aria-labelledby="company-history">
         <h2 id="company-history" tabIndex={-1}>{m.history}</h2>
@@ -151,6 +152,10 @@ function CompanySections({ lang, profile, marketPath }: LocaleProps & { profile:
         <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
       </section>
     </div>
+    <section className="wallet-card company-card" aria-labelledby="company-documents">
+      <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
+      <a className="market-company-link" href={profile.sources.reports}>{m.reports}</a>
+    </section>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
       <p>{m.coming}</p>
