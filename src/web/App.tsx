@@ -2,7 +2,6 @@ import { useRef } from 'react';
 import { articles, copy, services as expertise } from '../content';
 import type { ArticleKey, PageKey, ServiceKey } from '../content';
 import { corridors, tariffCorridors } from '../config/corridors';
-import { createPreviewServices } from '../core/services';
 import type { PublicServices } from '../core/services';
 import { ArticlePage, News, ServiceCards, ServicePage } from './components/editorial';
 import { About, Faq, InstitutionDetail, LegalPage } from './components/institutional';
@@ -16,8 +15,8 @@ import { Portfolio } from './components/portfolio';
 import { MarketPage } from './components/marketPage';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
+import { previewServices } from './previewServices';
 
-export const previewServices = createPreviewServices(corridors, tariffCorridors);
 type AppProps = PageProps & { services?: PublicServices };
 
 function isExpertise(page: PageKey): page is ServiceKey {

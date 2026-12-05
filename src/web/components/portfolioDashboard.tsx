@@ -63,10 +63,11 @@ const messages = {
   }
 } as const;
 
-export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, positions, funding, created, resetFunding,
+export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, positions, funding, created, resetFunding,
   history, recent, signOut, busy }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
+  loading: boolean;
   xof: (value: string) => string;
   status: ReactNode;
   positions: ReactNode;
@@ -115,9 +116,11 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
       <div className="wallet-ticker" role="region" aria-label={m.market} tabIndex={0}><Icon name="globe" /><strong>{m.marketStatus}</strong>
         <span>{m.marketTime}</span>
       </div>
-      <div className="wallet-metrics">
-        {metrics.map(([label, value, note, icon]) => <dl className="wallet-metric" key={label}>
-          <dt>{label}<Icon name={icon} /></dt><dd className="wallet-metric-value">{value}</dd><dd>{note}</dd>
+      <div className="wallet-metrics" aria-busy={loading}>
+        {metrics.map(([label, value, note, icon], index) => <dl className="wallet-metric" key={label}>
+          <dt>{label}<Icon name={icon} /></dt>
+          <dd className="wallet-metric-value">{loading && index < 2
+            ? <span className="wallet-loading-line" aria-hidden="true" /> : value}</dd><dd>{note}</dd>
         </dl>)}
       </div>
       {status}
@@ -150,10 +153,12 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
           </div>}
           {created && <p className="wallet-load" role="status">{created}</p>}
         </section>
-        <section className="wallet-card wallet-recent">
+        <section className="wallet-card wallet-recent" aria-busy={loading}>
           <h2>{m.recent}</h2>
           {recent && <p>{m.operationTimes}</p>}
-          {recent ?? <p>{m.historyPending}</p>}
+          {loading ? <div className="wallet-loading-operations" aria-hidden="true">
+            <span className="wallet-loading-line" /><span className="wallet-loading-line" />
+          </div> : recent ?? <p>{m.historyPending}</p>}
           {snapshot && <a className="wallet-inline-link" href="#history">{m.historyLink}<Icon name="diagonal" /></a>}
         </section>
         <section className="wallet-card wallet-analytics" id="performance" tabIndex={-1}>

@@ -31,10 +31,15 @@ function saveRecovery(marker: string | null) {
 
 const privateAccountCodes = ['email_exists', 'user_already_exists', 'user_not_found'];
 
-export function createSupabaseServices(preview: PublicServices): PublicServices {
+export function createSupabaseServices(preview: PublicServices, prefetchWallet = false): PublicServices {
   let recoveryToken = recoveryLinkAccessToken(window.location.hash);
   let recoverySession: Session | null = null;
   const retryByPath = new Map<string, number>();
+  const accountListeners = new Set<() => void>();
+  let owner: string | null | undefined;
+  let authVersion = 0;
+  let initialSession: Promise<Session | null> | undefined;
+  let initialWallet: Promise<WalletSnapshot> | undefined;
   const client = createClient(publicSupabase.url, publicSupabase.key, {
     auth: { flowType: 'implicit' },
     global: {
@@ -54,6 +59,15 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
   });
 
   client.auth.onAuthStateChange((event, session) => {
+    const nextOwner = session?.user.id ?? null;
+    const changed = event === 'SIGNED_OUT' || (owner !== undefined && nextOwner !== owner);
+    owner = nextOwner;
+    if (changed) {
+      authVersion++;
+      initialSession = undefined;
+      initialWallet = undefined;
+      for (const listener of accountListeners) listener();
+    }
     if (event === 'PASSWORD_RECOVERY' && session?.access_token === recoveryToken) recoverySession = session;
     if (event === 'SIGNED_OUT') clearRecovery();
   });
@@ -103,22 +117,39 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
     return data;
   }
 
+  async function readWallet(after?: string) {
+    const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action: 'read', after });
+    return result.wallet;
+  }
+
+  if (prefetchWallet) {
+    const version = authVersion;
+    initialSession = session();
+    initialWallet = initialSession.then(async active => {
+      if (!active || version !== authVersion) throw new AccountError(401, 'session_not_found');
+      const snapshot = await readWallet();
+      if (version !== authVersion) throw new AccountError(401, 'session_not_found');
+      return snapshot;
+    });
+    // Hydration will handle the error when it consumes the initial request.
+    void initialWallet.catch(() => {});
+  }
+
   return {
     ...preview,
     inquiryAvailable: true,
     wallet: {
       onAccountChanged(callback) {
-        let owner: string | null | undefined;
-        const { data } = client.auth.onAuthStateChange((event, session) => {
-          const next = session?.user.id ?? null;
-          if (event === 'SIGNED_OUT' || (owner !== undefined && next !== owner)) callback();
-          owner = next;
-        });
-        return () => data.subscription.unsubscribe();
+        accountListeners.add(callback);
+        return () => { accountListeners.delete(callback); };
       },
       async read(after) {
-        const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action: 'read', after });
-        return result.wallet;
+        if (after === undefined && initialWallet) {
+          const request = initialWallet;
+          initialWallet = undefined;
+          return request;
+        }
+        return readWallet(after);
       },
       async fund(action, id, amount) {
         const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action, id, amount });
@@ -136,7 +167,11 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
       }
     },
     account: {
-      async signedIn() { return !!await session(); },
+      async signedIn() {
+        const check = initialSession ?? session();
+        initialSession = undefined;
+        return !!await check;
+      },
       recoveryPending,
       async signInWithPassword(email, password) {
         const data = await authRequest('/auth/v1/token', () => client.auth.signInWithPassword({ email, password }));

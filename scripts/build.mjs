@@ -36,7 +36,8 @@ const [, browser] = await Promise.all([
     packages: 'external',
     platform: 'node',
     target: 'node22',
-    format: 'cjs'
+    format: 'cjs',
+    define: { __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride) }
   }),
   build({
     entryPoints: { client: source('web/client.tsx'), public: source('web/publicClient.ts') },
@@ -56,11 +57,12 @@ const [, browser] = await Promise.all([
   })
 ]);
 const outputs = browser.metafile.outputs;
-function staticDependencies(entry) {
+function preloadDependencies(entry) {
   const dependencies = new Set();
   function visit(path) {
     for (const item of outputs[path].imports) {
-      if (item.kind !== 'import-statement' || item.external || dependencies.has(item.path)) continue;
+      const startsAtEntry = path === entry && item.kind === 'dynamic-import';
+      if ((item.kind !== 'import-statement' && !startsAtEntry) || item.external || dependencies.has(item.path)) continue;
       dependencies.add(item.path);
       visit(item.path);
     }
@@ -70,7 +72,7 @@ function staticDependencies(entry) {
 }
 const preloads = Object.fromEntries(Object.entries(outputs)
   .filter(([, output]) => output.entryPoint)
-  .map(([path]) => [basename(path), staticDependencies(path)]));
+  .map(([path]) => [basename(path), preloadDependencies(path)]));
 const { render, url, pages, locales, isIndexable, retiredPublicPaths } = (await import(serverBundle.href)).default;
 
 async function write(relativePath, value) {

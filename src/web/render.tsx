@@ -8,6 +8,7 @@ import { asset, brandImage, titleOf } from './components/shared';
 import type { PageProps } from './components/types';
 import { clientScript } from './clientScript';
 import type { ClientScript } from './clientScript';
+import { publicSupabase } from '../config/publicSupabase';
 
 const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet', 'market']);
 export const pages = Object.keys(slugs) as PageKey[];
@@ -45,6 +46,7 @@ function Document({ lang, page, origin, atRoot, preloads }: DocumentProps) {
       {origin ? locales.map(locale => <link key={locale} rel="alternate" hrefLang={locale} href={origin + url(locale, page)} />) : null}
       <title>{title}</title>
       <link rel="icon" href={brandImage} type="image/png" />
+      {page === 'wallet' ? <link rel="preconnect" href={publicSupabase.url} crossOrigin="anonymous" /> : null}
       {page === 'home' ? <link rel="preload" href={asset('globe.jpg')} as="image" media="(min-width: 681px)" /> : null}
       <link rel="stylesheet" href={asset('styles.css')} />
       {preloads?.[script]?.map(path => <link key={path} rel="modulepreload" href={asset(path)} />)}

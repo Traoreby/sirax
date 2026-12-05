@@ -229,6 +229,9 @@ test('the FR and EN public site shows the new positioning and has no retired lin
   for (const lang of ['fr', 'en']) {
     const html = render(lang, 'wallet');
     assert.match(html, /<meta name="robots" content="noindex"/);
+    assert.match(html, /rel="preconnect"[^>]+supabase\.co/);
+    assert.match(html, /class="wallet-loading-line"/);
+    assert.doesNotMatch(render(lang, 'home'), /rel="preconnect"[^>]+supabase\.co/);
     assert.doesNotMatch(html, /<input|<table/);
     assert.doesNotMatch(html, /class="site-header"|href="#simulator"/);
     assert.equal([...html.matchAll(/class="wallet-metric"/g)].length, 5);

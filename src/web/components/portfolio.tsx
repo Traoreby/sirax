@@ -189,9 +189,10 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
   const money = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
   const xof = (value: string) => money.format(BigInt(value));
+  const loading = snapshot === undefined && !error;
 
   const status = <>
-    {snapshot === undefined && !error ? <p className="wallet-load" role="status">{m.loading}</p> : null}
+    {loading && <p className="wallet-load" role="status">{m.loading}</p>}
     {error && <Notice tone="error">{error} <Button kind="quiet" disabled={busy}
       onClick={() => { setError(''); setSnapshot(undefined); setRevision(previous => previous + 1); }}>{m.retry}</Button></Notice>}
   </>;
@@ -227,7 +228,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
     </li>)}
   </ul> : null;
-  return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} xof={xof} status={status} positions={positions}
+  return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
+    xof={xof} status={status} positions={positions}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
       setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);
     }} history={history} recent={recent} signOut={signOut} busy={busy} />;

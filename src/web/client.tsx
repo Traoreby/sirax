@@ -1,4 +1,6 @@
-import { hydratePage } from './hydratePage';
+import { previewServices } from './previewServices';
 import { createSupabaseServices } from './supabaseServices';
 
-hydratePage(previewServices => createSupabaseServices(previewServices));
+const page = document.getElementById('root')?.dataset.page;
+const services = createSupabaseServices(previewServices, page === 'wallet');
+void import('./hydratePage').then(({ hydratePage }) => hydratePage(services));

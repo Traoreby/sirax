@@ -192,6 +192,17 @@
 .wallet-metric .wallet-metric-value { font-size: clamp(1rem, 1.9vw, 1.63rem); font-weight: 740; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wallet-metric dd:last-child { color: var(--muted); font-size: .76rem; }
 .wallet-load { color: var(--muted); font-size: .88rem; padding-block: 4px 8px; }
+.wallet-loading-line {
+  display: block;
+  width: min(100%, 6em);
+  height: .75em;
+  margin-block: .32em;
+  border-radius: 4px;
+  background: var(--line-tinted);
+}
+.wallet-metric:first-child .wallet-loading-line { background: var(--border-on-dark); }
+.wallet-loading-operations { display: grid; gap: 12px; padding-block: 6px; }
+.wallet-loading-operations .wallet-loading-line { width: min(75%, 230px); }
 .wallet-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 13px; }
 .wallet-card { padding: clamp(14px, 2.1vw, 25px); }
 .wallet-heading, .wallet-card[id] { scroll-margin-block-start: 16px; }
