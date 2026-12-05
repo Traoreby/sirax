@@ -13,9 +13,8 @@ import type { LocaleProps } from './types';
 const messages = {
   fr: {
     back: 'Retour au Marché BRVM', portfolio: 'Mon portefeuille', other: 'Autres sociétés', navigation: 'Sections de la fiche',
-    presentation: 'Présentation et activités', quotes: 'Informations boursières', finances: 'Informations financières',
-    history: 'Historique du titre', documents: 'Documents officiels',
-    shortcuts: ['Présentation', 'Cotations', 'Finances', 'Historique du titre', 'Documents officiels'],
+    presentation: 'Présentation de la société', quotes: 'Informations boursières', finances: 'Informations financières',
+    history: 'Historique et évolution du titre', documents: 'Documents officiels',
     priceFields: ['Dernier cours', 'Variation journalière', 'Ouverture', 'Plus haut', 'Plus bas', 'Volume échangé', 'Dernière cotation'],
     financeFields: ['Chiffre d’affaires', 'Résultat net', 'Dividendes'],
     quotesUnavailable: 'Cotations indisponibles', financesUnavailable: 'Chiffres financiers non intégrés à SIRAX.',
@@ -28,9 +27,8 @@ const messages = {
   },
   en: {
     back: 'Back to the BRVM market', portfolio: 'My portfolio', other: 'Other companies', navigation: 'Company profile sections',
-    presentation: 'Company and activities', quotes: 'Market data', finances: 'Financial information',
-    history: 'Share history', documents: 'Official documents',
-    shortcuts: ['Company', 'Quotes', 'Financials', 'Share history', 'Official documents'],
+    presentation: 'Company overview', quotes: 'Market information', finances: 'Financial information',
+    history: 'Share history and price performance', documents: 'Official documents',
     priceFields: ['Last close', 'Daily change', 'Open', 'Session high', 'Session low', 'Traded volume', 'Last quote date'],
     financeFields: ['Revenue', 'Net income', 'Dividends'],
     quotesUnavailable: 'Quotes unavailable', financesUnavailable: 'Financial figures are not yet available in SIRAX.',
@@ -43,7 +41,10 @@ const messages = {
   }
 } as const;
 
-const sectionIds = ['company-overview', 'company-quotes', 'company-financials', 'company-history', 'company-documents'] as const;
+const sonatelSections = [
+  ['company-overview', 'presentation'], ['company-quotes', 'quotes'],
+  ['company-financials', 'finances'], ['company-documents', 'documents']
+] as const;
 
 type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile };
 
@@ -53,7 +54,7 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
-  const profile = state.status === 'ready' ? state.profile : undefined;
+  const profile = state.status === 'ready' && state.profile?.symbol === 'SNTS' ? state.profile : undefined;
   const marketPath = url(lang, 'market');
 
   useEffect(() => {
@@ -110,19 +111,26 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
         }}>{m.retry}</Button>
       </Notice>}
       {state.status === 'ready' && !profile && <Notice tone="warning">{m.missing}</Notice>}
-      {profile && <CompanySections lang={lang} profile={profile} marketPath={marketPath} />}
+      {profile && <SonatelSections lang={lang} profile={profile} marketPath={marketPath} />}
     </div>
   </WalletLayout>;
 }
 
-function CompanySections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
+function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
   const m = messages[lang];
   const listingDate = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' })
     .format(new Date(profile.listingDate + 'T00:00:00Z'));
 
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (target === 'company-history' || sonatelSections.some(([id]) => id === target)) {
+      document.getElementById(target)?.scrollIntoView();
+    }
+  }, []);
+
   return <>
     <nav className="company-shortcuts" aria-label={m.navigation}>
-      {sectionIds.map((id, index) => <a key={id} href={'#' + id}>{m.shortcuts[index]}</a>)}
+      {sonatelSections.map(([id, label]) => <a key={id} href={'#' + id}>{m[label]}</a>)}
     </nav>
     <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
     <div className="company-grid">
@@ -139,23 +147,23 @@ function CompanySections({ lang, profile, marketPath }: LocaleProps & { profile:
       <section className="wallet-card company-card" aria-labelledby="company-quotes">
         <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
         <dl className="company-quote-list">{m.priceFields.map(label => <div key={label}><dt>{label}</dt><dd>—</dd></div>)}</dl>
+        <div className="sonatel-share-history">
+          <h3 id="company-history" tabIndex={-1}>{m.history}</h3>
+          <p>{m.share} <strong>{profile.symbol}</strong>.</p>
+          <p><strong>{m.listing}</strong> · <time dateTime={profile.listingDate}>{listingDate}</time></p>
+          <p>{m.historyUnavailable}</p>
+          <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
+        </div>
       </section>
       <section className="wallet-card company-card" aria-labelledby="company-financials">
         <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2><p>{m.financesUnavailable}</p>
         <dl className="market-metrics company-financials">{m.financeFields.map(label => <div key={label}><dt>{label}</dt><dd>—</dd></div>)}</dl>
       </section>
-      <section className="wallet-card company-card" aria-labelledby="company-history">
-        <h2 id="company-history" tabIndex={-1}>{m.history}</h2>
-        <p>{m.share} <strong>{profile.symbol}</strong>.</p>
-        <p><strong>{m.listing}</strong> · <time dateTime={profile.listingDate}>{listingDate}</time></p>
-        <p>{m.historyUnavailable}</p>
-        <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
+      <section className="wallet-card company-card" aria-labelledby="company-documents">
+        <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
+        <a className="market-company-link" href={profile.sources.reports}>{m.reports}</a>
       </section>
     </div>
-    <section className="wallet-card company-card" aria-labelledby="company-documents">
-      <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
-      <a className="market-company-link" href={profile.sources.reports}>{m.reports}</a>
-    </section>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
       <p>{m.coming}</p>

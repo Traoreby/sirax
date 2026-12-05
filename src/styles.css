@@ -340,6 +340,8 @@
 .company-quote-list { display: grid; gap: 2px; margin: 0; }
 .company-quote-list > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; border-bottom: 1px solid var(--line-warm); }
 .company-quote-list dd { margin: 0; }
+.sonatel-share-history { margin-top: 16px; }
+.sonatel-share-history h3 { margin-bottom: 6px; scroll-margin-block-start: 16px; }
 .company-financials { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
 @media (max-width: 840px) {
