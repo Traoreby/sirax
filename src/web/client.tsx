@@ -8,7 +8,7 @@ const root = document.getElementById('root');
 const lang = locales.find(locale => locale === document.documentElement.lang);
 const page = root?.dataset.page;
 if (root && lang && page && Object.prototype.hasOwnProperty.call(slugs, page)) {
-  const needsSupabase = ['contact', 'consult', 'request', 'login', 'register'].includes(page);
+  const needsSupabase = ['contact', 'consult', 'request', 'login', 'register', 'wallet'].includes(page);
   hydrateRoot(root, <App lang={lang} page={page as PageKey}
     services={needsSupabase ? createSupabaseServices(previewServices) : previewServices} />);
 }

@@ -1,0 +1,171 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { copy } from '../../content';
+import { validateNewPassword } from '../../core/password';
+import type { AccountServices } from '../../core/services';
+import { accountSearch } from '../accountFlow';
+import { authRedirectTo } from '../authCallback';
+import { authCopy } from '../authCopy';
+import { interactionCopy } from '../interactionCopy';
+import { AccountError } from '../supabaseServices';
+import { Field, Notice } from './fields';
+import { Button, TextLink } from './shared';
+import type { LocaleProps } from './types';
+
+export type PasswordMode = 'login' | 'register' | 'forgot' | 'resend' | 'reset';
+
+export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = false }: LocaleProps & {
+  account: AccountServices; mode: PasswordMode; onVerified: () => void; forTransfer?: boolean;
+}) {
+  const c = copy[lang];
+  const m = interactionCopy[lang];
+  const a = authCopy[lang];
+  const newPassword = mode === 'register' || mode === 'reset';
+  const passwordField = newPassword || mode === 'login';
+  const search = forTransfer ? accountSearch('transfer') : '';
+  const hintId = useId();
+  const inFlight = useRef(false);
+  const [visible, setVisible] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [fieldError, setFieldError] = useState<ReturnType<typeof validateNewPassword> | 'required'>(null);
+  const [notice, setNotice] = useState('');
+  const [retry, setRetry] = useState<{ until: number; known: boolean } | null>(null);
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!retry) return;
+    function tick() {
+      const remaining = Math.ceil(((retry?.until ?? 0) - Date.now()) / 1000);
+      setSeconds(Math.max(0, remaining));
+      if (remaining <= 0) setRetry(null);
+    }
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [retry]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current || (retry && retry.until > Date.now())) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const email = String(fields.get('email') ?? '').trim();
+    const password = String(fields.get('password') ?? '');
+    const emailInput = form.elements.namedItem('email') as HTMLInputElement | null;
+    const invalidEmail = emailInput ? !email ? m.required : emailInput.validity.typeMismatch ? m.emailInvalid : '' : '';
+    const problem = newPassword ? validateNewPassword(password, String(fields.get('confirmation') ?? ''))
+      : mode === 'login' && !password ? 'required' : null;
+    setEmailError(invalidEmail);
+    setFieldError(problem);
+    setError('');
+    setNotice('');
+    if (invalidEmail) {
+      emailInput?.focus();
+      return;
+    }
+    if (problem) {
+      const name = problem === 'passwordMismatch' ? 'confirmation' : 'password';
+      const invalid = form.elements.namedItem(name);
+      if (invalid instanceof HTMLInputElement) invalid.focus();
+      return;
+    }
+    inFlight.current = true;
+    setWaiting(true);
+    try {
+      switch (mode) {
+        case 'login':
+          await account.signInWithPassword(email, password);
+          onVerified();
+          break;
+        case 'register':
+          if (await account.registerWithPassword(email, password, authRedirectTo(lang, true))) onVerified();
+          else setNotice(a.signupRequested);
+          break;
+        case 'forgot':
+          await account.sendPasswordReset(email, authRedirectTo(lang, false));
+          setNotice(a.recoveryRequested);
+          break;
+        case 'resend':
+          await account.resendConfirmation(email, authRedirectTo(lang, true));
+          setNotice(a.confirmationRequested);
+          break;
+        case 'reset':
+          await account.resetPassword(password);
+          onVerified();
+          break;
+      }
+      if (passwordField) {
+        form.reset();
+        setVisible(false);
+      }
+    } catch (failure) {
+      if (!(failure instanceof AccountError)) setError(c.serviceError);
+      else if (failure.status === 429) {
+        setRetry({ until: Date.now() + (failure.retryAfterMs ?? 10_000), known: failure.retryAfterMs !== undefined });
+        setError(a.rateLimited);
+      } else if (failure.code === 'weak_password') setError(a.weakPassword);
+      else if (failure.code === 'same_password') setError(a.samePassword);
+      else if (mode === 'reset' && (failure.status === 401 || failure.code === 'session_not_found')) setError(a.expiredRecovery);
+      else if (mode === 'login' && failure.code === 'email_not_confirmed') setError(a.unconfirmed);
+      else if (mode === 'login' && (failure.code === 'invalid_credentials' || failure.status === 401)) setError(a.invalidCredentials);
+      else setError(c.serviceError);
+    } finally {
+      inFlight.current = false;
+      setWaiting(false);
+    }
+  }
+
+  const label = { login: m.signInLink, register: c.register, forgot: a.sendReset, resend: a.resend, reset: a.savePassword }[mode];
+  return <>
+    {mode === 'register' && <p>{m.oneAccountPerEmail}</p>}
+    {mode === 'forgot' && <p>{a.forgotIntro}</p>}
+    {mode === 'resend' && <p>{a.resendIntro}</p>}
+    <form className="form-grid" method="post" noValidate onSubmit={submit}>
+      {mode !== 'reset' && <Field full label={c.email} control="input"
+        feedback={emailError ? { tone: 'error', text: emailError } : undefined} input={{
+        name: 'email', type: 'email', required: true, autoComplete: mode === 'login' ? 'username' : 'email',
+        maxLength: 254, disabled: waiting, onChange: () => setEmailError('')
+      }} />}
+      {passwordField && <>
+        <Field full label={mode === 'reset' ? a.newPassword : a.password} control="input"
+          feedback={fieldError && fieldError !== 'passwordMismatch' ?
+            { tone: 'error', text: fieldError === 'required' ? m.required : a[fieldError] } : undefined}
+          input={{ name: 'password', type: visible ? 'text' : 'password', required: true, disabled: waiting,
+            autoComplete: newPassword ? 'new-password' : 'current-password', 'aria-describedby': newPassword ? hintId : undefined,
+            onChange: () => setFieldError(null), spellCheck: false, autoCapitalize: 'none' }} />
+        {newPassword && <Field full label={a.confirmPassword} control="input"
+          feedback={fieldError === 'passwordMismatch' ? { tone: 'error', text: a.passwordMismatch } : undefined}
+          input={{ name: 'confirmation', type: visible ? 'text' : 'password', required: true, disabled: waiting,
+            autoComplete: 'new-password', onChange: () => setFieldError(null), spellCheck: false, autoCapitalize: 'none' }} />}
+        {newPassword && <p className="field-message full" id={hintId}>{a.passwordTooShort}</p>}
+        <div className="full"><Button kind="quiet" icon={false} onClick={() => setVisible(!visible)}>{visible ? a.hidePassword : a.showPassword}</Button></div>
+      </>}
+      <div className="full actions">
+        <Button type="submit" loading={waiting} disabled={!!retry}>{label}</Button>
+      </div>
+      <div className="full" role="status">
+        {notice && <Notice tone="success">{notice}</Notice>}
+        {error && <p className="field-message is-error">{error}</p>}
+        {!!retry?.known && seconds > 0 && <p className="field-message">{a.retryIn(seconds)}</p>}
+      </div>
+    </form>
+    {mode === 'login' && <p><TextLink lang={lang} page="login" search={search ? search + '&mode=forgot' : '?mode=forgot'}>{a.forgot}</TextLink></p>}
+    {(mode === 'register' || mode === 'login') && <p>
+      {mode === 'register' ? m.alreadyHaveAccount : m.needAccount}{' '}
+      <TextLink lang={lang} page={mode === 'register' ? 'login' : 'register'} search={search}>
+        {mode === 'register' ? m.signInLink : c.register}
+      </TextLink>
+    </p>}
+    {mode !== 'resend' && mode !== 'reset' && mode !== 'forgot' && <p>
+      <TextLink lang={lang} page="register" search={search ? search + '&mode=resend' : '?mode=resend'}>{a.resend}</TextLink>
+    </p>}
+    {mode === 'reset' && error === a.expiredRecovery && <p>
+      <TextLink lang={lang} page="login" search={search ? search + '&mode=forgot' : '?mode=forgot'}>{a.sendReset}</TextLink>
+    </p>}
+    {(mode === 'forgot' || mode === 'resend') && <p>
+      <TextLink lang={lang} page="login" search={search}>{m.signInLink}</TextLink>
+    </p>}
+  </>;
+}

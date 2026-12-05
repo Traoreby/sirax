@@ -19,18 +19,28 @@ const { outputFiles } = await build({
       export * from './src/web/authCallback';
       export * from './src/web/otpRetry';
       export * from './src/web/accountFlow';
+      export * from './src/core/wallet';
+      export * from './src/core/password';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
-const { approvedContactLinks, authRedirectTo, signInLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff,
-  tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer } =
+const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff, validateNewPassword,
+  tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
 
-test('registration and sign-in redirects use the deployed route for each language', () => {
+test('validates initial capital and contributions as exact whole XOF strings', () => {
+  assert.equal(walletAmount('99999', true), null);
+  assert.equal(walletAmount('100000', true), '100000');
+  assert.equal(walletAmount('0001'), '1');
+  assert.equal(walletAmount('9007199254740993', true), '9007199254740993');
+  for (const invalid of ['0', '-1', '1.5', '1e5', '', 100000]) assert.equal(walletAmount(invalid), null);
+});
+
+test('signup and password recovery callbacks use the existing deployed routes for each language', () => {
   const origin = 'https://sirax-psi.vercel.app';
   assert.equal(authRedirectTo('fr', true), origin + '/fr/inscription/');
   assert.equal(authRedirectTo('fr', false), origin + '/fr/connexion/');
@@ -50,11 +60,20 @@ test('handles expired or consumed e-mail links and leaves successful callbacks t
   assert.equal(readAuthCallbackError(address + '?code=fixture'), null);
 });
 
-test('distinguishes a sign-in link from a signup link or an expired callback', () => {
-  assert.equal(signInLinkAccessToken('#type=magiclink&access_token=fixture'), 'fixture');
-  assert.equal(signInLinkAccessToken('#type=signup&access_token=fixture'), null);
-  assert.equal(signInLinkAccessToken('#type=magiclink'), null);
-  assert.equal(signInLinkAccessToken('#type=magiclink&access_token=fixture&error_code=otp_expired'), null);
+test('only considers complete recovery callbacks without errors for the reset form', () => {
+  const tokens = '&access_token=fixture&refresh_token=fixture';
+  assert.equal(recoveryLinkAccessToken('#type=recovery' + tokens), 'fixture');
+  for (const fragment of ['#type=signup' + tokens, '#type=magiclink' + tokens, '#type=recovery&access_token=fixture',
+    '#type=recovery' + tokens + '&error_code=otp_expired']) assert.equal(recoveryLinkAccessToken(fragment), null);
+});
+
+test('validates 12 characters, confirmation and bcrypt byte limits for new passwords', () => {
+  assert.equal(validateNewPassword('abcdefghijk', 'abcdefghijk'), 'passwordTooShort');
+  assert.equal(validateNewPassword(' '.repeat(12), ' '.repeat(12)), 'passwordTooShort');
+  assert.equal(validateNewPassword('abcdefghijkl', 'abcdefghijkL'), 'passwordMismatch');
+  assert.equal(validateNewPassword(' abcdefghijk', ' abcdefghijk'), null);
+  assert.equal(validateNewPassword('🔒'.repeat(18), '🔒'.repeat(18)), null);
+  assert.equal(validateNewPassword('🔒'.repeat(19), '🔒'.repeat(19)), 'passwordTooLong');
 });
 
 test('takes a retry delay only from a valid Retry-After header', () => {
@@ -74,9 +93,9 @@ test('account forms render a localized link to the alternate page below the form
       contents: `
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
-        import { EmailSignIn } from './src/web/components/emailSignIn';
-        export const render = (lang, register) => renderToStaticMarkup(
-          createElement(EmailSignIn, { lang, register, retry: false, account: {}, onVerified() {} })
+        import { PasswordAuth } from './src/web/components/passwordAuth';
+        export const render = (lang, mode, forTransfer = false) => renderToStaticMarkup(
+          createElement(PasswordAuth, { lang, mode, forTransfer, account: {}, onVerified() {} })
         );
       `
     },
@@ -92,14 +111,26 @@ test('account forms render a localized link to the alternate page below the form
     ['en', false, 'Don’t have an account yet?', 'Create an account', '/en/sign-up/']
   ];
   for (const [lang, register, prompt, label, href] of cases) {
-    const html = module.exports.render(lang, register);
+    const html = module.exports.render(lang, register ? 'register' : 'login');
     const formEnd = html.indexOf('</form>');
     assert.match(html.slice(0, formEnd), /<button[^>]+type="submit"/);
     assert.equal(html.includes(lang === 'fr' ? 'qu’à un seul compte' : 'linked to one account'), register);
     const navigation = html.slice(formEnd);
     assert.ok(navigation.includes(prompt), navigation);
     assert.ok(navigation.includes(`href="${href}">${label}`), navigation);
+    assert.match(html, register ? /autoComplete="new-password"/ : /autoComplete="current-password"/i);
+    assert.equal(html.includes('name="confirmation"'), register);
+    assert.equal(html.includes('mode=forgot'), !register);
+    assert.doesNotMatch(html, /one-time-code/);
   }
+  const transfer = module.exports.render('en', 'login', true);
+  assert.match(transfer, /\/en\/sign-in\/\?flow=transfer&amp;mode=forgot/);
+  const reset = module.exports.render('fr', 'reset');
+  assert.match(reset, /name="confirmation"/);
+  assert.doesNotMatch(reset, /name="email"/);
+  const forgot = module.exports.render('en', 'forgot');
+  assert.match(forgot, /name="email"/);
+  assert.doesNotMatch(forgot, /name="password"/);
 });
 
 const tariffCases = [
@@ -177,6 +208,12 @@ test('the FR and EN public site shows the new positioning and has no retired lin
   }
   assert.equal(isIndexable('simulator'), false);
   assert.equal(isIndexable('request'), false);
+  assert.equal(isIndexable('wallet'), false);
+  for (const lang of ['fr', 'en']) {
+    const html = render(lang, 'wallet');
+    assert.match(html, /<meta name="robots" content="noindex"/);
+    assert.doesNotMatch(html, /<input|<table/);
+  }
 });
 
 test('wallet links reset transfer context and technical sign-in can recover its same-tab intent', () => {

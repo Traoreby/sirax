@@ -27,6 +27,7 @@ export const slugs = {
   serviceTerms: ['conditions-service', 'service-terms'],
   login: ['connexion', 'sign-in'],
   register: ['inscription', 'sign-up'],
+  wallet: ['portefeuille', 'portfolio'],
   request: ['demande-de-transfert', 'transfer-request']
 } as const;
 
@@ -121,6 +122,7 @@ export const copy = {
     legal: 'Mentions légales', privacy: 'Politique de confidentialité', terms: 'Conditions générales d’utilisation',
     vision: 'Notre vision', cookies: 'Politique relative aux cookies', serviceTerms: 'Conditions générales de service',
     login: 'Connexion', register: 'Créer un compte', request: 'Demander un transfert',
+    wallet: 'Portefeuille virtuel',
     walletAction: 'Assimilez votre portefeuille numérique', discover: 'Découvrir les services', consultAction: 'Demander une consultation',
     learn: 'Découvrir', read: 'Lire l’article', allNews: 'Toutes les actualités', education: 'Pédagogie', guides: 'Conseils financiers',
     skip: 'Aller au contenu', navigation: 'Navigation principale', language: 'Langue', menu: 'Menu',
@@ -172,6 +174,7 @@ export const copy = {
     legal: 'Legal notice', privacy: 'Privacy policy', terms: 'Terms of use',
     vision: 'Our vision', cookies: 'Cookie policy', serviceTerms: 'Terms of service',
     login: 'Sign in', register: 'Create an account', request: 'Request a transfer',
+    wallet: 'Virtual portfolio',
     walletAction: 'Get to know your digital wallet', discover: 'Explore the services', consultAction: 'Request a consultation',
     learn: 'Explore', read: 'Read article', allNews: 'All news', education: 'Education', guides: 'Financial guides',
     skip: 'Skip to content', navigation: 'Main navigation', language: 'Language', menu: 'Menu',

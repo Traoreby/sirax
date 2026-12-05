@@ -7,7 +7,7 @@ import { secondaryCopy } from './secondaryCopy';
 import { asset, titleOf } from './components/shared';
 import type { PageProps } from './components/types';
 
-const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request']);
+const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet']);
 export const pages = Object.keys(slugs) as PageKey[];
 export function isIndexable(page: PageKey) {
   if (pending.has(page)) return false;

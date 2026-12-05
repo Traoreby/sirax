@@ -1,27 +1,56 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
+import type { AuthError, Session } from '@supabase/supabase-js';
 import { publicSupabase } from '../config/publicSupabase';
 import type { PublicServices, TransferReceipt } from '../core/services';
-import { signInLinkAccessToken } from './authCallback';
+import type { WalletSnapshot } from '../core/wallet';
+import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
 
 export class PublicServiceError extends Error {
   constructor(public status: number) { super('SIRAX request failed'); }
 }
 
-export class OtpRateLimitError extends PublicServiceError {
-  constructor(public code: string | undefined, public retryAfterMs: number | undefined) { super(429); }
+export class AccountError extends PublicServiceError {
+  constructor(status: number, public code?: string, public retryAfterMs?: number) { super(status); }
 }
 
+// Persist a marker for the same Supabase session across reloads, without storing an extra token.
+const recoveryKey = 'sirax.auth-recovery.' + publicSupabase.url;
+
+function recoveryMarker(session: Session) {
+  try {
+    const payload = JSON.parse(atob(session.access_token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
+    if (typeof payload.session_id === 'string') return payload.session_id;
+  } catch { /* Supabase validates the token separately. */ }
+  return null;
+}
+
+function savedRecovery() {
+  try { return sessionStorage.getItem(recoveryKey); } catch { return null; }
+}
+
+function saveRecovery(marker: string | null) {
+  try {
+    if (marker) sessionStorage.setItem(recoveryKey, marker);
+    else sessionStorage.removeItem(recoveryKey);
+  } catch { /* An active recovery still works without session storage. */ }
+}
+
+const privateAccountCodes = ['email_exists', 'user_already_exists', 'user_not_found'];
+
 export function createSupabaseServices(preview: PublicServices): PublicServices {
-  let signInLinkToken = signInLinkAccessToken(window.location.hash);
-  let returnedFromSignInLink = false;
+  let recoveryToken = recoveryLinkAccessToken(window.location.hash);
+  let recoverySession: Session | null = null;
   const retryByPath = new Map<string, number>();
   const client = createClient(publicSupabase.url, publicSupabase.key, {
+    auth: { flowType: 'implicit' },
     global: {
       async fetch(input, init) {
         const address = new URL(input instanceof Request ? input.url : String(input));
         const response = await fetch(input, init);
-        if (address.origin === publicSupabase.url && ['/auth/v1/otp', '/auth/v1/verify'].includes(address.pathname)) {
+        if (address.origin === publicSupabase.url && (['/auth/v1/signup', '/auth/v1/resend', '/auth/v1/recover'].includes(address.pathname) ||
+          (address.pathname === '/auth/v1/user' && init?.method === 'PUT') ||
+          (address.pathname === '/auth/v1/token' && address.searchParams.get('grant_type') === 'password'))) {
           const retry = response.status === 429 ? parseRetryAfter(response.headers.get('Retry-After')) : undefined;
           if (retry === undefined) retryByPath.delete(address.pathname);
           else retryByPath.set(address.pathname, retry);
@@ -30,6 +59,49 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
       }
     }
   });
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY' && session?.access_token === recoveryToken) recoverySession = session;
+    if (event === 'SIGNED_OUT') clearRecovery();
+  });
+
+  function clearRecovery() {
+    recoverySession = null;
+    recoveryToken = null;
+    saveRecovery(null);
+  }
+
+  async function session() {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw new AccountError(error.status ?? 503, error.code);
+    return data.session?.user && !data.session.user.is_anonymous ? data.session : null;
+  }
+
+  async function recoveryPending() {
+    const current = await session();
+    if (!current) return false;
+    const marker = recoveryMarker(current);
+    if (current.access_token !== recoveryToken && current.access_token !== recoverySession?.access_token &&
+      (!marker || marker !== savedRecovery())) return false;
+    const { data, error } = await client.auth.getUser(current.access_token);
+    if (error && (error.status === 401 || error.status === 403)) {
+      clearRecovery();
+      return false;
+    }
+    if (error) throw new AccountError(error.status ?? 503, error.code);
+    if (data.user?.id !== current.user.id) return false;
+    saveRecovery(marker);
+    return true;
+  }
+
+  async function authRequest<T>(path: string, request: () => Promise<{ data: T; error: null } | { data: unknown; error: AuthError }>,
+    neutral = false): Promise<T | null> {
+    retryByPath.delete(path);
+    const { data, error } = await request();
+    if (!error) return data;
+    if (neutral && error.code && privateAccountCodes.includes(error.code)) return null;
+    throw new AccountError(error.status ?? 503, error.code, retryByPath.get(path));
+  }
 
   async function invoke<T>(functionName: string, body: object): Promise<T> {
     const { data, error } = await client.functions.invoke<T>(functionName, { body });
@@ -41,6 +113,25 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
   return {
     ...preview,
     inquiryAvailable: true,
+    wallet: {
+      onAccountChanged(callback) {
+        let owner: string | null | undefined;
+        const { data } = client.auth.onAuthStateChange((event, session) => {
+          const next = session?.user.id ?? null;
+          if (event === 'SIGNED_OUT' || (owner !== undefined && next !== owner)) callback();
+          owner = next;
+        });
+        return () => data.subscription.unsubscribe();
+      },
+      async read(after) {
+        const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action: 'read', after });
+        return result.wallet;
+      },
+      async fund(action, id, amount) {
+        const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action, id, amount });
+        return result.wallet;
+      }
+    },
     async submitInquiry(inquiry, locale = 'fr', id = crypto.randomUUID()) {
       try {
         const result = await invoke<{ id: string }>('submit-inquiry', { ...inquiry, locale, id });
@@ -52,34 +143,36 @@ export function createSupabaseServices(preview: PublicServices): PublicServices 
       }
     },
     account: {
-      get returnedFromSignInLink() { return returnedFromSignInLink; },
-      async signedIn() {
-        const { data, error } = await client.auth.getSession();
-        if (error) throw new PublicServiceError(error.status ?? 503);
-        if (signInLinkToken) {
-          returnedFromSignInLink = data.session?.access_token === signInLinkToken;
-          signInLinkToken = null;
-        }
-        return !!data.session?.user && !data.session.user.is_anonymous;
+      async signedIn() { return !!await session(); },
+      recoveryPending,
+      async signInWithPassword(email, password) {
+        const data = await authRequest('/auth/v1/token', () => client.auth.signInWithPassword({ email, password }));
+        if (!data?.session) throw new AccountError(401, 'invalid_credentials');
+        clearRecovery();
       },
-      async sendCode(email, createAccount, redirectTo) {
-        retryByPath.delete('/auth/v1/otp');
-        const { error } = await client.auth.signInWithOtp({
-          email, options: { shouldCreateUser: createAccount, emailRedirectTo: redirectTo }
-        });
-        if (error?.status === 429) throw new OtpRateLimitError(error.code, retryByPath.get('/auth/v1/otp'));
-        if (error) throw new PublicServiceError(error.status ?? 503);
+      async registerWithPassword(email, password, redirectTo) {
+        const data = await authRequest('/auth/v1/signup', () => client.auth.signUp({
+          email, password, options: { emailRedirectTo: redirectTo }
+        }), true);
+        if (data?.session) clearRecovery();
+        return !!data?.session;
       },
-      async verifyCode(email, token) {
-        retryByPath.delete('/auth/v1/verify');
-        const { data, error } = await client.auth.verifyOtp({ email, token, type: 'email' });
-        if (error?.status === 429) throw new OtpRateLimitError(error.code, retryByPath.get('/auth/v1/verify'));
-        if (error || !data.session) throw new PublicServiceError(error?.status ?? 401);
+      async resendConfirmation(email, redirectTo) {
+        await authRequest('/auth/v1/resend',
+          () => client.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo } }), true);
+      },
+      async sendPasswordReset(email, redirectTo) {
+        await authRequest('/auth/v1/recover', () => client.auth.resetPasswordForEmail(email, { redirectTo }), true);
+      },
+      async resetPassword(password) {
+        if (!await recoveryPending()) throw new AccountError(401, 'session_not_found');
+        await authRequest('/auth/v1/user', () => client.auth.updateUser({ password }));
+        clearRecovery();
       },
       async signOut() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw new PublicServiceError(error.status ?? 503);
-        returnedFromSignInLink = false;
+        clearRecovery();
       },
       async submitTransfer(transfer, locale, id) {
         const result = await invoke<{ id: string }>('transfer-requests', { ...transfer, locale, id, action: 'submit' });

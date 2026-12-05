@@ -7,11 +7,13 @@ import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
 import { accountPath, restoreAccountFlow } from '../accountFlow';
 import { readAuthCallbackError } from '../authCallback';
+import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
 import { interactionCopy } from '../interactionCopy';
 import { PublicServiceError } from '../supabaseServices';
-import { EmailSignIn } from './emailSignIn';
+import { PasswordAuth } from './passwordAuth';
+import type { PasswordMode } from './passwordAuth';
 import { Checkbox, Field, Notice } from './fields';
 import { Button, ButtonLink, countryName, PageSection, TextLink } from './shared';
 import type { LocaleProps } from './types';
@@ -21,6 +23,7 @@ const currencies = transferCurrencies(corridors, tariffCorridors);
 export function Account({ lang, page, account }: LocaleProps & { page: 'request' | 'login' | 'register'; account?: AccountServices }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
+  const a = authCopy[lang];
   const isRequest = page === 'request';
   const [forTransfer, setForTransfer] = useState(isRequest);
   const [draft, setDraft] = useState<TransferDraft | null>(null);
@@ -31,6 +34,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const [signedIn, setSignedIn] = useState(false);
   const [authError, setAuthError] = useState(false);
   const [callbackError, setCallbackError] = useState<ReturnType<typeof readAuthCallbackError>>(null);
+  const [authMode, setAuthMode] = useState<PasswordMode>(page === 'register' ? 'register' : 'login');
   const [waiting, setWaiting] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [reference, setReference] = useState('');
@@ -44,19 +48,33 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
     setDraft(restored);
     setPurpose(readPurpose(restored));
     if (!account) { setReady(true); return; }
-    if (page === 'login' || page === 'register') {
-      const failure = readAuthCallbackError(window.location.href);
-      if (failure) {
-        setCallbackError(failure);
-        window.history.replaceState(window.history.state, '', failure.cleanPath);
-      }
+    const failure = isRequest ? null : readAuthCallbackError(window.location.href);
+    if (failure) {
+      setCallbackError(failure);
+      window.history.replaceState(window.history.state, '', failure.cleanPath);
     }
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    let requestedMode: PasswordMode = page === 'register' ? 'register' : 'login';
+    if (requestedMode === 'register' && (failure || mode === 'resend')) requestedMode = 'resend';
+    if (requestedMode === 'login' && (failure || mode === 'forgot')) requestedMode = 'forgot';
     let active = true;
-    account.signedIn().then(value => { if (active) setSignedIn(value); })
+    async function initialize(services: AccountServices) {
+      // A recovery link already establishes a session. Show its form before normal account routing.
+      if (!isRequest && !failure && await services.recoveryPending()) {
+        if (active) setAuthMode('reset');
+        return;
+      }
+      const value = await services.signedIn();
+      if (!active) return;
+      if (!isRequest && (requestedMode === 'forgot' || requestedMode === 'resend')) setAuthMode(requestedMode);
+      else if (value && !isRequest && !transfer) window.location.replace(url(lang, 'wallet'));
+      else setSignedIn(value);
+    }
+    initialize(account)
       .catch(() => { if (active) setAuthError(true); })
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
-  }, [account, isRequest, page]);
+  }, [account, isRequest, lang, page]);
 
   const alternate = page === 'login' ? 'register' : 'login';
   const selection = draft ? validateTransfer(draft, currencies).selection : null;
@@ -117,8 +135,10 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
 
   const walletReady = signedIn && !forTransfer;
   const intro = isRequest ? ready && account ? m.manualReview : m.prepareIntro : forTransfer ? m.emailSignIn : m.walletSignIn;
+  const authTitle = authMode === 'reset' ? a.resetTitle : authMode === 'forgot' ? a.forgotTitle : authMode === 'resend' ? a.resend : c[page];
+  const formTitle = !isRequest && authMode !== 'login' && authMode !== 'register';
   return <PageSection label={forTransfer || walletReady ? 'SIRAX' : c.brand}
-    title={walletReady ? c.brand : c[page]} intro={walletReady ? undefined : intro}>
+    title={walletReady ? c.brand : authTitle} intro={walletReady || formTitle ? undefined : intro}>
     <div className="panel prose" id="account">
       {forTransfer && <h2 id="transfer-draft">{m.draftTitle}</h2>}
       {draft && Object.values(draft).some(Boolean) ? <>
@@ -130,14 +150,14 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       {forTransfer && ready && !usable ? <p>{m.missingDraft}</p> : null}
       {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
       {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
-      {ready && account && !isRequest && !signedIn ? <EmailSignIn lang={lang} account={account} register={page === 'register'}
-        retry={!!callbackError} forTransfer={forTransfer} onVerified={() => {
+      {ready && account && !isRequest && !signedIn && !authError ? <PasswordAuth key={authMode} lang={lang} account={account}
+        mode={authMode} forTransfer={forTransfer} onVerified={() => {
           if (forTransfer) window.location.assign(url(lang, 'request'));
-          else setSignedIn(true);
+          else window.location.assign(url(lang, 'wallet'));
         }} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
-        <Notice tone="success">{page === 'register' && account.returnedFromSignInLink ? m.signedInExistingAccount : m.signedIn}</Notice>
-        {forTransfer ? <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink> : <p>{m.walletNextPending}</p>}
+        <Notice tone="success">{m.signedIn}</Notice>
+        {forTransfer ? <ButtonLink lang={lang} page="request">{m.prepare}</ButtonLink> : <ButtonLink lang={lang} page="wallet">{c.wallet}</ButtonLink>}
         <Button kind="quiet" onClick={async () => {
           try { await account.signOut(); setSignedIn(false); } catch { setAuthError(true); }
         }}>{m.signOut}</Button>

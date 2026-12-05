@@ -13,6 +13,19 @@ if (siteUrl && (!['https:', 'http:'].includes(siteUrl.protocol) || siteUrl.href 
 }
 const origin = siteUrl?.origin;
 
+const authUrl = process.env.SIRAX_SUPABASE_URL;
+const authKey = process.env.SIRAX_SUPABASE_PUBLISHABLE_KEY;
+let authOverride = null;
+if (authUrl || authKey) {
+  const project = authUrl ? new URL(authUrl) : null;
+  if (!origin || origin === 'https://sirax-psi.vercel.app' || !project || project.href !== project.origin + '/' ||
+    !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(project.origin) ||
+    project.hostname === 'ntonjvdvgrmqbzlcrlqy.supabase.co' || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(authKey ?? '')) {
+    throw new Error('Auth testing requires a non-production SIRAX_SITE_URL, a non-production SIRAX_SUPABASE_URL and a publishable key.');
+  }
+  authOverride = { siteOrigin: origin, url: project.origin, key: authKey };
+}
+
 const source = name => fileURLToPath(new URL(name, src));
 await Promise.all([
   build({
@@ -31,7 +44,10 @@ await Promise.all([
     minify: true,
     format: 'esm',
     target: 'es2022',
-    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    define: {
+      'process.env.NODE_ENV': JSON.stringify('production'),
+      __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride)
+    },
     legalComments: 'inline'
   })
 ]);

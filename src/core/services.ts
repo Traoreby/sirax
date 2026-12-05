@@ -1,5 +1,6 @@
 import { estimate } from './transfer';
 import type { Corridor, EstimateResult, TariffCorridor, TransferSelection } from './transfer';
+import type { WalletServices } from './wallet';
 
 export type PublicInquiry = {
   name: string;
@@ -22,10 +23,13 @@ export type TransferReceipt = {
 };
 
 export interface AccountServices {
-  readonly returnedFromSignInLink?: boolean;
   signedIn(): Promise<boolean>;
-  sendCode(email: string, createAccount: boolean, redirectTo: string): Promise<void>;
-  verifyCode(email: string, code: string): Promise<void>;
+  signInWithPassword(email: string, password: string): Promise<void>;
+  registerWithPassword(email: string, password: string, redirectTo: string): Promise<boolean>;
+  resendConfirmation(email: string, redirectTo: string): Promise<void>;
+  sendPasswordReset(email: string, redirectTo: string): Promise<void>;
+  recoveryPending(): Promise<boolean>;
+  resetPassword(password: string): Promise<void>;
   signOut(): Promise<void>;
   submitTransfer(transfer: TransferSubmission, locale: RequestLocale, id: string): Promise<string>;
   readTransfer(id: string): Promise<TransferReceipt>;
@@ -35,6 +39,7 @@ export interface AccountServices {
 export interface PublicServices {
   readonly inquiryAvailable?: boolean;
   readonly account?: AccountServices;
+  readonly wallet?: WalletServices;
   getEstimate(selection: TransferSelection): Promise<EstimateResult>;
   submitInquiry(inquiry: PublicInquiry, locale?: RequestLocale, id?: string): Promise<InquiryResult>;
 }

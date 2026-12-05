@@ -156,12 +156,11 @@ main:focus { outline: none; }
 .brand img { width: var(--logo-size); height: auto; }
 .brand:hover { color: var(--green); }
 .brand-name { font-size: 1.35rem; line-height: 1; font-weight: 800; letter-spacing: .15em; }
-.brand-header { display: inline-grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr); gap: 3px 0; flex: 0 1 auto; min-width: 0; padding-block: 6px; }
-.brand-header img { grid-area: 1 / 2; margin-inline-end: var(--logo-gap); }
-.brand-header .brand-name { grid-area: 1 / 3; }
+.brand-header { display: inline-grid; grid-template-columns: max-content max-content; gap: 3px var(--logo-gap); padding-block: 6px; }
 .brand-motto {
   grid-column: 1 / -1;
   grid-row: 2;
+  contain: inline-size;
   display: grid;
   grid-template-columns: 8px minmax(0, auto) 8px;
   align-items: center;

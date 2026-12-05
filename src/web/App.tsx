@@ -12,6 +12,7 @@ import { Footer, Header } from './components/layout';
 import { PageSection } from './components/shared';
 import { Simulator } from './components/transfers';
 import { Account } from './components/transferRequest';
+import { Portfolio } from './components/portfolio';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
 
@@ -41,6 +42,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
       <ServiceCards lang={lang} />
     </PageSection>;
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
+    case 'wallet': return <Portfolio lang={lang} account={services.account} wallet={services.wallet} />;
     case 'news': return <News lang={lang} />;
     case 'contact':
     case 'consult': return <InquiryForm lang={lang} consult={page === 'consult'} services={services} />;

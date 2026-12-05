@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { copy } from '../../content';
+import type { AccountServices } from '../../core/services';
+import { walletAmount } from '../../core/wallet';
+import type { WalletServices, WalletSnapshot } from '../../core/wallet';
+import { accountPath } from '../accountFlow';
+import { PublicServiceError } from '../supabaseServices';
+import { Button, PageSection } from './shared';
+import { Field, Notice } from './fields';
+import type { LocaleProps } from './types';
+
+const messages = {
+  fr: {
+    title: 'Mon portefeuille', disclaimer: 'Simulateur pédagogique BRVM. Tous les montants sont virtuels.',
+    loading: 'Vérification de la session et chargement du portefeuille…', retry: 'Réessayer',
+    empty: 'Créez votre portefeuille avec un capital initial d’au moins 100 000 XOF. Ce capital ne pourra plus être modifié.',
+    create: 'Créer mon portefeuille', deposit: 'Ajouter un apport virtuel', amount: 'Montant entier en XOF',
+    invalidInitial: 'Saisissez un montant entier d’au moins 100 000 XOF.', invalidDeposit: 'Saisissez un montant entier supérieur à zéro.',
+    initial: 'Capital initial', deposits: 'Apports cumulés', balance: 'Solde virtuel',
+    history: 'Historique', kind: 'Opération', date: 'Date et heure', reference: 'Référence',
+    before: 'Solde avant', after: 'Solde après', initialEntry: 'Création du portefeuille', depositEntry: 'Apport virtuel',
+    more: 'Voir les opérations précédentes', saved: 'Opération enregistrée.',
+    conflict: 'Cette opération est en conflit avec un enregistrement existant. Actualisez votre portefeuille.'
+  },
+  en: {
+    title: 'My portfolio', disclaimer: 'BRVM learning simulator. All amounts are virtual.',
+    loading: 'Checking your session and loading your portfolio…', retry: 'Try again',
+    empty: 'Create your portfolio with at least XOF 100,000 in initial capital. This amount cannot be changed later.',
+    create: 'Create my portfolio', deposit: 'Add virtual funds', amount: 'Whole amount in XOF',
+    invalidInitial: 'Enter a whole amount of at least XOF 100,000.', invalidDeposit: 'Enter a whole amount greater than zero.',
+    initial: 'Initial capital', deposits: 'Total contributions', balance: 'Virtual cash balance',
+    history: 'History', kind: 'Operation', date: 'Date and time', reference: 'Reference',
+    before: 'Balance before', after: 'Balance after', initialEntry: 'Portfolio created', depositEntry: 'Virtual contribution',
+    more: 'Show earlier operations', saved: 'Operation saved.',
+    conflict: 'This operation conflicts with an existing record. Refresh your portfolio.'
+  }
+};
+
+type Attempt = { key: string; id: string };
+const attemptKey = 'sirax.wallet-funding';
+
+function readAttempt(): Attempt | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(attemptKey) ?? 'null');
+    if (value && typeof value === 'object' && 'key' in value && 'id' in value &&
+        typeof value.key === 'string' && typeof value.id === 'string' && /^[\da-f-]{36}$/i.test(value.id)) {
+      return { key: value.key, id: value.id };
+    }
+  } catch { /* Session storage may be unavailable. */ }
+  return null;
+}
+
+function storeAttempt(attempt: Attempt | null) {
+  try {
+    if (attempt) sessionStorage.setItem(attemptKey, JSON.stringify(attempt));
+    else sessionStorage.removeItem(attemptKey);
+  } catch { /* The in-memory attempt remains available until navigation. */ }
+}
+
+export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: AccountServices; wallet?: WalletServices }) {
+  const m = messages[lang];
+  const c = copy[lang];
+  const [snapshot, setSnapshot] = useState<WalletSnapshot>();
+  const [revision, setRevision] = useState(0);
+  const [amount, setAmount] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const attempt = useRef<Attempt | null>(null);
+  const generation = useRef(0);
+  const login = accountPath(lang, 'login', 'wallet');
+
+  useEffect(() => {
+    if (!account || !wallet) return;
+    const current = ++generation.current;
+    const refresh = () => {
+      if (generation.current !== current) return;
+      generation.current++;
+      attempt.current = null;
+      storeAttempt(null);
+      pending.current = false;
+      setBusy(false);
+      setAmount('');
+      setSaved(false);
+      setInvalid(false);
+      setError('');
+      setSnapshot(undefined);
+      setRevision(previous => previous + 1);
+    };
+    const unsubscribe = wallet.onAccountChanged(refresh);
+    account.signedIn().then(active => {
+      if (generation.current !== current) return;
+      if (!active) window.location.replace(login);
+      else return wallet.read().then(result => {
+        if (generation.current === current) setSnapshot(result);
+      });
+    }).catch(exception => {
+      if (generation.current !== current) return;
+      if (exception instanceof PublicServiceError && exception.status === 401) window.location.replace(login);
+      else setError(c.serviceError);
+    });
+    return () => { generation.current++; unsubscribe(); };
+  }, [account, c.serviceError, login, revision, wallet]);
+
+  function failed(exception: unknown) {
+    if (exception instanceof PublicServiceError && exception.status === 401) {
+      setSnapshot(undefined);
+      window.location.replace(login);
+      return;
+    }
+    setError(exception instanceof PublicServiceError && exception.status === 409 ? m.conflict : c.serviceError);
+  }
+
+  async function fund(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!wallet || snapshot === undefined || pending.current) return;
+    const value = walletAmount(amount.trim(), snapshot === null);
+    setInvalid(value === null);
+    setSaved(false);
+    setError('');
+    if (value === null) return;
+    const action = snapshot ? 'deposit' : 'create';
+    const key = action + ':' + value;
+    const previous = attempt.current ?? readAttempt();
+    const next = previous?.key === key ? previous : { key, id: crypto.randomUUID() };
+    attempt.current = next;
+    storeAttempt(next);
+    const current = generation.current;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const result = await wallet.fund(action, next.id, value);
+      if (generation.current !== current) return;
+      if (!result) throw new Error('Missing wallet');
+      attempt.current = null;
+      storeAttempt(null);
+      setSnapshot(result);
+      setAmount('');
+      setSaved(true);
+    } catch (exception) {
+      if (generation.current === current) failed(exception);
+    } finally {
+      if (generation.current === current) { pending.current = false; setBusy(false); }
+    }
+  }
+
+  async function loadMore() {
+    if (!wallet || !snapshot?.next || pending.current) return;
+    const current = generation.current;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const page = await wallet.read(snapshot.next);
+      if (generation.current !== current) return;
+      if (!page) throw new Error('Missing wallet');
+      setSnapshot({ ...snapshot, next: page.next, operations: [...snapshot.operations, ...page.operations] });
+    } catch (exception) {
+      if (generation.current === current) failed(exception);
+    } finally {
+      if (generation.current === current) { pending.current = false; setBusy(false); }
+    }
+  }
+
+  const money = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  const xof = (value: string) => money.format(BigInt(value));
+
+  return <PageSection label="SIRAX · BRVM" title={m.title} intro={m.disclaimer}>
+    {snapshot === undefined && !error ? <p role="status">{m.loading}</p> : null}
+    {error && <Notice tone="error">{error} <Button kind="quiet" disabled={busy}
+      onClick={() => { setError(''); setSnapshot(undefined); setRevision(previous => previous + 1); }}>{m.retry}</Button></Notice>}
+    {snapshot && <dl className="panel quote-list">
+      <dt>{m.initial}</dt><dd>{xof(snapshot.initialCapital)}</dd>
+      <dt>{m.deposits}</dt><dd>{xof(snapshot.deposits)}</dd>
+      <dt>{m.balance}</dt><dd>{xof(snapshot.balance)}</dd>
+    </dl>}
+    {snapshot !== undefined && <form className="panel form-grid secondary-block" method="post" noValidate onSubmit={fund}>
+      {!snapshot && <p className="full">{m.empty}</p>}
+      <Field full label={m.amount} control="input"
+        feedback={invalid ? { tone: 'error', text: snapshot ? m.invalidDeposit : m.invalidInitial } : undefined}
+        input={{ name: 'amount', required: true, inputMode: 'numeric', value: amount, disabled: busy,
+          onChange: e => { setAmount(e.currentTarget.value); setInvalid(false); } }} />
+      <div className="full"><Button type="submit" loading={busy}>{snapshot ? m.deposit : m.create}</Button></div>
+      {saved && <p className="full" role="status">{m.saved}</p>}
+    </form>}
+    {snapshot && <section className="secondary-block">
+      <h2>{m.history}</h2>
+      <div className="table-scroll" role="region" aria-label={m.history} tabIndex={0}><table>
+        <thead><tr>{[m.kind, m.date, m.reference, m.amount, m.before, m.after].map(label =>
+          <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{snapshot.operations.map(operation => <tr key={operation.id}>
+          <th scope="row">{operation.kind === 'initial' ? m.initialEntry : m.depositEntry}</th>
+          <td><time dateTime={operation.at}>{date.format(new Date(operation.at))} UTC</time></td><td>{operation.id}</td>
+          <td>{xof(operation.amount)}</td><td>{xof(operation.before)}</td><td>{xof(operation.after)}</td>
+        </tr>)}</tbody>
+      </table></div>
+      {snapshot.next && <Button kind="outline" disabled={busy} onClick={loadMore}>{m.more}</Button>}
+    </section>}
+  </PageSection>;
+}
