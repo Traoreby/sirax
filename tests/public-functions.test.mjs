@@ -226,6 +226,9 @@ test('the FR and EN public site shows the new positioning and has no retired lin
       assert.ok(html.includes(`href="#${section}"`) && html.includes(`id="${section}"`));
     }
     assert.ok(html.includes(lang === 'fr' ? 'Cotations indisponibles' : 'Quotes unavailable'));
+    assert.ok(html.includes(lang === 'fr' ? 'Horodatage des cotations indisponible' : 'Market quote timestamp unavailable'));
+    assert.ok(html.includes(lang === 'fr' ? 'Nombre de lignes détenues' : 'Number of holdings'));
+    assert.ok(html.includes(lang === 'fr' ? 'Quantité totale de titres' : 'Total shares held'));
   }
 });
 

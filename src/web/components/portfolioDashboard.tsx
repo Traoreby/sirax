@@ -22,19 +22,24 @@ const messages = {
     positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
     logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF',
     subtitle: 'Suivez votre portefeuille d’apprentissage et explorez le marché BRVM.',
-    marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage indisponible', marketSession: 'État de séance indisponible',
-    cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Espèces uniquement',
+    marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage des cotations indisponible', marketSession: 'État de séance indisponible',
+    cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Valorisation partielle · espèces uniquement',
     holdings: 'Titres détenus', gains: 'Gains', losses: 'Pertes', outcome: 'Réalisés — · Latents —',
     unavailable: 'Indisponible', pendingWallet: 'En attente du portefeuille', positionsPending: 'Positions boursières indisponibles',
     overview: 'Vue d’ensemble', details: 'Voir les détails', hideDetails: 'Masquer les détails',
-    equities: 'Actions', securitiesTotal: 'Total titres', availableCash: 'Disponible', cashTotal: 'Total espèces',
+    holdingCount: 'Nombre de lignes détenues', securitiesQuantity: 'Quantité totale de titres',
+    availableCash: 'Disponible', contributions: 'Apports cumulés',
+    holdingsExplanation: 'Une ligne correspond à une société détenue. La quantité totale additionne les actions de toutes les sociétés détenues.',
+    holdingsPending: 'Le nombre de lignes et la quantité seront disponibles avec les positions en actions.',
     walletSettings: 'Paramètres du portefeuille', fundingIntro: 'L’apport augmente le solde virtuel de votre portefeuille.',
     close: 'Fermer',
     chart: 'Évolution du portefeuille', chartPending: 'Le graphique sera disponible quand un historique de valorisation pourra être établi.',
+    outcomePending: 'Le calcul des gains et pertes nécessite des opérations boursières et des cours validés.',
     allocation: 'Répartition', allocationPending: 'La répartition nécessite des positions et des cours validés.',
     marketLink: 'Consulter le marché', marketOverview: 'Le marché en bref', indices: 'Indices', volume: 'Volume',
     risers: 'Top hausses', fallers: 'Top baisses', marketPending: 'Les indices, le volume, les classements et le catalogue seront affichés après validation des données de marché.',
-    recent: 'Dernières opérations', historyLink: 'Voir l’historique', historyPending: 'Les opérations enregistrées apparaîtront ici.',
+    recent: 'Dernières opérations', operationTimes: 'Horaires des opérations en UTC.',
+    historyLink: 'Voir l’historique', historyPending: 'Les opérations enregistrées apparaîtront ici.',
     training: 'Formation BRVM', news: 'Actualités boursières', trainingLink: 'Comprendre la BRVM', newsLink: 'Voir les actualités SIRAX'
   },
   en: {
@@ -43,19 +48,24 @@ const messages = {
     positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
     logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF',
     subtitle: 'Track your learning portfolio and explore the BRVM market.',
-    marketStatus: 'Quotes unavailable', marketTime: 'Quote timestamp unavailable', marketSession: 'Session status unavailable',
-    cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Cash only',
+    marketStatus: 'Quotes unavailable', marketTime: 'Market quote timestamp unavailable', marketSession: 'Session status unavailable',
+    cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Partial valuation · cash only',
     holdings: 'Securities held', gains: 'Gains', losses: 'Losses', outcome: 'Realized — · Unrealized —',
     unavailable: 'Unavailable', pendingWallet: 'Awaiting portfolio', positionsPending: 'Equity positions unavailable',
     overview: 'Overview', details: 'View details', hideDetails: 'Hide details',
-    equities: 'Equities', securitiesTotal: 'Total securities', availableCash: 'Available', cashTotal: 'Total cash',
+    holdingCount: 'Number of holdings', securitiesQuantity: 'Total shares held',
+    availableCash: 'Available cash', contributions: 'Total added',
+    holdingsExplanation: 'Each holding represents one company. Total shares adds up the shares held across all companies.',
+    holdingsPending: 'The holding count and share total will be available once equity positions are available.',
     walletSettings: 'Portfolio settings', fundingIntro: 'Adding virtual funds increases your portfolio cash balance.',
     close: 'Close',
     chart: 'Portfolio value over time', chartPending: 'The chart will appear once a valuation history can be established.',
+    outcomePending: 'Calculating gains and losses requires equity trades and validated prices.',
     allocation: 'Allocation', allocationPending: 'Allocation requires holdings and validated prices.',
     marketLink: 'Explore the market', marketOverview: 'Market overview', indices: 'Indices', volume: 'Volume',
     risers: 'Top gainers', fallers: 'Top losers', marketPending: 'Indices, volume, rankings and the listings directory will appear once market data is validated.',
-    recent: 'Recent activity', historyLink: 'View history', historyPending: 'Recorded activity will appear here.',
+    recent: 'Recent activity', operationTimes: 'Transaction times are shown in UTC.',
+    historyLink: 'View history', historyPending: 'Recorded activity will appear here.',
     training: 'BRVM learning', news: 'Market news', trainingLink: 'Understanding the BRVM', newsLink: 'Read SIRAX news'
   }
 } as const;
@@ -97,9 +107,11 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
     [m.gains, '—', m.outcome, 'chart'],
     [m.losses, '—', m.outcome, 'chart']
   ] as const;
-  const overviewCash = snapshot ? new Intl.NumberFormat(lang).format(BigInt(snapshot.balance)) : '—';
+  const overviewAmount = new Intl.NumberFormat(lang);
+  const overviewCash = snapshot ? overviewAmount.format(BigInt(snapshot.balance)) : '—';
+  const overviewContributions = snapshot ? overviewAmount.format(BigInt(snapshot.deposits)) : '—';
   const overview = [
-    [m.equities, '—'], [m.securitiesTotal, '—'], [m.availableCash, overviewCash], [m.cashTotal, overviewCash]
+    [m.holdingCount, '—'], [m.securitiesQuantity, '—'], [m.availableCash, overviewCash], [m.contributions, overviewContributions]
   ];
 
   function openSettings() {
@@ -174,19 +186,22 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
           <dl className="wallet-position-tiles">
             {overview.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
-          {snapshot && <div id="wallet-position-details" hidden={!detailsOpen}>{positions}<p>{m.positionsPending}</p></div>}
+          {snapshot && <div id="wallet-position-details" hidden={!detailsOpen}>
+            {positions}<p>{m.holdingsExplanation}</p><p>{m.holdingsPending}</p>
+          </div>}
           {snapshot === null && funding}
           {created && <p className="wallet-load" role="status">{created}</p>}
         </section>
         <section className="wallet-card wallet-recent">
           <h2>{m.recent}</h2>
+          {recent && <p>{m.operationTimes}</p>}
           {recent ?? <p>{m.historyPending}</p>}
           <a className="wallet-inline-link" href="#history">{m.historyLink}<Icon name="diagonal" /></a>
         </section>
         <section className="wallet-card wallet-analytics" id="performance" tabIndex={-1}>
           <h2>{m.performance}</h2>
           <div className="wallet-chart-placeholder">
-            <Icon name="chart" /><strong>{m.chart}</strong><p>{m.chartPending}</p>
+            <Icon name="chart" /><strong>{m.chart}</strong><p>{m.chartPending}</p><p>{m.outcomePending}</p>
           </div>
           <div className="wallet-allocation"><Icon name="layers" /><div><h3>{m.allocation}</h3><p>{m.allocationPending}</p></div></div>
         </section>

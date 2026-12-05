@@ -221,9 +221,10 @@
   border-radius: 11px;
   background: var(--green-soft);
 }
-.wallet-position-tiles dt { color: var(--muted); font-size: .72rem; font-weight: 650; line-height: 1.2; }
+.wallet-position-tiles dt { min-width: 0; color: var(--muted); font-size: .72rem; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
 .wallet-position-tiles dd { margin: 0; color: var(--forest); font-size: .92rem; font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #wallet-position-details { padding-top: 10px; }
+#wallet-position-details p + p { margin-top: 6px; }
 .wallet-settings {
   width: min(460px, calc(100% - 28px));
   max-height: calc(100dvh - 28px);
@@ -291,6 +292,8 @@
   .wallet-mobile-nav .wallet-popover { inset: auto 0 calc(100% + 8px) auto; }
 }
 @media (max-width: 570px) {
+  .wallet-ticker { flex-wrap: wrap; white-space: normal; gap: 5px 10px; }
+  .wallet-ticker span { padding-left: 0; border-left: 0; }
   .wallet-account summary { min-height: 44px; }
   .wallet-account summary span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .wallet-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
