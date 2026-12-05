@@ -1,5 +1,5 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -27,7 +27,8 @@ if (authUrl || authKey) {
 }
 
 const source = name => fileURLToPath(new URL(name, src));
-await Promise.all([
+const assets = fileURLToPath(new URL('assets/', dist));
+const [, browser] = await Promise.all([
   build({
     entryPoints: [source('web/render.tsx')],
     outfile: fileURLToPath(serverBundle),
@@ -38,9 +39,12 @@ await Promise.all([
     format: 'cjs'
   }),
   build({
-    entryPoints: [source('web/client.tsx')],
-    outfile: fileURLToPath(new URL('assets/client.js', dist)),
+    entryPoints: { client: source('web/client.tsx'), public: source('web/publicClient.ts') },
+    outdir: assets,
     bundle: true,
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
+    metafile: true,
     minify: true,
     format: 'esm',
     target: 'es2022',
@@ -51,6 +55,22 @@ await Promise.all([
     legalComments: 'inline'
   })
 ]);
+const outputs = browser.metafile.outputs;
+function staticDependencies(entry) {
+  const dependencies = new Set();
+  function visit(path) {
+    for (const item of outputs[path].imports) {
+      if (item.kind !== 'import-statement' || item.external || dependencies.has(item.path)) continue;
+      dependencies.add(item.path);
+      visit(item.path);
+    }
+  }
+  visit(entry);
+  return [...dependencies].map(path => relative(assets, path).replaceAll('\\', '/'));
+}
+const preloads = Object.fromEntries(Object.entries(outputs)
+  .filter(([, output]) => output.entryPoint)
+  .map(([path]) => [basename(path), staticDependencies(path)]));
 const { render, url, pages, locales, isIndexable, retiredPublicPaths } = (await import(serverBundle.href)).default;
 
 async function write(relativePath, value) {
@@ -65,7 +85,7 @@ for (const lang of locales) {
   for (const key of pages) {
     const route = url(lang, key);
     routes.push(route);
-    await write(join(route.slice(1), 'index.html').replaceAll('\\', '/'), render(lang, key, origin));
+    await write(join(route.slice(1), 'index.html').replaceAll('\\', '/'), render(lang, key, origin, false, preloads));
   }
 }
 
@@ -73,7 +93,7 @@ await cp(new URL('assets/', src), new URL('assets/', dist), { recursive: true })
 await cp(new URL('styles.css', src), new URL('assets/styles.css', dist));
 await Promise.all(['assets/content.js', 'assets/corridors.js'].map(file => rm(new URL(file, dist), { force: true })));
 
-await write('index.html', render('fr', 'home', origin, true));
+await write('index.html', render('fr', 'home', origin, true, preloads));
 if (origin) {
   const indexable = pages.filter(isIndexable);
   const entries = locales.flatMap(lang => indexable.map(key => `<url><loc>${origin}${url(lang, key)}</loc></url>`)).join('\n');

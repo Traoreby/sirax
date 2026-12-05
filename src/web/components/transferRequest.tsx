@@ -12,7 +12,7 @@ import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
 import { fieldError, focusInvalid } from '../formFeedback';
 import { interactionCopy } from '../interactionCopy';
-import { PublicServiceError } from '../supabaseServices';
+import { PublicServiceError } from '../serviceErrors';
 import { PasswordAuth } from './passwordAuth';
 import type { PasswordMode } from './passwordAuth';
 import { Checkbox, Field, Notice } from './fields';

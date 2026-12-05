@@ -8,7 +8,7 @@ import type { AccountFlow } from '../accountFlow';
 import { authRedirectTo } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { interactionCopy } from '../interactionCopy';
-import { AccountError } from '../supabaseServices';
+import { AccountError } from '../serviceErrors';
 import { Field, Notice } from './fields';
 import { Button, Icon, TextLink } from './shared';
 import type { LocaleProps } from './types';

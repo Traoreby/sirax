@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../dist', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
   '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 const host = '127.0.0.1';
@@ -25,15 +25,24 @@ const server = createServer(async (request, response) => {
       response.writeHead(404).end();
       return;
     }
-    const directory = (await stat(destination)).isDirectory();
+    const metadata = await stat(destination);
+    const directory = metadata.isDirectory();
     if (directory && !pathname.endsWith('/')) {
       response.writeHead(308, { Location: pathname + '/' + search }).end();
       return;
     }
     const file = directory ? resolve(destination, 'index.html') : destination;
-    const data = await readFile(file);
-    response.writeHead(200, { 'Content-Type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
-    response.end(request.method === 'HEAD' ? undefined : data);
+    const details = directory ? await stat(file) : metadata;
+    if (!details.isFile()) { response.writeHead(404).end(); return; }
+    const etag = `W/"${details.size}-${details.mtimeMs}"`;
+    const immutable = /^\/assets\/chunks\/[^/]+-[A-Z0-9]{8}\.js$/.test(pathname);
+    const cacheHeaders = { ETag: etag, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
+    const matches = request.headers['if-none-match']?.split(',').some(tag => tag.trim() === etag || tag.trim() === '*');
+    if (matches) { response.writeHead(304, cacheHeaders).end(); return; }
+    const data = request.method === 'HEAD' ? undefined : await readFile(file);
+    response.writeHead(200, { ...cacheHeaders, 'Content-Length': details.size,
+      'Content-Type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
+    response.end(data);
   } catch {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('404');
   }

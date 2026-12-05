@@ -5,7 +5,7 @@ import type { AccountServices } from '../../core/services';
 import { walletAmount } from '../../core/wallet';
 import type { WalletServices, WalletSnapshot } from '../../core/wallet';
 import { accountPath } from '../accountFlow';
-import { PublicServiceError } from '../supabaseServices';
+import { PublicServiceError } from '../serviceErrors';
 import { Button } from './shared';
 import { Field, Notice } from './fields';
 import { PortfolioDashboard } from './portfolioDashboard';

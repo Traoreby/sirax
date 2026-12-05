@@ -29,6 +29,7 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export const asset = (name: string) => '/assets/' + name;
+export const brandImage = asset('logo-compact.png');
 
 const regionNames = {
   fr: new Intl.DisplayNames('fr', { type: 'region' }),
@@ -52,7 +53,7 @@ export function Icon({ name }: { name: IconName }) {
 
 export function Brand({ lang, footer = false }: LocaleProps & { footer?: boolean }) {
   return <a className={footer ? 'brand brand-footer' : 'brand brand-header'} href={url(lang, 'home')} aria-label={'SIRAX – ' + copy[lang].home}>
-    <img src={asset('LOGO.jpeg')} width="46" height="46" alt="" />
+    <img src={brandImage} width="46" height="46" alt="" />
     <span className="brand-name">SIRAX</span>
     {!footer && <span className="brand-motto">{copy[lang].brandMotto}</span>}
   </a>;

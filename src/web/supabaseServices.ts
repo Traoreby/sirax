@@ -5,14 +5,7 @@ import type { PublicServices, TransferReceipt } from '../core/services';
 import type { WalletSnapshot } from '../core/wallet';
 import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
-
-export class PublicServiceError extends Error {
-  constructor(public status: number) { super('SIRAX request failed'); }
-}
-
-export class AccountError extends PublicServiceError {
-  constructor(status: number, public code?: string, public retryAfterMs?: number) { super(status); }
-}
+import { AccountError, PublicServiceError } from './serviceErrors';
 
 // Persist a marker for the same Supabase session across reloads, without storing an extra token.
 const recoveryKey = 'sirax.auth-recovery.' + publicSupabase.url;

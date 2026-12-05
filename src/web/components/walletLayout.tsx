@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { copy, url } from '../../content';
-import { asset, Button, Icon } from './shared';
+import { brandImage, Button, Icon } from './shared';
 import type { IconName } from './shared';
 import type { LocaleProps } from './types';
 
@@ -63,7 +63,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
     <a className="skip" href={page === 'market' ? '#market-heading' : '#dashboard'}>{copy[lang].skip}</a>
     <aside className="wallet-sidebar">
       <a className="wallet-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
-        <img src={asset('LOGO.jpeg')} alt="" width="40" height="40" /><span>SIRAX</span>
+        <img src={brandImage} alt="" width="40" height="40" /><span>SIRAX</span>
       </a>
       <nav className="wallet-desktop-nav" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
       <a className="wallet-site-link" href={url(lang, 'home')}><Icon name="diagonal" />{m.returnHome}</a>
@@ -71,7 +71,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
     <div className="wallet-workspace">
       <header className="wallet-topbar">
         <a className="wallet-mobile-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
-          <img src={asset('LOGO.jpeg')} alt="" width="33" height="33" /> SIRAX
+          <img src={brandImage} alt="" width="33" height="33" /> SIRAX
         </a>
         <span className="wallet-mode"><span aria-hidden="true" />{page === 'market' ? m.market : m.mode}</span>
         <details className="wallet-tablet-nav" onKeyDown={closeOnEscape}>

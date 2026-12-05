@@ -4,8 +4,10 @@ import type { ArticleKey, Locale, PageKey, ServiceKey } from '../content';
 import { App, isArticle } from './App';
 import { legalPages } from './components/institutional';
 import { secondaryCopy } from './secondaryCopy';
-import { asset, titleOf } from './components/shared';
+import { asset, brandImage, titleOf } from './components/shared';
 import type { PageProps } from './components/types';
+import { clientScript } from './clientScript';
+import type { ClientScript } from './clientScript';
 
 const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet', 'market']);
 export const pages = Object.keys(slugs) as PageKey[];
@@ -17,9 +19,10 @@ export function isIndexable(page: PageKey) {
 }
 export { locales, retiredPublicPaths, url } from '../content';
 
-type DocumentProps = PageProps & { origin?: string; atRoot?: boolean };
+type ClientPreloads = Partial<Record<ClientScript, readonly string[]>>;
+type DocumentProps = PageProps & { origin?: string; atRoot?: boolean; preloads?: ClientPreloads };
 
-function Document({ lang, page, origin, atRoot }: DocumentProps) {
+function Document({ lang, page, origin, atRoot, preloads }: DocumentProps) {
   const c = copy[lang];
   const pageTitle = page === 'mission' ? secondaryCopy[lang].missionTitle : titleOf(lang, page);
   const title = page === 'home' ? 'SIRAX — ' + c.brand : pageTitle + ' | SIRAX';
@@ -27,6 +30,7 @@ function Document({ lang, page, origin, atRoot }: DocumentProps) {
     ({ home: c.heroText, about: c.aboutIntro, expertise: c.serviceIntro, mission: c.missionText } as Partial<Record<PageKey, string>>)[page] ??
     pageTitle + ' — SIRAX';
   const canonical = origin ? origin + url(lang, page) : atRoot ? url(lang, page) : undefined;
+  const script = clientScript(page);
 
   return <html lang={lang}>
     <head>
@@ -40,15 +44,16 @@ function Document({ lang, page, origin, atRoot }: DocumentProps) {
       {canonical ? <link rel="canonical" href={canonical} /> : null}
       {origin ? locales.map(locale => <link key={locale} rel="alternate" hrefLang={locale} href={origin + url(locale, page)} />) : null}
       <title>{title}</title>
-      <link rel="icon" href={asset('LOGO.jpeg')} type="image/jpeg" />
+      <link rel="icon" href={brandImage} type="image/png" />
       {page === 'home' ? <link rel="preload" href={asset('globe.jpg')} as="image" media="(min-width: 681px)" /> : null}
       <link rel="stylesheet" href={asset('styles.css')} />
-      <script type="module" src={asset('client.js')}></script>
+      {preloads?.[script]?.map(path => <link key={path} rel="modulepreload" href={asset(path)} />)}
+      <script type="module" src={asset(script)}></script>
     </head>
     <body><div id="root" data-page={page}><App lang={lang} page={page} /></div></body>
   </html>;
 }
 
-export function render(lang: Locale, page: PageKey, origin?: string, atRoot = false) {
-  return '<!doctype html>' + renderToString(<Document lang={lang} page={page} origin={origin} atRoot={atRoot} />);
+export function render(lang: Locale, page: PageKey, origin?: string, atRoot = false, preloads?: ClientPreloads) {
+  return '<!doctype html>' + renderToString(<Document lang={lang} page={page} origin={origin} atRoot={atRoot} preloads={preloads} />);
 }

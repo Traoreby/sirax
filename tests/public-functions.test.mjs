@@ -191,6 +191,11 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     const home = render(lang, 'home');
     const route = accountPath(lang, 'login', 'wallet');
     const services = render(lang, 'expertise');
+    assert.match(home, /<script type="module" src="\/assets\/public\.js"/);
+    assert.doesNotMatch(home, /src="\/assets\/client\.js"/);
+    assert.match(render(lang, 'login'), /<script type="module" src="\/assets\/client\.js"/);
+    const withPreloads = render(lang, 'home', undefined, false, { 'public.js': ['chunks/test.js'] });
+    assert.match(withPreloads, /rel="modulepreload" href="\/assets\/chunks\/test\.js"/);
     assert.equal([...home.matchAll(/class="service-card"/g)].length, 5);
     assert.equal([...services.matchAll(/class="service-card"/g)].length, 5);
     const advice = lang === 'fr' ? 'Conseil financier' : 'Financial advice';
