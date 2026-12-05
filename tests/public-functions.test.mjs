@@ -21,12 +21,14 @@ const { outputFiles } = await build({
       export * from './src/web/accountFlow';
       export * from './src/core/wallet';
       export * from './src/core/password';
+      export * from './src/core/market';
     `
   },
   bundle: true, format: 'esm', platform: 'node', write: false
 });
 const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff, validateNewPassword,
-  tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount } =
+  tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount,
+  filterMarketEquities, marketMovers } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
@@ -94,8 +96,8 @@ test('account forms render a localized link to the alternate page below the form
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
         import { PasswordAuth } from './src/web/components/passwordAuth';
-        export const render = (lang, mode, forTransfer = false) => renderToStaticMarkup(
-          createElement(PasswordAuth, { lang, mode, forTransfer, account: {}, onVerified() {} })
+        export const render = (lang, mode, flow = 'wallet') => renderToStaticMarkup(
+          createElement(PasswordAuth, { lang, mode, flow, account: {}, onVerified() {} })
         );
       `
     },
@@ -130,8 +132,10 @@ test('account forms render a localized link to the alternate page below the form
     assert.equal(html.includes('mode=forgot'), !register);
     assert.doesNotMatch(html, /one-time-code/);
   }
-  const transfer = module.exports.render('en', 'login', true);
+  const transfer = module.exports.render('en', 'login', 'transfer');
   assert.match(transfer, /\/en\/sign-in\/\?flow=transfer&amp;mode=forgot/);
+  const market = module.exports.render('fr', 'login', 'market');
+  assert.match(market, /\/fr\/connexion\/\?flow=market&amp;mode=forgot/);
   const reset = module.exports.render('fr', 'reset');
   assert.match(reset, /name="confirmation"/);
   assert.doesNotMatch(reset, /name="email"/);
@@ -216,19 +220,27 @@ test('the FR and EN public site shows the new positioning and has no retired lin
   assert.equal(isIndexable('simulator'), false);
   assert.equal(isIndexable('request'), false);
   assert.equal(isIndexable('wallet'), false);
+  assert.equal(isIndexable('market'), false);
   for (const lang of ['fr', 'en']) {
     const html = render(lang, 'wallet');
     assert.match(html, /<meta name="robots" content="noindex"/);
     assert.doesNotMatch(html, /<input|<table/);
     assert.doesNotMatch(html, /class="site-header"|href="#simulator"/);
     assert.equal([...html.matchAll(/class="wallet-metric"/g)].length, 5);
-    for (const section of ['dashboard', 'market', 'positions', 'history', 'performance', 'discover']) {
+    for (const section of ['dashboard', 'positions', 'history', 'performance', 'discover']) {
       assert.ok(html.includes(`href="#${section}"`) && html.includes(`id="${section}"`));
     }
     assert.ok(html.includes(lang === 'fr' ? 'Cotations indisponibles' : 'Quotes unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Horodatage des cotations indisponible' : 'Market quote timestamp unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Nombre de lignes détenues' : 'Number of holdings'));
     assert.ok(html.includes(lang === 'fr' ? 'Quantité totale de titres' : 'Total shares held'));
+    assert.ok(html.includes(`href="${url(lang, 'market')}"`));
+    const market = render(lang, 'market');
+    assert.match(market, /<meta name="robots" content="noindex"/);
+    assert.doesNotMatch(market, /class="site-header"/);
+    for (const index of ['BRVM Composite', 'BRVM 30', 'BRVM Prestige']) assert.ok(market.includes(index));
+    assert.ok(market.includes(`href="${url(lang, 'wallet')}"`));
+    assert.ok(market.includes(lang === 'fr' ? 'Chargement du catalogue' : 'Loading the catalogue'));
   }
 });
 
@@ -239,6 +251,29 @@ test('wallet links reset transfer context and technical sign-in can recover its 
   assert.equal(readAccountFlow('', 'transfer'), 'transfer');
   assert.equal(readAccountFlow('?flow=transfer', 'wallet'), 'transfer');
   assert.equal(readAccountFlow('', null), 'wallet');
+  assert.equal(accountPath('fr', 'login', 'market'), '/fr/connexion/?flow=market');
+  assert.equal(readAccountFlow('?flow=market', 'transfer'), 'market');
+  assert.equal(readAccountFlow('', 'market'), 'market');
+});
+
+test('market search is accent-insensitive and rankings use the validated reference date only', () => {
+  const date = '2026-12-01';
+  const row = (symbol, name, changePercent, at = date, sector = 'one') =>
+    ({ symbol, name, sector: { id: sector }, quote: { date: at, price: 100, volume: 0, changePercent } });
+  const equities = [
+    row('Z', 'Équité', 10), row('A', 'Alpha', -4), row('B', 'Beta', 0, date, 'two'),
+    row('OLD', 'Ancien', 30, '2026-11-30'), { symbol: 'N', name: 'Inconnue', sector: null, quote: null }
+  ];
+  assert.deepEqual(filterMarketEquities(equities, 'equite', '', '', date, 'fr').map(row => row.symbol), ['Z']);
+  assert.deepEqual(filterMarketEquities(equities, 'OLD', '', 'up', date, 'fr'), []);
+  assert.deepEqual(filterMarketEquities(equities, '', 'two', 'flat', date, 'fr').map(row => row.symbol), ['B']);
+  const movers = marketMovers(equities, date);
+  assert.deepEqual(movers.gainers.map(row => row.symbol), ['Z']);
+  assert.deepEqual(movers.losers.map(row => row.symbol), ['A']);
+  assert.equal(movers.up, null);
+  assert.equal(marketMovers(equities.slice(0, 3), date).down, 1);
+  assert.deepEqual(marketMovers(Array.from({ length: 7 }, (_, i) => row(String(i), 'Démo', i + 1)), date)
+    .gainers.map(row => row.symbol), ['6', '5', '4', '3', '2']);
 });
 
 test('computes both fixed percentages with approved test rates and keeps fees separate', () => {

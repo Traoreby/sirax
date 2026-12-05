@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react';
+import type { KeyboardEvent, ReactNode, Ref } from 'react';
+import { copy, url } from '../../content';
+import { asset, Button, Icon } from './shared';
+import type { IconName } from './shared';
+import type { LocaleProps } from './types';
+
+const links = [
+  ['dashboard', 'dashboard'], ['market', 'globe'], ['positions', 'layers'],
+  ['history', 'history'], ['performance', 'chart'], ['discover', 'book']
+] as const satisfies readonly [string, IconName][];
+
+const labels = {
+  fr: {
+    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique',
+    performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
+    positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
+    logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF'
+  },
+  en: {
+    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'History',
+    performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
+    positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
+    logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF'
+  }
+} as const;
+
+function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
+  if (event.key !== 'Escape' || !event.currentTarget.open) return;
+  event.currentTarget.open = false;
+  event.currentTarget.querySelector('summary')?.focus();
+}
+
+export function WalletLayout({ lang, page = 'wallet', children, sessionReady, busy,
+  signOut, accountMenu, accountActions }: LocaleProps & {
+  page?: 'wallet' | 'market'; children: ReactNode; sessionReady: boolean; busy: boolean;
+  signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode;
+}) {
+  const m = labels[lang];
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    if (page === 'market') return;
+    function readHash() { setHash(window.location.hash); }
+    readHash();
+    window.addEventListener('hashchange', readHash);
+    return () => window.removeEventListener('hashchange', readHash);
+  }, [page]);
+  const section = page === 'market' ? 'market' : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
+  const alternate = lang === 'fr' ? 'en' : 'fr';
+  const alternatePath = url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? '#' + section : '');
+
+  function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {
+    const href = key === 'market' ? url(lang, 'market') : (page === 'market' ? url(lang, 'wallet') : '') + '#' + key;
+    return <a key={key} href={href} aria-current={section === key ? key === 'market' ? 'page' : 'location' : undefined}
+      onClick={event => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.currentTarget.closest('details')?.removeAttribute('open');
+        }
+      }}><Icon name={icon} /><span>{label}</span></a>;
+  }
+
+  return <div className="wallet-shell">
+    <a className="skip" href={page === 'market' ? '#market-heading' : '#dashboard'}>{copy[lang].skip}</a>
+    <aside className="wallet-sidebar">
+      <a className="wallet-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
+        <img src={asset('LOGO.jpeg')} alt="" width="40" height="40" /><span>SIRAX</span>
+      </a>
+      <nav className="wallet-desktop-nav" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
+      <a className="wallet-site-link" href={url(lang, 'home')}><Icon name="diagonal" />{m.returnHome}</a>
+    </aside>
+    <div className="wallet-workspace">
+      <header className="wallet-topbar">
+        <a className="wallet-mobile-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
+          <img src={asset('LOGO.jpeg')} alt="" width="33" height="33" /> SIRAX
+        </a>
+        <span className="wallet-mode"><span aria-hidden="true" />{page === 'market' ? m.market : m.mode}</span>
+        <details className="wallet-tablet-nav" onKeyDown={closeOnEscape}>
+          <summary><Icon name="menu" />{copy[lang].menu}</summary>
+          <nav className="wallet-popover" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
+        </details>
+        <details className="wallet-account" ref={accountMenu} onKeyDown={closeOnEscape}>
+          <summary><Icon name="account" /><span>{m.account}</span><Icon name="chevron" /></summary>
+          <div className="wallet-popover">
+            <a href={alternatePath} lang={alternate} hrefLang={alternate}>{alternate === 'fr' ? 'Français' : 'English'}</a>
+            {accountActions}
+            {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
+          </div>
+        </details>
+      </header>
+      {children}
+    </div>
+    <nav className="wallet-mobile-nav" aria-label={m.navigation}>
+      {navLink(links[0], m.start)}{navLink(links[1], m.marketShort)}{navLink(links[2], m.positionsShort)}
+      <details onKeyDown={closeOnEscape}>
+        <summary><Icon name="menu" /><span>{m.more}</span></summary>
+        <div className="wallet-popover">{links.slice(3).map(link => navLink(link))}
+          <a href={alternatePath} lang={alternate} hrefLang={alternate}><Icon name="globe" /><span>{alternate === 'fr' ? 'Français' : 'English'}</span></a>
+          {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
+        </div>
+      </details>
+    </nav>
+  </div>;
+}

@@ -265,6 +265,58 @@
 .wallet-discover > div + div { margin-top: 12px; }
 .wallet-card .table-scroll { margin-block: 8px; }
 
+.market-page { display: grid; gap: 18px; }
+.market-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-bottom: 0; }
+.market-status { flex-wrap: wrap; white-space: normal; }
+.market-status a { text-decoration: underline; text-underline-offset: 2px; }
+.market-section h2 { margin-bottom: 11px; color: var(--forest); font-size: clamp(1.52rem, 2.8vw, 2.2rem); }
+.market-indices, .market-metrics, .market-rankings { display: grid; gap: 12px; }
+.market-indices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.market-index { padding: clamp(13px, 2vw, 20px); }
+.market-index h3 { color: var(--forest); }
+.market-index > strong { display: block; margin-block: 3px; font-size: 1.5rem; color: var(--forest); font-variant-numeric: tabular-nums; }
+.market-index p { font-size: .84rem; }
+.market-page [data-direction="up"] { color: var(--success); }
+.market-page [data-direction="down"] { color: var(--error); }
+.market-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
+.market-metrics > div { min-width: 0; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line-tinted); background: var(--green-soft); }
+.market-metrics dt { color: var(--muted); font-size: .82rem; font-weight: 700; }
+.market-metrics dd { margin: 3px 0 0; color: var(--forest); font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.market-rankings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.market-movers ul { display: grid; }
+.market-movers li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 13px; align-items: center; padding-block: 7px; font-size: .88rem; }
+.market-movers li + li { border-top: 1px solid var(--line); }
+.market-movers small, .market-mobile-equities small { display: block; color: var(--muted); }
+.market-filter { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)); gap: 10px; }
+.market-filter label { display: grid; gap: 4px; min-width: 0; font-size: .84rem; font-weight: 700; }
+.market-filter .field-control { width: 100%; min-width: 0; }
+.market-table table { width: 100%; }
+.market-table th[scope="row"] { overflow-wrap: anywhere; }
+.market-empty { display: grid; place-items: center; gap: 7px; min-height: 74px; padding: 10px; border-radius: 10px; color: var(--muted); background: var(--green-soft); }
+.market-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: .86rem; }
+.market-pagination .button { min-height: 38px; }
+.market-mobile-equities { display: none; }
+@media (max-width: 760px) {
+  .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .market-rankings { grid-template-columns: minmax(0, 1fr); }
+  .market-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .market-search { grid-column: 1 / -1; }
+}
+@media (max-width: 570px) {
+  .market-page { gap: 13px; }
+  .market-indices { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(78%, 240px); overflow-x: auto; padding: 0 2px 5px; scroll-snap-type: x proximity; }
+  .market-index { scroll-snap-align: start; }
+  .market-table { display: none; }
+  .market-mobile-equities { display: grid; gap: 5px; margin-top: 10px; }
+  .market-mobile-equities details { border: 1px solid var(--line); border-radius: 9px; }
+  .market-mobile-equities summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; align-items: center; list-style: none; cursor: pointer; padding: 9px; font-size: .88rem; }
+  .market-mobile-equities summary::-webkit-details-marker { display: none; }
+  .market-mobile-equities summary > span:nth-child(2) { text-align: end; }
+  .market-mobile-equities dl { margin: 0; padding: 0 9px 9px; font-size: .82rem; }
+  .market-mobile-equities dl > div { display: flex; justify-content: space-between; gap: 8px; }
+  .market-mobile-equities dd { margin: 0; }
+}
+
 @media (max-width: 1100px) {
   .wallet-shell { grid-template-columns: 184px minmax(0, 1fr); }
   .wallet-metrics { grid-template-columns: repeat(12, minmax(0, 1fr)); }

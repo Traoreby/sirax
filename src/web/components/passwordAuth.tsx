@@ -4,6 +4,7 @@ import { copy } from '../../content';
 import { validateNewPassword } from '../../core/password';
 import type { AccountServices } from '../../core/services';
 import { accountSearch } from '../accountFlow';
+import type { AccountFlow } from '../accountFlow';
 import { authRedirectTo } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { interactionCopy } from '../interactionCopy';
@@ -14,15 +15,15 @@ import type { LocaleProps } from './types';
 
 export type PasswordMode = 'login' | 'register' | 'forgot' | 'resend' | 'reset';
 
-export function PasswordAuth({ lang, account, mode, onVerified, forTransfer = false }: LocaleProps & {
-  account: AccountServices; mode: PasswordMode; onVerified: () => void; forTransfer?: boolean;
+export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet' }: LocaleProps & {
+  account: AccountServices; mode: PasswordMode; onVerified: () => void; flow?: AccountFlow;
 }) {
   const c = copy[lang];
   const m = interactionCopy[lang];
   const a = authCopy[lang];
   const newPassword = mode === 'register' || mode === 'reset';
   const passwordField = newPassword || mode === 'login';
-  const search = forTransfer ? accountSearch('transfer') : '';
+  const search = flow === 'wallet' ? '' : accountSearch(flow);
   const hintId = useId();
   const passwordId = useId();
   const confirmationId = useId();

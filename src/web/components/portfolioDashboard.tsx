@@ -1,26 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { copy, url } from '../../content';
+import { useRef, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
-import { asset, Button, Icon, TextLink } from './shared';
-import type { IconName } from './shared';
+import { Button, Icon, TextLink } from './shared';
+import { WalletLayout } from './walletLayout';
 import type { LocaleProps } from './types';
-
-const links = [
-  ['dashboard', 'dashboard'],
-  ['market', 'globe'],
-  ['positions', 'layers'],
-  ['history', 'history'],
-  ['performance', 'chart'],
-  ['discover', 'book']
-] as const satisfies readonly [string, IconName][];
 
 const messages = {
   fr: {
     dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique',
-    performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
-    positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
-    logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF',
+    performance: 'Performance', discover: 'Découvrir', mode: 'Simulation BRVM · XOF',
     subtitle: 'Suivez votre portefeuille d’apprentissage et explorez le marché BRVM.',
     marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage des cotations indisponible', marketSession: 'État de séance',
     cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Valorisation partielle · espèces uniquement',
@@ -47,9 +36,7 @@ const messages = {
   },
   en: {
     dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'History',
-    performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
-    positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
-    logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF',
+    performance: 'Performance', discover: 'Discover', mode: 'BRVM simulation · XOF',
     subtitle: 'Track your learning portfolio and explore the BRVM market.',
     marketStatus: 'Quotes unavailable', marketTime: 'Market quote timestamp unavailable', marketSession: 'Trading session status',
     cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Partial valuation · cash only',
@@ -92,20 +79,10 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
   busy: boolean;
 }) {
   const m = messages[lang];
-  const [hash, setHash] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const settingsTrigger = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    function readHash() { setHash(window.location.hash); }
-    readHash();
-    window.addEventListener('hashchange', readHash);
-    return () => window.removeEventListener('hashchange', readHash);
-  }, []);
-
-  const section = links.find(([key]) => hash === '#' + key)?.[0] ?? 'dashboard';
-  const alternate = lang === 'fr' ? 'en' : 'fr';
   const cash = snapshot ? xof(snapshot.balance) : '—';
   const metrics = [
     [m.cash, cash, snapshot ? m.mode : m.pendingWallet, 'coins'],
@@ -130,49 +107,8 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
     settings.current.showModal();
   }
 
-  function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {
-    return <a key={key} href={'#' + key} aria-current={section === key ? 'location' : undefined}
-      onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>
-      <Icon name={icon} /><span>{label}</span>
-    </a>;
-  }
-
-  function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
-    if (event.key !== 'Escape' || !event.currentTarget.open) return;
-    event.currentTarget.open = false;
-    event.currentTarget.querySelector('summary')?.focus();
-  }
-
-  return <div className="wallet-shell">
-    <a className="skip" href="#dashboard">{copy[lang].skip}</a>
-    <aside className="wallet-sidebar">
-      <a className="wallet-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
-        <img src={asset('LOGO.jpeg')} alt="" width="40" height="40" /><span>SIRAX</span>
-      </a>
-      <nav className="wallet-desktop-nav" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
-      <a className="wallet-site-link" href={url(lang, 'home')}><Icon name="diagonal" />{m.returnHome}</a>
-    </aside>
-    <div className="wallet-workspace">
-      <header className="wallet-topbar">
-        <a className="wallet-mobile-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
-          <img src={asset('LOGO.jpeg')} alt="" width="33" height="33" /> SIRAX
-        </a>
-        <span className="wallet-mode"><span aria-hidden="true" />{m.mode}</span>
-        <details className="wallet-tablet-nav" onKeyDown={closeOnEscape}>
-          <summary><Icon name="menu" />{copy[lang].menu}</summary>
-          <nav className="wallet-popover" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>
-        </details>
-        <details className="wallet-account" ref={accountMenu} onKeyDown={closeOnEscape}>
-          <summary><Icon name="account" /><span>{m.account}</span><Icon name="chevron" /></summary>
-          <div className="wallet-popover">
-            <a href={url(alternate, 'wallet') + (section === 'dashboard' ? '' : '#' + section)} lang={alternate} hrefLang={alternate}>
-              {alternate === 'fr' ? 'Français' : 'English'}
-            </a>
-            {snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}
-            {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
-          </div>
-        </details>
-      </header>
+  return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu}
+    accountActions={snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}>
       <section className="wallet-heading" id="dashboard" tabIndex={-1}>
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
@@ -230,7 +166,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
         <section className="wallet-card wallet-market-overview">
           <h2>{m.marketOverview}</h2>
           <dl>{[m.marketSession, m.indices, m.volume, m.risers, m.fallers].map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}</dl>
-          <a className="wallet-inline-link" href="#market">{m.marketLink}<Icon name="diagonal" /></a>
+          <a className="wallet-inline-link" href={url(lang, 'market')}>{m.marketLink}<Icon name="diagonal" /></a>
         </section>
         <section className="wallet-card wallet-wide" id="history" tabIndex={-1}>
           <h2>{m.history}</h2>{history ?? <p>{m.historyPending}</p>}
@@ -242,19 +178,6 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
           <div><h3>{m.news}</h3><TextLink lang={lang} page="news">{m.newsLink}</TextLink></div>
         </section>
       </div>
-    </div>
-    <nav className="wallet-mobile-nav" aria-label={m.navigation}>
-      {navLink(links[0], m.start)}{navLink(links[1], m.marketShort)}{navLink(links[2], m.positionsShort)}
-      <details onKeyDown={closeOnEscape}>
-        <summary><Icon name="menu" /><span>{m.more}</span></summary>
-        <div className="wallet-popover">{links.slice(3).map(link => navLink(link))}
-          <a href={url(alternate, 'wallet') + (section === 'dashboard' ? '' : '#' + section)} lang={alternate} hrefLang={alternate}>
-            <Icon name="globe" /><span>{alternate === 'fr' ? 'Français' : 'English'}</span>
-          </a>
-          {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
-        </div>
-      </details>
-    </nav>
     {snapshot && <dialog className="wallet-settings" ref={settings} aria-labelledby="wallet-settings-title"
       onClose={() => {
         settingsTrigger.current?.focus();
@@ -266,5 +189,5 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, xof, status, 
       </div>
       <p>{m.fundingIntro}</p>{funding}
     </dialog>}
-  </div>;
+  </WalletLayout>;
 }

@@ -13,6 +13,7 @@ import { PageSection } from './components/shared';
 import { Simulator } from './components/transfers';
 import { Account } from './components/transferRequest';
 import { Portfolio } from './components/portfolio';
+import { MarketPage } from './components/marketPage';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
 
@@ -43,6 +44,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
     </PageSection>;
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
     case 'wallet': return <Portfolio lang={lang} account={services.account} wallet={services.wallet} />;
+    case 'market': return <MarketPage lang={lang} account={services.account} wallet={services.wallet} market={services.market} />;
     case 'news': return <News lang={lang} />;
     case 'contact':
     case 'consult': return <InquiryForm lang={lang} consult={page === 'consult'} services={services} />;
@@ -61,9 +63,10 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
 export function App({ lang, page, services = previewServices }: AppProps) {
   const main = useRef<HTMLElement>(null);
   useSectionMotion(main);
+  const privatePage = page === 'wallet' || page === 'market';
   return <>
-    {page !== 'wallet' && <Header lang={lang} page={page} />}
+    {!privatePage && <Header lang={lang} page={page} />}
     <main id="main" tabIndex={-1} ref={main}><PageContent lang={lang} page={page} services={services} /></main>
-    {page !== 'wallet' && <Footer lang={lang} />}
+    {!privatePage && <Footer lang={lang} />}
   </>;
 }

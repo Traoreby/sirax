@@ -6,6 +6,7 @@ import { isRequestPurpose, requestPurposes, transferCurrencies, validateTransfer
 import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
 import { accountPath, restoreAccountFlow } from '../accountFlow';
+import type { AccountFlow } from '../accountFlow';
 import { readAuthCallbackError } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
@@ -25,7 +26,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const m = interactionCopy[lang];
   const a = authCopy[lang];
   const isRequest = page === 'request';
-  const [forTransfer, setForTransfer] = useState(isRequest);
+  const [flow, setFlow] = useState<AccountFlow>(isRequest ? 'transfer' : 'wallet');
+  const forTransfer = flow === 'transfer';
   const [draft, setDraft] = useState<TransferDraft | null>(null);
   const [purpose, setPurpose] = useState<RequestPurpose | ''>('');
   const [ready, setReady] = useState(false);
@@ -42,8 +44,9 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const leaving = useRef(false);
   useEffect(() => {
-    const transfer = isRequest || restoreAccountFlow() === 'transfer';
-    setForTransfer(transfer);
+    const initialFlow = isRequest ? 'transfer' : restoreAccountFlow();
+    const transfer = initialFlow === 'transfer';
+    setFlow(initialFlow);
     const restored = transfer ? readDraft() : null;
     setDraft(restored);
     setPurpose(readPurpose(restored));
@@ -67,7 +70,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       const value = await services.signedIn();
       if (!active) return;
       if (!isRequest && (requestedMode === 'forgot' || requestedMode === 'resend')) setAuthMode(requestedMode);
-      else if (value && !isRequest && !transfer) window.location.replace(url(lang, 'wallet'));
+      else if (value && !isRequest && !transfer) window.location.replace(url(lang, initialFlow === 'market' ? 'market' : 'wallet'));
       else setSignedIn(value);
     }
     initialize(account)
@@ -153,9 +156,9 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
       {ready && authError ? <Notice tone="warning">{c.serviceError}</Notice> : null}
       {ready && callbackError ? <Notice tone="warning">{m[callbackError.reason]}</Notice> : null}
       {ready && account && !isRequest && !signedIn && !authError ? <PasswordAuth key={authMode} lang={lang} account={account}
-        mode={authMode} forTransfer={forTransfer} onVerified={() => {
+        mode={authMode} flow={flow} onVerified={() => {
           if (forTransfer) window.location.assign(url(lang, 'request'));
-          else window.location.assign(url(lang, 'wallet'));
+          else window.location.assign(url(lang, flow === 'market' ? 'market' : 'wallet'));
         }} /> : null}
       {ready && account && signedIn && !isRequest ? <div className="actions">
         <Notice tone="success">{m.signedIn}</Notice>

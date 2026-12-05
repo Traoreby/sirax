@@ -1,6 +1,7 @@
 import { estimate } from './transfer';
 import type { Corridor, EstimateResult, TariffCorridor, TransferSelection } from './transfer';
 import type { WalletServices } from './wallet';
+import type { MarketServices } from './market';
 
 export type PublicInquiry = {
   name: string;
@@ -40,6 +41,7 @@ export interface PublicServices {
   readonly inquiryAvailable?: boolean;
   readonly account?: AccountServices;
   readonly wallet?: WalletServices;
+  readonly market?: MarketServices;
   getEstimate(selection: TransferSelection): Promise<EstimateResult>;
   submitInquiry(inquiry: PublicInquiry, locale?: RequestLocale, id?: string): Promise<InquiryResult>;
 }
