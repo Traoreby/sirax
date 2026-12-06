@@ -161,6 +161,19 @@ body { margin: 0; }
 .admin-table th, .admin-table td { overflow-wrap: anywhere; }
 .admin-empty { padding-block: 4px; }
 .admin-footer { margin-top: 20px; font-size: .79rem; color: var(--muted); }
+.admin-command-form { display: grid; gap: 12px; max-width: 480px; margin: 16px 0; }
+.admin-command-form label { display: grid; gap: 5px; font-weight: 650; }
+.admin-command-form input, .admin-command-form select {
+  min-height: 44px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+}
+.admin-command-form .admin-button { justify-self: start; }
+.admin-command-form code { overflow-wrap: anywhere; }
 
 @media (max-width: 960px) {
   .admin-shell { grid-template-columns: 222px minmax(0, 1fr); }

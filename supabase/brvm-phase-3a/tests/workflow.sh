@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source scripts/ci/brvm-release.sh
+
+expect_rejected() {
+  if ( "$@" ) > /dev/null 2>&1; then
+    printf 'Expected rejection from %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+pending='   Local          | Remote         | Time (UTC)
+   20261203000000 | 20261203000000 | 2026-12-03
+   20261207090000 |                | 2026-12-07'
+installed='│ Local          │ Remote         │ Time (UTC) │
+│ 20261203000000 │ 20261203000000 │ 2026-12-03 │
+│ 20261207090000 │ 20261207090000 │ 2026-12-07 │'
+require_remote_version "$pending" 20261203000000
+expect_rejected require_remote_version "$pending" "$BRVM_VERSION"
+require_remote_version "$installed" "$BRVM_VERSION"
+expect_rejected require_remote_version 'Unrecognized CLI output' "$BRVM_VERSION"
+
+require_brvm_only_plan $'Would push these migrations:\n • 20261207090000_brvm_admin.sql'
+expect_rejected require_brvm_only_plan $'Would push these migrations:\n • 20261206000000_another.sql\n • 20261207090000_brvm_admin.sql'
+expect_rejected require_brvm_only_plan $'Would push these migrations:\n • 1_another.sql\n • 20261207090000_brvm_admin.sql'
+expect_rejected require_brvm_only_plan 'Remote database is up to date.'
+require_safe_ordinary_plan $'Would push these migrations:\n • 20261206000000_another.sql'
+expect_rejected require_safe_ordinary_plan $'Would push these migrations:\n • 20261207090000_brvm_admin.sql\n • 20261201000000_earlier.sql'
+expect_rejected require_safe_ordinary_plan $'Would push these migrations:\n • 20261208000000_later.sql'
+expect_rejected require_safe_ordinary_plan $'Would push these migrations:\n • 1_another.sql\n • 20261206000000_earlier.sql'
+
+layout=$(jq -n '
+  [{
+    schema_owner: "postgres", schema_exposed: false,
+    brvm_roles: (["sirax_brvm_admin_api","sirax_brvm_admin_edge"] | map({
+      role: ., login: false, bypass_rls: false, inherit: false, auth_usage: false,
+      schema_create: false, private_usage: false
+    })),
+    brvm_tables: (["audit_events","memberships"] | map({
+      table: ., owner: "postgres", rls: true, force_rls: true, edge_has_any_access: false
+    })),
+    brvm_policies: ([
+      ["audit_events","brvm_audit_append","INSERT"], ["audit_events","brvm_audit_read","SELECT"],
+      ["memberships","brvm_memberships_api","ALL"]
+    ] | map({table: .[0], policy: .[1], command: .[2], roles: ["sirax_brvm_admin_api"]})),
+    brvm_functions: (["confirmed_user","operate_membership","record_membership","sirax_brvm_admin_command","valid_session"] | map({
+      function: ., owner: (if . == "operate_membership" or . == "sirax_brvm_admin_command"
+      then "sirax_brvm_admin_api" else "postgres" end),
+      security_definer: (. != "record_membership"), settings: ["search_path=pg_catalog"],
+      public_execute: false, anon_execute: false, authenticated_execute: false, service_execute: false,
+      edge_execute: (. == "sirax_brvm_admin_command")
+    }))
+  }]
+')
+brvm_read_only() { printf '%s\n' "$layout"; }
+require_brvm_layout schema
+expect_rejected require_brvm_layout edge
+layout=$(jq '.[0].brvm_roles[1].login = true' <<< "$layout")
+require_brvm_layout edge
+require_brvm_layout installed
+layout=$(jq '.[0].brvm_functions[0].public_execute = true' <<< "$layout")
+expect_rejected require_brvm_layout edge
+
+verify_target_on_push() {
+  export GITHUB_EVENT_NAME=push GITHUB_REPOSITORY=Traoreby/sirax GITHUB_REF=refs/heads/main
+  export SUPABASE_PROJECT_REF=ntonjvdvgrmqbzlcrlqy GITHUB_SHA=fixture
+  verify_brvm_target
+}
+verify_wrong_target() {
+  export GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REPOSITORY=Traoreby/sirax GITHUB_REF=refs/heads/main
+  export SUPABASE_PROJECT_REF=abcdefghijklmnopqrst GITHUB_SHA=fixture
+  verify_brvm_target
+}
+expect_rejected verify_target_on_push
+expect_rejected verify_wrong_target
+
+complete='[{"name":"SIRAX_BRVM_DATABASE_URL"},{"name":"SIRAX_BRVM_PRODUCTION_REF"}]'
+require_brvm_secrets <<< "$complete"
+expect_rejected require_brvm_secrets <<< '[{"name":"SIRAX_BRVM_DATABASE_URL"}]'
+expect_rejected require_brvm_secrets <<< '{}'
+
+before='[{"slug":"virtual-wallet","version":4,"status":"ACTIVE","verify_jwt":true}]'
+after='[{"slug":"brvm-admin","version":1,"status":"ACTIVE","verify_jwt":true},{"slug":"virtual-wallet","version":4,"status":"ACTIVE","verify_jwt":true}]'
+changed='[{"slug":"virtual-wallet","version":5,"status":"ACTIVE","verify_jwt":true}]'
+[[ $(historical_functions <<< "$before") == "$(historical_functions <<< "$after")" ]]
+[[ $(historical_functions <<< "$before") != "$(historical_functions <<< "$changed")" ]]
+
+printf '%s\n' 'Contrôles locaux workflow BRVM réussis. Aucun appel réseau.'

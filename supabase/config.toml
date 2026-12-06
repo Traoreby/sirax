@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.virtual-wallet]
 verify_jwt = true
+
+[functions.brvm-admin]
+verify_jwt = true
