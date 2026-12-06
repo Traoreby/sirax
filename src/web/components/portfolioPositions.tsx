@@ -15,10 +15,11 @@ const messages = {
     title: 'Mon portefeuille', back: 'Retour à Mon portefeuille', summary: 'Récapitulatif',
     instruments: 'Catégories d’investissement', addFunds: 'Ajouter un apport', dashboard: 'Retour au tableau de bord',
     noWallet: 'Créez votre portefeuille depuis le tableau de bord pour consulter vos espèces et vos positions.',
-    unknown: 'Données indisponibles', unsupported: 'Le suivi de cette catégorie n’est pas encore pris en charge.',
+    positionsUnavailable: 'Positions indisponibles', trackingUnavailable: 'Suivi non disponible',
+    unsupported: 'Le suivi de cette catégorie n’est pas encore pris en charge.',
     equityUnavailable: 'Le relevé des positions en actions cotées n’est pas encore disponible.',
     pricesMissing: 'La valorisation totale est indisponible tant qu’un cours de clôture vérifié manque.',
-    availableOnly: 'Le solde provient de votre portefeuille virtuel. Les données sur les titres sont affichées lorsqu’elles sont disponibles.',
+    summaryNote: 'Un tiret indique une valeur indisponible.',
     noEquities: 'Vous ne détenez actuellement aucune action cotée dans votre portefeuille.',
     explore: 'Découvrir les sociétés cotées', cash: 'Espèces', holdings: 'Positions détenues',
     tiles: ['Actions', 'Obligations', 'OPCVM', 'Total titres', 'Titres dénoués', 'Titres réservés', 'Disponible', 'Total espèces'],
@@ -32,10 +33,11 @@ const messages = {
     title: 'My portfolio', back: 'Back to My portfolio', summary: 'Overview',
     instruments: 'Investment categories', addFunds: 'Add virtual funds', dashboard: 'Back to the dashboard',
     noWallet: 'Create your portfolio from the dashboard to view your cash and holdings.',
-    unknown: 'Data unavailable', unsupported: 'Tracking for this category is not yet supported.',
+    positionsUnavailable: 'Holdings unavailable', trackingUnavailable: 'Tracking unavailable',
+    unsupported: 'Tracking for this category is not yet supported.',
     equityUnavailable: 'The listed equity holdings statement is not yet available.',
     pricesMissing: 'Total market value is unavailable while any verified closing price is missing.',
-    availableOnly: 'Your cash balance comes from your virtual portfolio. Securities data is shown when available.',
+    summaryNote: 'A dash indicates an unavailable value.',
     noEquities: 'You currently hold no listed shares in your portfolio.',
     explore: 'Explore listed companies', cash: 'Cash', holdings: 'Holdings',
     tiles: ['Equities', 'Bonds', 'Funds', 'Total securities', 'Settled securities', 'Reserved securities', 'Available cash', 'Total cash'],
@@ -81,21 +83,26 @@ export function PortfolioPositions({ lang, category, snapshot, status, heading, 
       <a className="wallet-inline-link" href="#dashboard">{m.dashboard}<Icon name="arrow" /></a>
     </div>}
     {snapshot && (category === undefined ? <>
-      <section className="wallet-card" aria-labelledby="portfolio-summary">
-        <h2 id="portfolio-summary">{m.summary}</h2>
-        <dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}>
+      <section className="wallet-card portfolio-summary" aria-labelledby="portfolio-summary">
+        <div className="portfolio-summary-head">
+          <h2 id="portfolio-summary">{m.summary}</h2>
+          <Button className="wallet-add-funds" kind="quiet" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
+        </div>
+        <dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}
+          className={index >= 6 ? 'portfolio-cash-tile' : undefined}>
           <dt>{label}</dt><dd>{xof(summary[index])}</dd>
         </div>)}</dl>
-        <p className="portfolio-positions-note">{m.availableOnly}</p>
-        <Button className="wallet-add-funds" kind="outline" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
+        <p className="portfolio-positions-note">{m.summaryNote}</p>
       </section>
       <section className="portfolio-instruments" aria-labelledby="portfolio-instruments">
         <h2 id="portfolio-instruments">{m.instruments}</h2>
         <ul>{portfolioCategories.map((item, index) => {
-          const data = item === 'listed-equities' ? valuation : undefined;
+          const listed = item === 'listed-equities';
+          const data = listed ? valuation : undefined;
           return <li key={item}><a href={portfolioCategoryHash(item)}>
             <span className="portfolio-instrument-icon" data-instrument={item}><Icon name={icons[index]} /></span>
-            <span><strong>{m.categories[index]}</strong><small>{data ? m.count(data.positions.length) : m.unknown}</small></span>
+            <span><strong>{m.categories[index]}</strong><small>{data ? m.count(data.positions.length)
+              : listed ? m.positionsUnavailable : m.trackingUnavailable}</small></span>
             <span className="portfolio-instrument-value">{xof(data?.value)}</span><Icon name="chevron" />
           </a></li>;
         })}</ul>

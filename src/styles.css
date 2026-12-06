@@ -227,7 +227,6 @@
 .wallet-onboarding summary::-webkit-details-marker { display: none; }
 .wallet-onboarding details[open] .wallet-create-label,
 .wallet-onboarding details:not([open]) .wallet-creation-close-label { display: none; }
-.wallet-add-funds { margin-top: 12px; }
 .wallet-position-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; }
 .wallet-position-tiles > div {
   min-width: 0;
@@ -245,21 +244,33 @@
 .portfolio-positions-page .wallet-heading { padding-block: 14px 0; }
 .portfolio-positions-page .wallet-card > h2 { margin-bottom: 0; }
 .portfolio-positions-page h1:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
-.portfolio-summary-tiles { gap: 10px; }
-.portfolio-summary-tiles > div { padding: 12px; }
-.portfolio-summary-tiles dt { font-size: .85rem; }
-.portfolio-summary-tiles dd { font-size: clamp(1rem, 2.1vw, 1.35rem); }
+.portfolio-summary-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+.portfolio-summary-head h2 { margin: 0; }
+.portfolio-summary-head .wallet-add-funds { min-height: 44px; padding: 6px 9px; font-size: .85rem; color: var(--forest); }
+.portfolio-summary-head .wallet-add-funds svg { color: var(--gold-icon); }
+.portfolio-summary-tiles { gap: 10px; margin-top: 10px; }
+.portfolio-summary-tiles > div { gap: 7px; padding: 12px 14px; background: var(--paper); border-color: var(--line-warm); }
+.portfolio-summary-tiles dt { font-size: .84rem; }
+.portfolio-summary-tiles dd { font-size: clamp(1.05rem, 2.1vw, 1.35rem); line-height: 1.2; }
+.portfolio-summary-tiles > .portfolio-cash-tile { background: var(--green-soft); border-color: var(--line-tinted); }
+.portfolio-cash-tile dd { font-size: clamp(1.15rem, 2.4vw, 1.58rem); }
 .portfolio-positions-note { margin-top: 12px; font-size: .875rem; }
 .portfolio-instruments h2 { margin: 5px 0 10px; color: var(--forest); font-size: clamp(1.35rem, 2.6vw, 1.9rem); }
-.portfolio-instruments ul { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.portfolio-instruments ul { padding: 0; margin: 0; list-style: none; border: 1px solid var(--line-warm); border-radius: 15px; background: var(--paper); }
+.portfolio-instruments li + li { border-top: 1px solid var(--line-warm); }
+.portfolio-instruments li:first-child a { border-radius: 14px 14px 0 0; }
+.portfolio-instruments li:last-child a { border-radius: 0 0 14px 14px; }
 .portfolio-instruments a {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
-  gap: clamp(8px, 1.3vw, 16px); padding: 10px clamp(8px, 1.8vw, 18px); min-height: 64px;
-  border: 1px solid var(--line-warm); border-radius: 13px; background: var(--paper); color: var(--forest);
+  gap: clamp(8px, 1.3vw, 16px); padding: 9px clamp(10px, 1.8vw, 19px); min-height: 61px;
+  box-shadow: inset 2px 0 transparent; color: var(--forest); line-height: 1.35;
 }
-.portfolio-instruments a:hover { border-color: var(--gold-icon); background: var(--green-soft); }
+.portfolio-instruments a:hover, .portfolio-instruments a:focus-visible { box-shadow: inset 2px 0 var(--gold-icon); background: var(--green-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .portfolio-instruments a { transition: background var(--motion-quick), box-shadow var(--motion-quick); }
+}
 .portfolio-instruments small { display: block; color: var(--muted); }
-.portfolio-instruments a > svg { width: 16px; rotate: -90deg; }
+.portfolio-instruments a > svg { width: 16px; rotate: -90deg; color: var(--gold-icon); }
 .portfolio-instrument-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--green-soft); }
 .portfolio-instrument-icon[data-instrument="listed-bonds"] { color: var(--gold-icon); background: var(--line-warm); }
 .portfolio-instrument-icon[data-instrument="unlisted-equities"] { color: #395c72; background: #e8eff3; }
@@ -277,8 +288,33 @@
 .portfolio-holdings-table td { font-variant-numeric: tabular-nums; }
 .portfolio-holdings-table th a { text-decoration: underline; text-underline-offset: .18em; }
 .portfolio-holdings-table time { display: block; color: var(--muted); font-size: .8em; }
+.wallet-report { display: grid; gap: 14px; min-width: 0; }
+.wallet-report .wallet-heading { padding-block: 14px 0; }
+.wallet-report h1:focus-visible, #cash-movements:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.wallet-report-notice { display: flex; align-items: center; gap: 12px; color: var(--muted); }
+.wallet-report-notice svg { flex: none; color: var(--gold-icon); }
+.wallet-performance-metrics small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; font-weight: 550; }
+.wallet-report-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.wallet-report-breakdown dl { margin: 0; }
+.wallet-report-breakdown dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 14px; padding-block: 8px; border-top: 1px solid var(--line-warm); }
+.wallet-report-breakdown dd { margin: 0; color: var(--muted); font-size: .86rem; }
+#cash-movements { scroll-margin-top: 16px; }
+.wallet-cash-table { margin-bottom: 10px; }
+.wallet-cash-table table { min-width: 43rem; }
+.wallet-cash-table time { white-space: nowrap; }
+@media (max-width: 680px) {
+  .wallet-report-breakdown { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 560px) {
-  .portfolio-summary-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-positions-page { gap: 11px; }
+  .portfolio-positions-page .wallet-heading { padding-top: 10px; }
+  .portfolio-summary { padding: 11px; }
+  .portfolio-summary-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .portfolio-summary-tiles > div { gap: 3px; padding: 7px 9px; }
+  .portfolio-summary .portfolio-positions-note { margin-top: 8px; font-size: .8rem; }
+  .portfolio-instruments h2 { margin: 3px 0 7px; }
+  .portfolio-instruments a { min-height: 54px; padding-block: 7px; }
+  .portfolio-instrument-icon { width: 32px; height: 32px; }
 }
 .wallet-settings {
   width: min(460px, calc(100% - 28px));

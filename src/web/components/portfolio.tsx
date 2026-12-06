@@ -17,7 +17,7 @@ const messages = {
     empty: 'Créez votre portefeuille avec un capital initial d’au moins 100 000 XOF. Ce capital ne pourra plus être modifié.',
     create: 'Créer mon portefeuille', deposit: 'Ajouter un apport virtuel', amount: 'Montant entier en XOF',
     invalidInitial: 'Saisissez un montant entier d’au moins 100 000 XOF.', invalidDeposit: 'Saisissez un montant entier supérieur à zéro.',
-    history: 'Historique', kind: 'Opération', date: 'Date et heure de l’opération (UTC)', reference: 'Référence',
+    cashMovements: 'Mouvements d’espèces', kind: 'Opération', date: 'Date et heure de l’opération (UTC)', reference: 'Référence',
     before: 'Solde avant', after: 'Solde après', initialEntry: 'Création du portefeuille', depositEntry: 'Apport virtuel',
     more: 'Voir les opérations précédentes', saved: 'Opération enregistrée.',
     conflict: 'Cette opération est en conflit avec un enregistrement existant. Actualisez votre portefeuille.'
@@ -27,7 +27,7 @@ const messages = {
     empty: 'Create your portfolio with at least XOF 100,000 in initial capital. This amount cannot be changed later.',
     create: 'Create my portfolio', deposit: 'Add virtual funds', amount: 'Whole amount in XOF',
     invalidInitial: 'Enter a whole amount of at least XOF 100,000.', invalidDeposit: 'Enter a whole amount greater than zero.',
-    history: 'History', kind: 'Operation', date: 'Transaction date and time (UTC)', reference: 'Reference',
+    cashMovements: 'Cash movements', kind: 'Operation', date: 'Transaction date and time (UTC)', reference: 'Reference',
     before: 'Balance before', after: 'Balance after', initialEntry: 'Portfolio created', depositEntry: 'Virtual contribution',
     more: 'Show earlier operations', saved: 'Operation saved.',
     conflict: 'This operation conflicts with an existing record. Refresh your portfolio.'
@@ -204,8 +204,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       {saved === 'deposit' && <p className="full" role="status">{m.saved}</p>}
       {fundingError && <div className="full" role="alert"><Notice tone="error">{fundingError}</Notice></div>}
     </form>;
-  const history = snapshot && <>
-      <div className="table-scroll" role="region" aria-label={m.history} tabIndex={0}><table>
+  const cashMovements = snapshot?.operations.length ? <>
+      <div className="table-scroll wallet-cash-table" role="region" aria-label={m.cashMovements} tabIndex={0}><table>
         <thead><tr>{[m.kind, m.date, m.reference, m.amount, m.before, m.after].map(label =>
           <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{snapshot.operations.map(operation => <tr key={operation.id}>
@@ -215,7 +215,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
         </tr>)}</tbody>
       </table></div>
       {snapshot.next && <Button kind="outline" disabled={busy} onClick={loadMore}>{m.more}</Button>}
-    </>;
+    </> : null;
   const recent = snapshot?.operations.length ? <ul className="wallet-operations">
     {snapshot.operations.slice(0, 3).map(operation => <li key={operation.id}>
       <span><strong>{operation.kind === 'initial' ? m.initialEntry : m.depositEntry}</strong>
@@ -227,5 +227,5 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
       setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);
-    }} history={history} recent={recent} signOut={signOut} busy={busy} />;
+    }} cashMovements={cashMovements} recent={recent} signOut={signOut} busy={busy} />;
 }

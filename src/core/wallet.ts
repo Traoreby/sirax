@@ -32,3 +32,7 @@ export interface WalletServices {
   read(after?: string): Promise<WalletSnapshot>;
   fund(action: 'create' | 'deposit', id: string, amount: string): Promise<WalletSnapshot>;
 }
+
+export function walletNetContributions(wallet: NonNullable<WalletSnapshot>): string {
+  return (BigInt(wallet.initialCapital) + BigInt(wallet.deposits)).toString();
+}

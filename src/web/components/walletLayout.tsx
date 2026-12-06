@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { copy, url } from '../../content';
 import { companyUrl } from '../companyRoute';
-import { portfolioCategory } from '../portfolioRoute';
+import { portfolioCategory, walletReport } from '../portfolioRoute';
 import { brandImage, Button, Icon } from './shared';
 import type { IconName } from './shared';
 import type { LocaleProps } from './types';
@@ -14,13 +14,13 @@ const links = [
 
 const labels = {
   fr: {
-    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique',
+    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique des ordres',
     performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
     positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
     logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF'
   },
   en: {
-    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'History',
+    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'Order history',
     performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
     positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
     logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF'
@@ -49,7 +49,8 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   }, [page]);
   const hash = walletHash ?? '';
   const section = page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
-    : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
+    : walletReport(hash) ?? links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
+  const sectionHeading = section === 'positions' ? 'portfolio-positions-heading' : walletReport(hash) ? 'wallet-report-heading' : undefined;
   const alternate = lang === 'fr' ? 'en' : 'fr';
   const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, companyHash)
     : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? hash : '');
@@ -65,11 +66,11 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   }
 
   return <div className="wallet-shell">
-    <a className="skip" href={page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : section === 'positions' ? '#portfolio-positions-heading' : '#dashboard'}
+    <a className="skip" href={page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : sectionHeading ? '#' + sectionHeading : '#dashboard'}
       onClick={event => {
-        if (page !== 'wallet' || section !== 'positions') return;
+        if (page !== 'wallet' || !sectionHeading) return;
         event.preventDefault();
-        document.getElementById('portfolio-positions-heading')?.focus();
+        document.getElementById(sectionHeading)?.focus();
       }}>{copy[lang].skip}</a>
     <aside className="wallet-sidebar">
       <a className="wallet-brand" href={url(lang, 'home')} aria-label={m.returnHome}>

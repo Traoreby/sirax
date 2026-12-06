@@ -41,11 +41,24 @@ const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthC
   filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
   approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics,
   companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments,
-  listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash } =
+  listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash, walletReport, walletNetContributions } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('wallet report fragments preserve order history and open cash movements in performance', () => {
+  assert.equal(walletReport('#history'), 'history');
+  assert.equal(walletReport('#performance'), 'performance');
+  assert.equal(walletReport('#cash-movements'), 'performance');
+  assert.equal(walletReport('#positions'), undefined);
+});
+
+test('net contributions use the initial and cumulative funding totals independently of cash and pagination', () => {
+  assert.equal(walletNetContributions({ initialCapital: '100000', deposits: '0' }), '100000');
+  assert.equal(walletNetContributions({ initialCapital: '100000', deposits: '25000', balance: '95000' }), '125000');
+  assert.equal(walletNetContributions({ initialCapital: '100000', deposits: '9007199254740993' }), '9007199254840993');
+});
 
 test('the five portfolio categories have distinct, stable fragments', () => {
   assert.equal(portfolioCategories.length, 5);
@@ -365,9 +378,11 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     assert.doesNotMatch(html, /<input|<table/);
     assert.doesNotMatch(html, /class="site-header"|href="#simulator"/);
     assert.equal([...html.matchAll(/class="wallet-metric"/g)].length, 5);
-    for (const section of ['dashboard', 'positions', 'history', 'performance', 'discover']) {
+    for (const section of ['dashboard', 'positions', 'discover']) {
       assert.ok(html.includes(`href="#${section}"`) && html.includes(`id="${section}"`));
     }
+    assert.ok(html.includes('href="#history"') && html.includes('href="#performance"'));
+    assert.ok(html.includes(lang === 'fr' ? 'Historique des ordres' : 'Order history'));
     assert.ok(html.includes(lang === 'fr' ? 'Cotations indisponibles' : 'Quotes unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Horodatage des cotations indisponible' : 'Market quote timestamp unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Nombre de lignes détenues' : 'Number of holdings'));

@@ -8,3 +8,9 @@ export function portfolioCategoryHash(category: PortfolioCategory) {
 export function portfolioCategory(hash: string) {
   return portfolioCategories.find(category => portfolioCategoryHash(category) === hash);
 }
+
+export function walletReport(hash: string) {
+  if (hash === '#history') return 'history';
+  if (hash === '#performance' || hash === '#cash-movements') return 'performance';
+  return undefined;
+}

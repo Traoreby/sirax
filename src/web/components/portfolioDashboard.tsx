@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
-import { portfolioCategory } from '../portfolioRoute';
+import { portfolioCategory, walletReport } from '../portfolioRoute';
 import { Button, Icon, TextLink } from './shared';
 import { PortfolioPositions } from './portfolioPositions';
 import { WalletLayout } from './walletLayout';
+import { WalletOrderHistory, WalletPerformance } from './walletReports';
 import type { LocaleProps } from './types';
 
 const messages = {
   fr: {
-    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique',
+    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille',
     performance: 'Performance', discover: 'Découvrir', mode: 'Simulation BRVM · XOF',
     subtitle: 'Suivez votre portefeuille d’apprentissage et explorez le marché BRVM.',
     marketStatus: 'Cotations indisponibles', marketTime: 'Horodatage des cotations indisponible', marketSession: 'État de séance',
@@ -31,11 +32,11 @@ const messages = {
     marketLink: 'Consulter le marché', marketOverview: 'Le marché en bref', indices: 'Indices', volume: 'Volume',
     risers: 'Top hausses', fallers: 'Top baisses', marketPending: 'Les indices, le volume, les classements et le catalogue seront affichés après validation des données de marché.',
     recent: 'Dernières opérations', operationTimes: 'Horaires des opérations en UTC.',
-    historyLink: 'Voir l’historique', historyPending: 'Les opérations enregistrées apparaîtront ici.',
+    cashLink: 'Voir les mouvements d’espèces', performanceLink: 'Voir la performance', historyPending: 'Les opérations enregistrées apparaîtront ici.',
     training: 'Formation BRVM', news: 'Actualités boursières', trainingLink: 'Comprendre la BRVM', newsLink: 'Voir les actualités SIRAX'
   },
   en: {
-    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'History',
+    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio',
     performance: 'Performance', discover: 'Discover', mode: 'BRVM simulation · XOF',
     subtitle: 'Track your learning portfolio and explore the BRVM market.',
     marketStatus: 'Quotes unavailable', marketTime: 'Market quote timestamp unavailable', marketSession: 'Trading session status',
@@ -56,13 +57,13 @@ const messages = {
     marketLink: 'Explore the market', marketOverview: 'Market overview', indices: 'Indices', volume: 'Volume',
     risers: 'Top gainers', fallers: 'Top losers', marketPending: 'Indices, volume, rankings and the listings directory will appear once market data is validated.',
     recent: 'Recent activity', operationTimes: 'Transaction times are shown in UTC.',
-    historyLink: 'View history', historyPending: 'Recorded activity will appear here.',
+    cashLink: 'View cash movements', performanceLink: 'View performance', historyPending: 'Recorded activity will appear here.',
     training: 'BRVM learning', news: 'Market news', trainingLink: 'Understanding the BRVM', newsLink: 'Read SIRAX news'
   }
 } as const;
 
 export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, funding, created, resetFunding,
-  history, recent, signOut, busy }: LocaleProps & {
+  cashMovements, recent, signOut, busy }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   loading: boolean;
@@ -71,7 +72,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   funding: ReactNode;
   created?: string;
   resetFunding: () => void;
-  history: ReactNode;
+  cashMovements: ReactNode;
   recent: ReactNode;
   signOut: () => Promise<void>;
   busy: boolean;
@@ -80,9 +81,12 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   const [hash, setHash] = useState('');
   const category = portfolioCategory(hash);
   const showingPositions = hash === '#positions' || category !== undefined;
+  const report = walletReport(hash);
+  const showingSubview = showingPositions || report !== undefined;
+  const showCashMovements = hash === '#cash-movements' && snapshot !== undefined;
   const portfolioHeading = useRef<HTMLHeadingElement>(null);
   const dashboardHeading = useRef<HTMLElement>(null);
-  const previousPositions = useRef(false);
+  const previousSubview = useRef(false);
   useEffect(() => {
     function readHash() { setHash(window.location.hash); }
     readHash();
@@ -90,16 +94,18 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
     return () => window.removeEventListener('hashchange', readHash);
   }, []);
   useEffect(() => {
-    if (showingPositions) {
-      portfolioHeading.current?.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    } else if (previousPositions.current) {
+    if (showingSubview) {
+      const cashHeading = showCashMovements ? document.getElementById('cash-movements') : null;
+      (cashHeading ?? portfolioHeading.current)?.focus({ preventScroll: true });
+      if (cashHeading) cashHeading.scrollIntoView();
+      else window.scrollTo(0, 0);
+    } else if (previousSubview.current) {
       const destination = document.getElementById(hash.slice(1)) ?? dashboardHeading.current;
       destination?.focus({ preventScroll: true });
       destination?.scrollIntoView();
     }
-    previousPositions.current = showingPositions;
-  }, [hash, showingPositions]);
+    previousSubview.current = showingSubview;
+  }, [hash, showingSubview, showCashMovements]);
   const settings = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const settingsTrigger = useRef<HTMLElement | null>(null);
@@ -130,7 +136,10 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu} walletHash={hash}
     accountActions={snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}>
     {showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
-      heading={portfolioHeading} busy={busy} openSettings={openSettings} /> : <>
+      heading={portfolioHeading} busy={busy} openSettings={openSettings} />
+      : report === 'history' ? <WalletOrderHistory lang={lang} heading={portfolioHeading} status={status} ready={snapshot !== undefined} />
+      : report === 'performance' ? <WalletPerformance lang={lang} heading={portfolioHeading} status={status} snapshot={snapshot}
+        xof={xof} cashMovements={cashMovements} /> : <>
       <section ref={dashboardHeading} className="wallet-heading" id="dashboard" tabIndex={-1}>
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
@@ -175,22 +184,20 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
           {loading ? <div className="wallet-loading-operations" aria-hidden="true">
             <span className="wallet-loading-line" /><span className="wallet-loading-line" />
           </div> : recent ?? <p>{m.historyPending}</p>}
-          {snapshot && <a className="wallet-inline-link" href="#history">{m.historyLink}<Icon name="diagonal" /></a>}
+          {snapshot && <a className="wallet-inline-link" href="#cash-movements">{m.cashLink}<Icon name="diagonal" /></a>}
         </section>
-        <section className="wallet-card wallet-analytics" id="performance" tabIndex={-1}>
+        <section className="wallet-card wallet-analytics">
           <h2>{m.performance}</h2>
           <div className="wallet-chart-placeholder">
             <Icon name="chart" /><strong>{m.chart}</strong><p>{m.chartPending}</p><p>{m.outcomePending}</p>
           </div>
           <div className="wallet-allocation"><Icon name="layers" /><div><h3>{m.allocation}</h3><p>{m.allocationPending}</p></div></div>
+          <a className="wallet-inline-link" href="#performance">{m.performanceLink}<Icon name="diagonal" /></a>
         </section>
         <section className="wallet-card wallet-market-overview">
           <h2>{m.marketOverview}</h2>
           <dl>{[m.marketSession, m.indices, m.volume, m.risers, m.fallers].map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}</dl>
           <a className="wallet-inline-link" href={url(lang, 'market')}>{m.marketLink}<Icon name="diagonal" /></a>
-        </section>
-        <section className="wallet-card wallet-wide" id="history" tabIndex={-1}>
-          <h2>{m.history}</h2>{history ?? <p>{m.historyPending}</p>}
         </section>
         <section className="wallet-card" id="market" tabIndex={-1}><h2>{m.market}</h2><p>{m.marketPending}</p></section>
         <section className="wallet-card wallet-discover" id="discover" tabIndex={-1}>
