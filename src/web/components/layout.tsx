@@ -4,6 +4,7 @@ import { copy, locales, url } from '../../content';
 import type { PageKey } from '../../content';
 import { accountSearch } from '../accountFlow';
 import { navigationGroups, pageGroup, useNavigationLocation } from '../navigation';
+import { hasPublicPresentation, publicDestinations } from '../publicPresentation';
 import { Brand, ButtonLink, Icon, TextLink, titleOf } from './shared';
 import type { LocaleProps, PageProps } from './types';
 
@@ -14,11 +15,12 @@ function canHover(event: PointerEvent<HTMLElement>) {
   return event.pointerType === 'mouse' && !window.matchMedia(compactLayout).matches;
 }
 
-export function Header({ lang, page }: PageProps) {
+export function Header({ lang, page, prefetch = false }: PageProps & { prefetch?: boolean }) {
   const c = copy[lang];
   const header = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
+  const prefetchTimer = useRef<number | undefined>(undefined);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<number | null>(null);
   const [compactMode, setCompactMode] = useState<boolean>();
@@ -55,6 +57,23 @@ export function Header({ lang, page }: PageProps) {
     if (focusedPanel && !event.currentTarget.contains(focusedPanel)) return;
     cancelClose();
     setOpenGroup(index);
+  }
+
+  function prefetchDestination(target: EventTarget) {
+    if (!prefetch || !(target instanceof Element)) return;
+    window.clearTimeout(prefetchTimer.current);
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || connection?.effectiveType?.endsWith('2g')) return;
+    const link = target.closest('a') ?? target.closest('summary')?.parentElement?.querySelector('.nav-panel a');
+    const path = link?.getAttribute('href');
+    if (!path || path === window.location.pathname || !publicDestinations.some(destination => url(lang, destination) === path)) return;
+    prefetchTimer.current = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible' || Array.from(document.querySelectorAll('link[rel="prefetch"]')).some(hint => hint.getAttribute('href') === path)) return;
+      const hint = document.createElement('link');
+      hint.rel = 'prefetch';
+      hint.href = path;
+      document.head.append(hint);
+    }, 140);
   }
 
   function leaveGroup(event: PointerEvent<HTMLElement>, index: number) {
@@ -95,6 +114,7 @@ export function Header({ lang, page }: PageProps) {
     compact.addEventListener('change', handleLayout);
     return () => {
       cancelClose();
+      window.clearTimeout(prefetchTimer.current);
       document.removeEventListener('click', handleClick);
       document.removeEventListener('keydown', handleKey);
       compact.removeEventListener('change', handleLayout);
@@ -103,11 +123,14 @@ export function Header({ lang, page }: PageProps) {
 
   return <>
     <a className="skip" href="#main">{c.skip}</a>
-    <header className="site-header" ref={header} data-home={page === 'home' || undefined}
+    <header className="site-header" ref={header} data-editorial={hasPublicPresentation(page) || undefined}
       data-scrolled={location.scrolled || undefined}><div className="wrap header-inner">
       <Brand lang={lang} />
       <nav id="navigation" className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label={c.navigation}
-        inert={compactMode === true && !mobileOpen}>
+        inert={compactMode === true && !mobileOpen}
+        onFocus={event => prefetchDestination(event.target)} onBlur={() => window.clearTimeout(prefetchTimer.current)}
+        onPointerOver={event => { if (event.pointerType === 'mouse') prefetchDestination(event.target); }}
+        onPointerLeave={() => window.clearTimeout(prefetchTimer.current)}>
         <a className="nav-home" href={url(lang, 'home')} aria-current={page === 'home' ? 'page' : undefined}
           onClick={event => selectDestination(event, 'home', '')}>{c.home}</a>
         {groups.map(({ id, label, links }, index) => {
@@ -168,11 +191,11 @@ function FooterLinks({ lang, title, pages }: LocaleProps & { title: string; page
 
 const legalPages = ['legal', 'privacy', 'terms'] as const;
 
-export function Footer({ lang, home = false }: LocaleProps & { home?: boolean }) {
+export function Footer({ lang, editorial = false }: LocaleProps & { editorial?: boolean }) {
   const c = copy[lang];
-  return <footer className="site-footer" data-home={home || undefined}><div className="wrap"><div className="footer-grid">
-    <div><Brand lang={lang} footer /><p>{c.signature}</p></div>
-    <FooterLinks lang={lang} title={c.footerNav} pages={home ? ['home', 'about', 'expertise', 'news'] : ['about', 'expertise', 'news']} />
+  return <footer className="site-footer" data-editorial={editorial || undefined}><div className="wrap"><div className="footer-grid">
+    <div><Brand lang={lang} footer /><p className="brand-footer-motto">{c.brandMotto}</p></div>
+    <FooterLinks lang={lang} title={c.footerNav} pages={editorial ? ['home', 'about', 'expertise', 'news'] : ['about', 'expertise', 'news']} />
     <FooterLinks lang={lang} title={c.footerUseful} pages={['faq', 'consult']} />
     <div><h2>{c.contactsTitle}</h2><p>{c.contactsPending}</p><TextLink lang={lang} page="contact">{c.contactGeneral}</TextLink></div>
   </div><div className="footer-bottom"><span>© SIRAX</span><div>

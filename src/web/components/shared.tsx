@@ -55,7 +55,6 @@ export function Brand({ lang, footer = false }: LocaleProps & { footer?: boolean
   return <a className={footer ? 'brand brand-footer' : 'brand brand-header'} href={url(lang, 'home')} aria-label={'SIRAX – ' + copy[lang].home}>
     <img src={brandImage} width="46" height="46" alt="" />
     <span className="brand-name">SIRAX</span>
-    {!footer && <span className="brand-motto">{copy[lang].brandMotto}</span>}
   </a>;
 }
 

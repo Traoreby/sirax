@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { copy } from '../../content';
 import { accountPath } from '../accountFlow';
@@ -51,7 +51,6 @@ function makeCountryOptions(lang: LocaleProps['lang']) {
     .map(({ code, label }) => <option key={code} value={code}>{label}</option>);
 }
 
-const countryOptions = { fr: makeCountryOptions('fr'), en: makeCountryOptions('en') };
 const selectFields = ['from', 'to', 'send', 'receive'] as const;
 type SimulatorResult = EstimateResult | { status: 'error' } | null;
 
@@ -62,6 +61,8 @@ export function Simulator({ lang, records, tariffs, services }: TariffProps & { 
   const [result, setResult] = useState<SimulatorResult>(null);
   const [errors, setErrors] = useState<TransferErrors>({});
   const [ready, setReady] = useState(false);
+  // Country names and sorting depend on the browser's locale data.
+  const countryOptions = useMemo(() => ready ? makeCountryOptions(lang) : [], [lang, ready]);
   const [waiting, setWaiting] = useState(false);
   const request = useRef(0);
   const pending = useRef(false);
@@ -134,7 +135,7 @@ export function Simulator({ lang, records, tariffs, services }: TariffProps & { 
         <p className="notice is-warning full">{m.simulatorUnavailable}</p> : null}
       {selectFields.map(field => <Field key={field} label={c[field]} feedback={fieldError(lang, errors[field])} control="select"
         input={{ name: field, value: draft[field], onChange: event => changeField(field, event.currentTarget.value), required: true, children: <>
-          <option value="">{c.select}</option>{field === 'from' || field === 'to' ? countryOptions[lang] : currencyOptions}
+          <option value="">{c.select}</option>{field === 'from' || field === 'to' ? countryOptions : currencyOptions}
         </> }} />)}
       <Field full label={c.amount} feedback={fieldError(lang, errors.amount)} control="input"
         input={{ name: 'amount', inputMode: 'decimal', maxLength: amountInputLength, 'aria-describedby': 'simulator-amount-help',

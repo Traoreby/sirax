@@ -12,11 +12,11 @@ import { Field } from './fields';
 import type { MessageTone } from './fields';
 import type { LocaleProps } from './types';
 
-export function InquiryForm({ lang, consult, services }: LocaleProps & { consult: boolean; services: PublicServices }) {
+type InquiryProps = LocaleProps & { consult: boolean; services: Pick<PublicServices, 'inquiryAvailable' | 'submitInquiry'> };
+
+export function InquiryFields({ lang, consult, services }: InquiryProps) {
   const c = copy[lang];
   const m = interactionCopy[lang];
-  const channels = approvedContactLinks();
-  const title = consult ? c.consult : c.contactGeneral;
   const [enabled, setEnabled] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [errors, setErrors] = useState<InquiryErrors>({});
@@ -68,8 +68,7 @@ export function InquiryForm({ lang, consult, services }: LocaleProps & { consult
     }
   }
 
-  return <PageSection label={c.contact} title={title} intro={consult ? c.consultText : undefined}><div className="split">
-    <form id="contact-form" className="panel form-grid" method="post" noValidate data-public-form="" aria-describedby="form-hint" aria-busy={waiting}
+  return <form id="contact-form" className="panel form-grid" method="post" noValidate data-public-form="" aria-describedby="form-hint" aria-busy={waiting}
       onSubmit={submit} onInput={event => {
         setStatus(null);
         if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
@@ -82,18 +81,26 @@ export function InquiryForm({ lang, consult, services }: LocaleProps & { consult
         <TextLink lang={lang} page="privacy">{c.privacy}</TextLink>
       </div>
       <Field label={c.name} feedback={fieldError(lang, errors.name)} control="input"
-        input={{ name: enabled ? 'name' : undefined, autoComplete: 'name', required: true, disabled: waiting, maxLength: inquiryLimits.name }} />
+        input={{ id: 'inquiry-name', name: enabled ? 'name' : undefined, autoComplete: 'name', required: true, disabled: waiting, maxLength: inquiryLimits.name }} />
       <Field label={c.email} feedback={fieldError(lang, errors.email)} control="input"
-        input={{ name: enabled ? 'email' : undefined, type: 'email', autoComplete: 'email', required: true, disabled: waiting, maxLength: inquiryLimits.email }} />
+        input={{ id: 'inquiry-email', name: enabled ? 'email' : undefined, type: 'email', autoComplete: 'email', required: true, disabled: waiting, maxLength: inquiryLimits.email }} />
       {consult ? null : <Field full label={c.subject} feedback={fieldError(lang, errors.subject)} control="input"
-        input={{ name: enabled ? 'subject' : undefined, required: true, disabled: waiting, maxLength: inquiryLimits.subject }} />}
+        input={{ id: 'inquiry-subject', name: enabled ? 'subject' : undefined, required: true, disabled: waiting, maxLength: inquiryLimits.subject }} />}
       <Field full label={consult ? c.objectives : c.message} control="textarea"
         feedback={fieldError(lang, errors.message)}
-        input={{ name: enabled ? 'message' : undefined, required: true, disabled: waiting, maxLength: inquiryLimits.message, rows: 5 }} />
+        input={{ id: 'inquiry-message', name: enabled ? 'message' : undefined, required: true, disabled: waiting, maxLength: inquiryLimits.message, rows: 5 }} />
       <div className="full"><Button type="submit" disabled={!enabled} loading={waiting}>{waiting ? m.sending : c.sendForm}</Button>
         <p role="status" data-form-status="" className={status ? 'field-message is-' + status.tone : undefined}>{status?.message}</p>
       </div>
-    </form>
+    </form>;
+}
+
+export function InquiryForm({ lang, consult, services }: InquiryProps) {
+  const c = copy[lang];
+  const m = interactionCopy[lang];
+  const channels = approvedContactLinks();
+  return <PageSection label={c.contact} title={consult ? c.consult : c.contactGeneral} intro={consult ? c.consultText : undefined}><div className="split">
+    <div id="public-inquiry"><InquiryFields lang={lang} consult={consult} services={services} /></div>
     <aside className="panel" id="coordonnees"><span className="service-icon"><Icon name="phone" /></span><h2>{c.contactsTitle}</h2>
       <p>{channels.phone ? <a className="text-link" href={channels.phone.href}>{c.phone} · {channels.phone.number}</a> : m.phonePending}</p>
       <p>{channels.whatsapp ? <a className="text-link" href={channels.whatsapp.href}>{m.whatsappAction}</a> : m.whatsappPending}</p>

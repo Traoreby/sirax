@@ -344,9 +344,14 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     const home = render(lang, 'home');
     const route = accountPath(lang, 'login', 'wallet');
     const services = render(lang, 'expertise');
-    assert.match(home, /<header class="site-header" data-home="true"/);
-    assert.match(home, /<footer class="site-footer" data-home="true"/);
-    assert.doesNotMatch(services, /class="site-(header|footer)" data-home/);
+    assert.match(home, /<header class="site-header" data-editorial="true"/);
+    assert.match(home, /<footer class="site-footer" data-editorial="true"/);
+    assert.match(services, /data-public-design="expertise"/);
+    assert.doesNotMatch(render(lang, 'login'), /data-editorial/);
+    assert.match(render(lang, 'contact'), /src="\/assets\/public\.js"/);
+    assert.match(render(lang, 'contact'), /id="public-inquiry"/);
+    assert.match(render(lang, 'simulator'), /src="\/assets\/preview\.js"/);
+    assert.match(render(lang, 'home', undefined, false, undefined, 'styles-version.css'), /href="\/assets\/styles-version\.css"/);
     const homeLink = `<a class="nav-home" href="${url(lang, 'home')}"`;
     const homeLabel = lang === 'fr' ? 'Accueil' : 'Home';
     assert.ok(home.includes(`${homeLink} aria-current="page">${homeLabel}</a>`));
@@ -364,7 +369,8 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     assert.match(services, new RegExp('<h3>' + advice + '</h3><p>'));
     assert.ok(services.includes('href="' + url(lang, 'advice') + '"'));
     assert.ok(render(lang, 'advice').includes('href="' + url(lang, 'consult') + '"'));
-    assert.ok(home.includes('<span class="brand-name">SIRAX</span><span class="brand-motto">' + motto + '</span></a>'));
+    assert.equal(home.slice(0, home.indexOf('</header>')).includes(motto), false);
+    assert.ok(home.includes('<span class="brand-name">SIRAX</span></a><p class="brand-footer-motto">' + motto + '</p>'));
     assert.ok(home.includes('href="' + route + '"'));
     const headline = lang === 'fr'
       ? '<h1>Investissez,<br/>gérez, transférez<br/>en toute confiance.</h1><p class="hero-signature">La finance au bout des doigts.</p>'
@@ -381,6 +387,7 @@ test('the FR and EN public site shows the new positioning and has no retired lin
       }
     }
     assert.match(render(lang, 'simulator'), /<form id="simulator"/);
+    assert.doesNotMatch(render(lang, 'simulator'), /<option value="HK"/);
     assert.ok(render(lang, 'simulator').includes(accountPath(lang, 'login', 'transfer')));
   }
   assert.equal(isIndexable('simulator'), false);

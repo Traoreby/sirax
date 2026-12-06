@@ -17,6 +17,8 @@ import { CompanyPage } from './components/companyPage';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
 import { previewServices } from './previewServices';
+import { clientScript } from './clientScript';
+import { hasPublicPresentation } from './publicPresentation';
 
 type AppProps = PageProps & { services?: PublicServices };
 
@@ -65,9 +67,14 @@ export function App({ lang, page, services = previewServices }: AppProps) {
   const main = useRef<HTMLElement>(null);
   useSectionMotion(main);
   const privatePage = page === 'wallet' || page === 'market' || page === 'company';
+  const publicEntry = clientScript(page) === 'public.js';
+  const secondaryDesign = page !== 'home' && hasPublicPresentation(page);
+  const header = !privatePage && <Header lang={lang} page={page} />;
   return <>
-    {!privatePage && <Header lang={lang} page={page} />}
-    <main id="main" tabIndex={-1} ref={main}><PageContent lang={lang} page={page} services={services} /></main>
-    {!privatePage && <Footer lang={lang} home={page === 'home'} />}
+    {publicEntry ? <div id="public-header">{header}</div> : header}
+    <main id="main" tabIndex={-1} ref={main} data-public-design={secondaryDesign ? page : undefined}>
+      <PageContent lang={lang} page={page} services={services} />
+    </main>
+    {!privatePage && <Footer lang={lang} editorial={hasPublicPresentation(page)} />}
   </>;
 }

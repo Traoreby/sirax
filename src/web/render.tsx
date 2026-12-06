@@ -21,9 +21,9 @@ export function isIndexable(page: PageKey) {
 export { locales, retiredPublicPaths, url } from '../content';
 
 type ClientPreloads = Partial<Record<ClientScript, readonly string[]>>;
-type DocumentProps = PageProps & { origin?: string; atRoot?: boolean; preloads?: ClientPreloads };
+type DocumentProps = PageProps & { origin?: string; atRoot?: boolean; preloads?: ClientPreloads; stylesheet?: string };
 
-function Document({ lang, page, origin, atRoot, preloads }: DocumentProps) {
+function Document({ lang, page, origin, atRoot, preloads, stylesheet = 'styles.css' }: DocumentProps) {
   const c = copy[lang];
   const pageTitle = page === 'mission' ? secondaryCopy[lang].missionTitle : titleOf(lang, page);
   const title = page === 'home' ? 'SIRAX — ' + c.brand : pageTitle + ' | SIRAX';
@@ -48,7 +48,7 @@ function Document({ lang, page, origin, atRoot, preloads }: DocumentProps) {
       <link rel="icon" href={brandImage} type="image/png" />
       {page === 'wallet' ? <link rel="preconnect" href={publicSupabase.url} crossOrigin="anonymous" /> : null}
       {page === 'home' ? <link rel="preload" href={asset('globe.jpg')} as="image" media="(min-width: 681px)" /> : null}
-      <link rel="stylesheet" href={asset('styles.css')} />
+      <link rel="stylesheet" href={asset(stylesheet)} />
       {preloads?.[script]?.map(path => <link key={path} rel="modulepreload" href={asset(path)} />)}
       <script type="module" src={asset(script)}></script>
     </head>
@@ -56,6 +56,6 @@ function Document({ lang, page, origin, atRoot, preloads }: DocumentProps) {
   </html>;
 }
 
-export function render(lang: Locale, page: PageKey, origin?: string, atRoot = false, preloads?: ClientPreloads) {
-  return '<!doctype html>' + renderToString(<Document lang={lang} page={page} origin={origin} atRoot={atRoot} preloads={preloads} />);
+export function render(lang: Locale, page: PageKey, origin?: string, atRoot = false, preloads?: ClientPreloads, stylesheet?: string) {
+  return '<!doctype html>' + renderToString(<Document lang={lang} page={page} origin={origin} atRoot={atRoot} preloads={preloads} stylesheet={stylesheet} />);
 }

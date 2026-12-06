@@ -1,4 +1,5 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -28,6 +29,8 @@ if (authUrl || authKey) {
 
 const source = name => fileURLToPath(new URL(name, src));
 const assets = fileURLToPath(new URL('assets/', dist));
+const styles = await readFile(new URL('styles.css', src));
+const stylesheet = `styles-${createHash('sha256').update(styles).digest('hex').slice(0, 12)}.css`;
 const [, browser] = await Promise.all([
   build({
     entryPoints: [source('web/render.tsx')],
@@ -40,7 +43,7 @@ const [, browser] = await Promise.all([
     define: { __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride) }
   }),
   build({
-    entryPoints: { client: source('web/client.tsx'), public: source('web/publicClient.ts') },
+    entryPoints: { client: source('web/client.tsx'), public: source('web/publicClient.ts'), preview: source('web/previewClient.ts') },
     outdir: assets,
     bundle: true,
     splitting: true,
@@ -61,7 +64,7 @@ function preloadDependencies(entry) {
   const dependencies = new Set();
   function visit(path) {
     for (const item of outputs[path].imports) {
-      const startsAtEntry = path === entry && item.kind === 'dynamic-import';
+      const startsAtEntry = path === entry && item.kind === 'dynamic-import' && /^hydratePage-/.test(basename(item.path));
       if ((item.kind !== 'import-statement' && !startsAtEntry) || item.external || dependencies.has(item.path)) continue;
       dependencies.add(item.path);
       visit(item.path);
@@ -87,15 +90,15 @@ for (const lang of locales) {
   for (const key of pages) {
     const route = url(lang, key);
     routes.push(route);
-    await write(join(route.slice(1), 'index.html').replaceAll('\\', '/'), render(lang, key, origin, false, preloads));
+    await write(join(route.slice(1), 'index.html').replaceAll('\\', '/'), render(lang, key, origin, false, preloads, stylesheet));
   }
 }
 
 await cp(new URL('assets/', src), new URL('assets/', dist), { recursive: true });
-await cp(new URL('styles.css', src), new URL('assets/styles.css', dist));
+await Promise.all([write('assets/styles.css', styles), write('assets/' + stylesheet, styles)]);
 await Promise.all(['assets/content.js', 'assets/corridors.js'].map(file => rm(new URL(file, dist), { force: true })));
 
-await write('index.html', render('fr', 'home', origin, true, preloads));
+await write('index.html', render('fr', 'home', origin, true, preloads, stylesheet));
 if (origin) {
   const indexable = pages.filter(isIndexable);
   const entries = locales.flatMap(lang => indexable.map(key => `<url><loc>${origin}${url(lang, key)}</loc></url>`)).join('\n');

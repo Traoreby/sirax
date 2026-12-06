@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../dist', import.meta.url));
 const types = {
@@ -12,6 +14,26 @@ const types = {
 const host = '127.0.0.1';
 const requestedPort = process.env.PORT;
 const port = Number(requestedPort ?? 4173);
+const compress = promisify(gzip);
+const compressedFiles = new Map();
+
+function acceptsGzip(header = '') {
+  return header.split(',').some(entry => {
+    const [coding, weight] = entry.trim().toLowerCase().split(';');
+    return coding.trim() === 'gzip' && (!weight || Number(weight.trim().split('=')[1]) > 0);
+  });
+}
+
+function readCompressed(file, etag) {
+  const existing = compressedFiles.get(file);
+  if (existing?.etag === etag) return existing.payload;
+  const payload = readFile(file).then(data => compress(data));
+  compressedFiles.set(file, { etag, payload });
+  void payload.catch(() => {
+    if (compressedFiles.get(file)?.etag === etag) compressedFiles.delete(file);
+  });
+  return payload;
+}
 
 const server = createServer(async (request, response) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -34,15 +56,19 @@ const server = createServer(async (request, response) => {
     const file = directory ? resolve(destination, 'index.html') : destination;
     const details = directory ? await stat(file) : metadata;
     if (!details.isFile()) { response.writeHead(404).end(); return; }
-    const etag = `W/"${details.size}-${details.mtimeMs}"`;
-    const immutable = /^\/assets\/chunks\/[^/]+-[A-Z0-9]{8}\.js$/.test(pathname);
+    const extension = extname(file).toLowerCase();
+    const compressible = ['.html', '.css', '.js', '.xml', '.txt'].includes(extension) && details.size >= 1024;
+    const encoded = compressible && acceptsGzip(request.headers['accept-encoding']);
+    const etag = `W/"${details.size}-${details.mtimeMs}${encoded ? '-gzip' : ''}"`;
+    const immutable = /^\/assets\/(?:chunks\/[^/]+-[A-Z0-9]{8}\.js|styles-[a-f0-9]{12}\.css)$/.test(pathname);
     const cacheHeaders = { ETag: etag, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
+    if (compressible) cacheHeaders.Vary = 'Accept-Encoding';
     const matches = request.headers['if-none-match']?.split(',').some(tag => tag.trim() === etag || tag.trim() === '*');
     if (matches) { response.writeHead(304, cacheHeaders).end(); return; }
-    const data = request.method === 'HEAD' ? undefined : await readFile(file);
-    response.writeHead(200, { ...cacheHeaders, 'Content-Length': details.size,
-      'Content-Type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
-    response.end(data);
+    const data = encoded ? await readCompressed(file, etag) : request.method === 'HEAD' ? undefined : await readFile(file);
+    response.writeHead(200, { ...cacheHeaders, 'Content-Length': data?.length ?? details.size,
+      ...(encoded && { 'Content-Encoding': 'gzip' }), 'Content-Type': types[extension] ?? 'application/octet-stream' });
+    response.end(request.method === 'HEAD' ? undefined : data);
   } catch {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('404');
   }

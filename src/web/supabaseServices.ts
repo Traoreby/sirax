@@ -193,15 +193,8 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
         return result.wallet;
       }
     },
-    async submitInquiry(inquiry, locale = 'fr', id = crypto.randomUUID()) {
-      try {
-        const result = await invoke<{ id: string }>('submit-inquiry', { ...inquiry, locale, id });
-        if (result.id !== id) throw new PublicServiceError(503);
-        return { status: 'sent', id: result.id };
-      } catch (error) {
-        if (error instanceof PublicServiceError && error.status === 429) return { status: 'rate_limited' };
-        throw error;
-      }
+    async submitInquiry(inquiry, locale, id) {
+      return (await import('./inquiryTransport')).submitPublicInquiry(inquiry, locale, id);
     },
     account: {
       profile: {
