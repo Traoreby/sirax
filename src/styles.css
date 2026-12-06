@@ -374,8 +374,6 @@
 .sonatel-market-performance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px 16px; margin: 12px 0 0; }
 .sonatel-market-performance > div { border-bottom: 1px solid var(--line-warm); padding-block: 5px; }
 .sonatel-market-performance dt { font-weight: 650; }
-.sonatel-market-events ul { list-style: none; margin: 0; padding: 0; }
-.sonatel-market-events li + li { margin-top: 12px; }
 .sonatel-annual-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: clamp(.76rem, 2.9vw, .92rem); font-variant-numeric: tabular-nums; }
 .sonatel-annual-table :is(th, td) { padding: 8px clamp(3px, 1vw, 12px); border-bottom: 1px solid var(--line-warm); }
 .sonatel-annual-table thead { background: var(--green-soft); }

@@ -16,17 +16,17 @@ const messages = {
     back: 'Retour au Marché BRVM', portfolio: 'Mon portefeuille', other: 'Autres sociétés', navigation: 'Sections de la fiche',
     presentation: 'Présentation de la société', quotes: 'Informations boursières', finances: 'Informations financières',
     history: 'Historique et évolution du titre', documents: 'Documents officiels',
-    lastClose: 'Dernier cours', dailyChange: 'Variation journalière', lastQuote: 'Dernière cotation', unavailable: 'Indisponible',
-    issuer: 'Société', ticker: 'Symbole', exchange: 'Marché', currency: 'Devise', session: 'État de la séance',
-    quoteTimestamp: 'Date et heure de référence', dailyChangeUnit: 'Montant en XOF et pourcentage',
-    quoteDetails: 'Détail des cotations', value: 'Valeur',
-    quoteDescriptions: ['Dernier cours de clôture', 'Clôture de la séance précédente', 'Prix à l’ouverture', 'Prix maximum de la séance', 'Prix minimum de la séance', 'Écart avec la clôture précédente, en XOF et en %', 'Nombre d’actions échangées', 'Montant des transactions en XOF', 'Date et heure du cours de référence'],
+    lastClose: 'Dernier cours de clôture', dailyChange: 'Variation journalière', unavailable: 'Indisponible',
+    ticker: 'Symbole', exchange: 'Marché', currency: 'Devise', session: 'État de la séance',
+    quoteTimestamp: 'Dernière cotation (date et heure)', dailyChangeUnit: 'Montant en XOF et pourcentage',
+    quoteDetails: 'Autres données de cotation', value: 'Valeur',
+    quoteDescriptions: ['Clôture de la séance précédente', 'Prix à l’ouverture', 'Prix maximum de la séance', 'Prix minimum de la séance', 'Nombre d’actions échangées', 'Montant des transactions en XOF'],
     previousClose: 'Cours précédent', opening: 'Ouverture', high: 'Plus haut', low: 'Plus bas', volume: 'Volume échangé', tradedValue: 'Valeur échangée',
     periods: ['1 mois', '3 mois', '6 mois', '1 an', '3 ans', 'Historique complet'], plannedPeriods: 'Périodes prévues',
     splitHistory: 'Les cours antérieurs et postérieurs au fractionnement d’octobre 2026 devront être comparés sur une base ajustée.',
     performance: 'Statistiques et performances', performanceFields: ['Performance sur 1 mois', 'Performance sur 3 mois', 'Performance sur 6 mois', 'Performance sur 1 an', 'Plus haut sur 52 semaines', 'Plus bas sur 52 semaines', 'Volume moyen échangé'],
     performanceUnavailable: 'Ces indicateurs nécessitent un historique de cotations suffisamment complet.',
-    events: 'Événements boursiers', dividendEvent: 'Mise en paiement du dividende 2025', dividendDetail: 'Voir le détail dans Informations financières',
+    events: 'Événements boursiers', dividendDetail: 'Consulter le dividende dans Informations financières',
     simulations: 'Simulations d’achat et de vente', simulationsUnavailable: 'Les simulations nécessitent des cours fiables. Elles seront virtuelles et ne transmettront aucun ordre réel à la BRVM.',
     overview: 'Présentation générale', founded: 'Création', origin: 'Pays d’origine', sector: 'Secteur',
     businessHistory: 'Historique et développement', presence: 'Implantation et filiales', services: 'Activités et services', businessSource: 'Orange Business Sénégal',
@@ -51,17 +51,17 @@ const messages = {
     back: 'Back to the BRVM market', portfolio: 'My portfolio', other: 'Other companies', navigation: 'Company profile sections',
     presentation: 'Company overview', quotes: 'Market information', finances: 'Financial information',
     history: 'Share history and price performance', documents: 'Official documents',
-    lastClose: 'Last close', dailyChange: 'Daily change', lastQuote: 'Last quote', unavailable: 'Unavailable',
-    issuer: 'Company', ticker: 'Ticker', exchange: 'Exchange', currency: 'Currency', session: 'Session status',
-    quoteTimestamp: 'Quote date and time', dailyChangeUnit: 'Amount in XOF and percentage',
-    quoteDetails: 'Detailed quotes', value: 'Value',
-    quoteDescriptions: ['Most recent closing price', 'Previous session’s closing price', 'Price at the open', 'Highest price in the session', 'Lowest price in the session', 'Change from the previous close, in XOF and %', 'Number of shares traded', 'Total value traded in XOF', 'Date and time of the reference price'],
+    lastClose: 'Last close', dailyChange: 'Daily change', unavailable: 'Unavailable',
+    ticker: 'Ticker', exchange: 'Exchange', currency: 'Currency', session: 'Session status',
+    quoteTimestamp: 'Last quote (date and time)', dailyChangeUnit: 'Amount in XOF and percentage',
+    quoteDetails: 'Other quote data', value: 'Value',
+    quoteDescriptions: ['Previous session’s closing price', 'Price at the open', 'Highest price in the session', 'Lowest price in the session', 'Number of shares traded', 'Total value traded in XOF'],
     previousClose: 'Previous close', opening: 'Open', high: 'Session high', low: 'Session low', volume: 'Traded volume', tradedValue: 'Traded value',
     periods: ['1 month', '3 months', '6 months', '1 year', '3 years', 'Full history'], plannedPeriods: 'Planned periods',
     splitHistory: 'Prices before and after the October 2026 share split will need to be compared on an adjusted basis.',
     performance: 'Statistics and performance', performanceFields: ['1-month return', '3-month return', '6-month return', '1-year return', '52-week high', '52-week low', 'Average trading volume'],
     performanceUnavailable: 'These measures require a sufficiently complete price history.',
-    events: 'Market events', dividendEvent: 'Payment of the 2025 dividend', dividendDetail: 'See details in Financial information',
+    events: 'Market events', dividendDetail: 'See the dividend in Financial information',
     simulations: 'Buy and sell simulations', simulationsUnavailable: 'Simulations require reliable prices. They will be virtual and will submit no real orders to the BRVM.',
     overview: 'At a glance', founded: 'Founded', origin: 'Country of origin', sector: 'Sector',
     businessHistory: 'History and development', presence: 'Markets and subsidiaries', services: 'Activities and services', businessSource: 'Orange Business Senegal',
@@ -212,7 +212,6 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
       <section className="wallet-card company-card sonatel-market-summary" aria-labelledby="company-quotes">
         <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
         <dl className="sonatel-market-identity">
-          <div><dt>{m.issuer}</dt><dd>{profile.name}</dd></div>
           <div><dt>{m.ticker}</dt><dd>{profile.symbol}</dd></div>
           <div><dt>{m.exchange}</dt><dd>BRVM</dd></div>
           <div><dt>{m.currency}</dt><dd>XOF</dd></div>
@@ -257,8 +256,8 @@ function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
 
 function SonatelMarketDetails({ lang }: LocaleProps) {
   const m = messages[lang];
-  const { split, dividend } = sonatelContent;
-  const indicators = [m.lastClose, m.previousClose, m.opening, m.high, m.low, m.dailyChange, m.volume, m.tradedValue, m.lastQuote];
+  const { split } = sonatelContent;
+  const indicators = [m.previousClose, m.opening, m.high, m.low, m.volume, m.tradedValue];
 
   return <div className="wallet-card company-card sonatel-market-details" role="group" aria-labelledby="company-quotes">
     <h3 id="sonatel-quote-table">{m.quoteDetails}</h3>
@@ -284,20 +283,12 @@ function SonatelMarketDetails({ lang }: LocaleProps) {
     </div>
     <div className="sonatel-market-block sonatel-market-events">
       <h3>{m.events}</h3>
-      <ul>
-        <li>
-          <p><strong>{m.split}</strong> · <ReferenceDate lang={lang} date={split.date} /></p>
-          <p>{split.ratio} {m.splitRatio}.</p>
-          <a className="market-company-link" href={split.source}>{m.splitSource}</a>
-        </li>
-        <li>
-          <p><strong>{m.dividendEvent}</strong> · <ReferenceDate lang={lang} date={dividend.paymentDate} /></p>
-          <div className="company-sources">
-            <a className="market-company-link" href={dividend.source}>{m.dividendSource}</a>
-            <a className="market-company-link" href="#company-financials">{m.dividendDetail}</a>
-          </div>
-        </li>
-      </ul>
+      <p><strong>{m.split}</strong> · <ReferenceDate lang={lang} date={split.date} /></p>
+      <p>{split.ratio} {m.splitRatio}.</p>
+      <div className="company-sources">
+        <a className="market-company-link" href={split.source}>{m.splitSource}</a>
+        <a className="market-company-link" href="#company-financials">{m.dividendDetail}</a>
+      </div>
     </div>
   </div>;
 }
