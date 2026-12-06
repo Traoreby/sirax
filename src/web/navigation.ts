@@ -18,7 +18,7 @@ export function navigationGroups(lang: Locale): MenuGroup[] {
 }
 
 const aliases: Partial<Record<PageKey, GroupId>> = {
-  home: 'about', history: 'about', mission: 'about', vision: 'about'
+  history: 'about', mission: 'about', vision: 'about'
 };
 
 export function pageGroup(page: PageKey, groups: MenuGroup[]): GroupId | undefined {
@@ -27,7 +27,7 @@ export function pageGroup(page: PageKey, groups: MenuGroup[]): GroupId | undefin
 }
 
 const homeSections: readonly [selector: string, group: GroupId][] = [
-  ['.hero', 'about'], ['.home-about', 'about'], ['.expertise-section', 'expertise'],
+  ['.home-about', 'about'], ['.expertise-section', 'expertise'],
   ['.home-values', 'about'],
   ['.news-section', 'news'], ['.consultation', 'contact']
 ];

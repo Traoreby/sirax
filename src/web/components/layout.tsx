@@ -103,10 +103,13 @@ export function Header({ lang, page }: PageProps) {
 
   return <>
     <a className="skip" href="#main">{c.skip}</a>
-    <header className="site-header" ref={header} data-scrolled={location.scrolled || undefined}><div className="wrap header-inner">
+    <header className="site-header" ref={header} data-home={page === 'home' || undefined}
+      data-scrolled={location.scrolled || undefined}><div className="wrap header-inner">
       <Brand lang={lang} />
       <nav id="navigation" className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label={c.navigation}
         inert={compactMode === true && !mobileOpen}>
+        <a className="nav-home" href={url(lang, 'home')} aria-current={page === 'home' ? 'page' : undefined}
+          onClick={event => selectDestination(event, 'home', '')}>{c.home}</a>
         {groups.map(({ id, label, links }, index) => {
           const open = openGroup === index;
           const panelId = 'navigation-group-' + id;
@@ -119,7 +122,7 @@ export function Header({ lang, page }: PageProps) {
                 setOpenGroup(current => current === index ? null : current);
               }
             }}>
-            <summary aria-controls={panelId} aria-current={location.group === id ? 'true' : undefined} onClick={event => {
+            <summary aria-controls={panelId} aria-current={page !== 'home' && location.group === id ? 'true' : undefined} onClick={event => {
               event.preventDefault();
               cancelClose();
               setOpenGroup(current => current === index ? null : index);
@@ -150,7 +153,7 @@ export function Header({ lang, page }: PageProps) {
             }
             setMobileOpen(true);
             if (event.detail === 0) {
-              window.requestAnimationFrame(() => header.current?.querySelector<HTMLElement>('.main-nav.is-open summary')?.focus());
+              window.requestAnimationFrame(() => header.current?.querySelector<HTMLElement>('.main-nav.is-open .nav-home')?.focus());
             }
           }}><Icon name={mobileOpen ? 'close' : 'menu'} /></button>
       </div>
@@ -165,11 +168,11 @@ function FooterLinks({ lang, title, pages }: LocaleProps & { title: string; page
 
 const legalPages = ['legal', 'privacy', 'terms'] as const;
 
-export function Footer({ lang }: LocaleProps) {
+export function Footer({ lang, home = false }: LocaleProps & { home?: boolean }) {
   const c = copy[lang];
-  return <footer className="site-footer"><div className="wrap"><div className="footer-grid">
+  return <footer className="site-footer" data-home={home || undefined}><div className="wrap"><div className="footer-grid">
     <div><Brand lang={lang} footer /><p>{c.signature}</p></div>
-    <FooterLinks lang={lang} title={c.footerNav} pages={['about', 'expertise', 'news']} />
+    <FooterLinks lang={lang} title={c.footerNav} pages={home ? ['home', 'about', 'expertise', 'news'] : ['about', 'expertise', 'news']} />
     <FooterLinks lang={lang} title={c.footerUseful} pages={['faq', 'consult']} />
     <div><h2>{c.contactsTitle}</h2><p>{c.contactsPending}</p><TextLink lang={lang} page="contact">{c.contactGeneral}</TextLink></div>
   </div><div className="footer-bottom"><span>© SIRAX</span><div>

@@ -68,6 +68,6 @@ export function App({ lang, page, services = previewServices }: AppProps) {
   return <>
     {!privatePage && <Header lang={lang} page={page} />}
     <main id="main" tabIndex={-1} ref={main}><PageContent lang={lang} page={page} services={services} /></main>
-    {!privatePage && <Footer lang={lang} />}
+    {!privatePage && <Footer lang={lang} home={page === 'home'} />}
   </>;
 }

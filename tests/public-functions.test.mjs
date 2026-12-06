@@ -344,6 +344,14 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     const home = render(lang, 'home');
     const route = accountPath(lang, 'login', 'wallet');
     const services = render(lang, 'expertise');
+    assert.match(home, /<header class="site-header" data-home="true"/);
+    assert.match(home, /<footer class="site-footer" data-home="true"/);
+    assert.doesNotMatch(services, /class="site-(header|footer)" data-home/);
+    const homeLink = `<a class="nav-home" href="${url(lang, 'home')}"`;
+    const homeLabel = lang === 'fr' ? 'Accueil' : 'Home';
+    assert.ok(home.includes(`${homeLink} aria-current="page">${homeLabel}</a>`));
+    assert.ok(services.includes(`${homeLink}>${homeLabel}</a>`));
+    assert.ok(services.indexOf(homeLink) < services.indexOf('class="nav-group"'));
     assert.match(home, /<script type="module" src="\/assets\/public\.js"/);
     assert.doesNotMatch(home, /src="\/assets\/client\.js"/);
     assert.match(render(lang, 'login'), /<script type="module" src="\/assets\/client\.js"/);
