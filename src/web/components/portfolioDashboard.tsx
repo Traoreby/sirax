@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
+import { portfolioCategory } from '../portfolioRoute';
 import { Button, Icon, TextLink } from './shared';
+import { PortfolioPositions } from './portfolioPositions';
 import { WalletLayout } from './walletLayout';
 import type { LocaleProps } from './types';
 
@@ -15,14 +17,12 @@ const messages = {
     cash: 'Solde virtuel disponible', total: 'Valeur totale du portefeuille', cashOnly: 'Valorisation partielle · espèces uniquement',
     holdings: 'Titres détenus', gains: 'Gains', losses: 'Pertes', outcome: 'Réalisés — · Latents —',
     unavailable: 'Indisponible', pendingWallet: 'En attente du portefeuille', positionsPending: 'Positions boursières indisponibles',
-    overview: 'Vue d’ensemble', details: 'Voir les détails', hideDetails: 'Masquer les détails',
+    overview: 'Vue d’ensemble', details: 'Voir les détails',
     welcome: 'Bienvenue ! Créez votre portefeuille virtuel pour commencer la simulation.',
     createWallet: 'Créer mon portefeuille', hideCreation: 'Masquer le formulaire',
     holdingCount: 'Nombre de lignes détenues', securitiesQuantity: 'Quantité totale de titres',
     availableCash: 'Disponible', contributions: 'Apports cumulés',
-    holdingsExplanation: 'Une ligne correspond à une société détenue. La quantité totale additionne les actions de toutes les sociétés détenues.',
-    holdingsPending: 'Le nombre de lignes et la quantité seront disponibles avec les positions en actions.',
-    walletSettings: 'Paramètres du portefeuille', addFunds: 'Ajouter un apport',
+    walletSettings: 'Paramètres du portefeuille',
     fundingIntro: 'L’apport augmente le solde virtuel de votre portefeuille.',
     close: 'Fermer',
     chart: 'Évolution du portefeuille', chartPending: 'Le graphique sera disponible quand un historique de valorisation pourra être établi.',
@@ -42,14 +42,12 @@ const messages = {
     cash: 'Available virtual cash', total: 'Total portfolio value', cashOnly: 'Partial valuation · cash only',
     holdings: 'Securities held', gains: 'Gains', losses: 'Losses', outcome: 'Realized — · Unrealized —',
     unavailable: 'Unavailable', pendingWallet: 'Awaiting portfolio', positionsPending: 'Equity positions unavailable',
-    overview: 'Overview', details: 'View details', hideDetails: 'Hide details',
+    overview: 'Overview', details: 'View details',
     welcome: 'Welcome! Create your virtual portfolio to start the simulation.',
     createWallet: 'Create my portfolio', hideCreation: 'Hide the form',
     holdingCount: 'Number of holdings', securitiesQuantity: 'Total shares held',
     availableCash: 'Available cash', contributions: 'Total added',
-    holdingsExplanation: 'Each holding represents one company. Total shares adds up the shares held across all companies.',
-    holdingsPending: 'The holding count and share total will be available once equity positions are available.',
-    walletSettings: 'Portfolio settings', addFunds: 'Add virtual funds',
+    walletSettings: 'Portfolio settings',
     fundingIntro: 'Adding virtual funds increases your portfolio cash balance.',
     close: 'Close',
     chart: 'Portfolio value over time', chartPending: 'The chart will appear once a valuation history can be established.',
@@ -63,14 +61,13 @@ const messages = {
   }
 } as const;
 
-export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, positions, funding, created, resetFunding,
+export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, funding, created, resetFunding,
   history, recent, signOut, busy }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   loading: boolean;
   xof: (value: string) => string;
   status: ReactNode;
-  positions: ReactNode;
   funding: ReactNode;
   created?: string;
   resetFunding: () => void;
@@ -80,7 +77,29 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   busy: boolean;
 }) {
   const m = messages[lang];
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [hash, setHash] = useState('');
+  const category = portfolioCategory(hash);
+  const showingPositions = hash === '#positions' || category !== undefined;
+  const portfolioHeading = useRef<HTMLHeadingElement>(null);
+  const dashboardHeading = useRef<HTMLElement>(null);
+  const previousPositions = useRef(false);
+  useEffect(() => {
+    function readHash() { setHash(window.location.hash); }
+    readHash();
+    window.addEventListener('hashchange', readHash);
+    return () => window.removeEventListener('hashchange', readHash);
+  }, []);
+  useEffect(() => {
+    if (showingPositions) {
+      portfolioHeading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    } else if (previousPositions.current) {
+      const destination = document.getElementById(hash.slice(1)) ?? dashboardHeading.current;
+      destination?.focus({ preventScroll: true });
+      destination?.scrollIntoView();
+    }
+    previousPositions.current = showingPositions;
+  }, [hash, showingPositions]);
   const settings = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const settingsTrigger = useRef<HTMLElement | null>(null);
@@ -108,9 +127,11 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
     settings.current.showModal();
   }
 
-  return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu}
+  return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu} walletHash={hash}
     accountActions={snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}>
-      <section className="wallet-heading" id="dashboard" tabIndex={-1}>
+    {showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
+      heading={portfolioHeading} busy={busy} openSettings={openSettings} /> : <>
+      <section ref={dashboardHeading} className="wallet-heading" id="dashboard" tabIndex={-1}>
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
       <div className="wallet-ticker" role="region" aria-label={m.market} tabIndex={0}><Icon name="globe" /><strong>{m.marketStatus}</strong>
@@ -128,8 +149,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
         <section className="wallet-card wallet-position-card" id="positions" tabIndex={-1}>
           <div className="wallet-position-head">
             <div><h2>{m.positions}</h2><p>{m.overview} · XOF</p></div>
-            {snapshot && <Button icon="chevron" aria-expanded={detailsOpen} aria-controls="wallet-position-details"
-              onClick={() => setDetailsOpen(!detailsOpen)}>{detailsOpen ? m.hideDetails : m.details}</Button>}
+            {snapshot && <a href="#positions" className="button primary">{m.details}<Icon name="chevron" /></a>}
           </div>
           {snapshot === null && <div className="wallet-onboarding">
             <p>{m.welcome}</p>
@@ -147,10 +167,6 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
           <dl className="wallet-position-tiles">
             {overview.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
-          {snapshot && <div id="wallet-position-details" hidden={!detailsOpen}>
-            {positions}<p>{m.holdingsExplanation}</p><p>{m.holdingsPending}</p>
-            <Button className="wallet-add-funds" kind="outline" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
-          </div>}
           {created && <p className="wallet-load" role="status">{created}</p>}
         </section>
         <section className="wallet-card wallet-recent" aria-busy={loading}>
@@ -183,6 +199,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
           <div><h3>{m.news}</h3><TextLink lang={lang} page="news">{m.newsLink}</TextLink></div>
         </section>
       </div>
+    </>}
     {snapshot && <dialog className="wallet-settings" ref={settings} aria-labelledby="wallet-settings-title"
       onClose={() => {
         settingsTrigger.current?.focus();

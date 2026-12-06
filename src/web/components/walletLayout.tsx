@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { copy, url } from '../../content';
 import { companyUrl } from '../companyRoute';
+import { portfolioCategory } from '../portfolioRoute';
 import { brandImage, Button, Icon } from './shared';
 import type { IconName } from './shared';
 import type { LocaleProps } from './types';
@@ -33,23 +34,25 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 }
 
 export function WalletLayout({ lang, page = 'wallet', children, sessionReady, busy,
-  signOut, accountMenu, accountActions, companySymbol }: LocaleProps & {
-  page?: 'wallet' | 'market' | 'company'; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string;
+  signOut, accountMenu, accountActions, companySymbol, walletHash }: LocaleProps & {
+  page?: 'wallet' | 'market' | 'company'; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string; walletHash?: string;
   signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode;
 }) {
   const m = labels[lang];
-  const [hash, setHash] = useState('');
+  const [companyHash, setCompanyHash] = useState('');
   useEffect(() => {
-    if (page === 'market') return;
-    function readHash() { setHash(window.location.hash); }
+    if (page !== 'company') return;
+    function readHash() { setCompanyHash(window.location.hash); }
     readHash();
     window.addEventListener('hashchange', readHash);
     return () => window.removeEventListener('hashchange', readHash);
   }, [page]);
-  const section = page !== 'wallet' ? 'market' : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
+  const hash = walletHash ?? '';
+  const section = page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
+    : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
   const alternate = lang === 'fr' ? 'en' : 'fr';
-  const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, hash)
-    : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? '#' + section : '');
+  const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, companyHash)
+    : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? hash : '');
 
   function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {
     const href = key === 'market' ? url(lang, 'market') : (page !== 'wallet' ? url(lang, 'wallet') : '') + '#' + key;
@@ -62,7 +65,12 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   }
 
   return <div className="wallet-shell">
-    <a className="skip" href={page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : '#dashboard'}>{copy[lang].skip}</a>
+    <a className="skip" href={page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : section === 'positions' ? '#portfolio-positions-heading' : '#dashboard'}
+      onClick={event => {
+        if (page !== 'wallet' || section !== 'positions') return;
+        event.preventDefault();
+        document.getElementById('portfolio-positions-heading')?.focus();
+      }}>{copy[lang].skip}</a>
     <aside className="wallet-sidebar">
       <a className="wallet-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
         <img src={brandImage} alt="" width="40" height="40" /><span>SIRAX</span>

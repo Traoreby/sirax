@@ -17,7 +17,6 @@ const messages = {
     empty: 'Créez votre portefeuille avec un capital initial d’au moins 100 000 XOF. Ce capital ne pourra plus être modifié.',
     create: 'Créer mon portefeuille', deposit: 'Ajouter un apport virtuel', amount: 'Montant entier en XOF',
     invalidInitial: 'Saisissez un montant entier d’au moins 100 000 XOF.', invalidDeposit: 'Saisissez un montant entier supérieur à zéro.',
-    initial: 'Capital initial',
     history: 'Historique', kind: 'Opération', date: 'Date et heure de l’opération (UTC)', reference: 'Référence',
     before: 'Solde avant', after: 'Solde après', initialEntry: 'Création du portefeuille', depositEntry: 'Apport virtuel',
     more: 'Voir les opérations précédentes', saved: 'Opération enregistrée.',
@@ -28,7 +27,6 @@ const messages = {
     empty: 'Create your portfolio with at least XOF 100,000 in initial capital. This amount cannot be changed later.',
     create: 'Create my portfolio', deposit: 'Add virtual funds', amount: 'Whole amount in XOF',
     invalidInitial: 'Enter a whole amount of at least XOF 100,000.', invalidDeposit: 'Enter a whole amount greater than zero.',
-    initial: 'Initial capital',
     history: 'History', kind: 'Operation', date: 'Transaction date and time (UTC)', reference: 'Reference',
     before: 'Balance before', after: 'Balance after', initialEntry: 'Portfolio created', depositEntry: 'Virtual contribution',
     more: 'Show earlier operations', saved: 'Operation saved.',
@@ -196,9 +194,6 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     {error && <Notice tone="error">{error} <Button kind="quiet" disabled={busy}
       onClick={() => { setError(''); setSnapshot(undefined); setRevision(previous => previous + 1); }}>{m.retry}</Button></Notice>}
   </>;
-  const positions = snapshot && <dl className="quote-list wallet-cash">
-      <dt>{m.initial}</dt><dd>{xof(snapshot.initialCapital)}</dd>
-    </dl>;
   const funding = snapshot !== undefined && <form className="form-grid wallet-funding" method="post" noValidate onSubmit={fund}>
       {!snapshot && <p className="full">{m.empty}</p>}
       <Field full label={m.amount} control="input"
@@ -229,7 +224,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
     </li>)}
   </ul> : null;
   return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
-    xof={xof} status={status} positions={positions}
+    xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
       setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);
     }} history={history} recent={recent} signOut={signOut} busy={busy} />;

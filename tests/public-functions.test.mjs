@@ -20,6 +20,8 @@ const { outputFiles } = await build({
       export * from './src/web/otpRetry';
       export * from './src/web/accountFlow';
       export * from './src/core/wallet';
+      export * from './src/core/walletPositions';
+      export * from './src/web/portfolioRoute';
       export * from './src/core/password';
       export * from './src/core/market';
       export * from './src/core/marketHistory';
@@ -38,11 +40,51 @@ const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthC
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount,
   filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
   approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics,
-  companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments } =
+  companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments,
+  listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('the five portfolio categories have distinct, stable fragments', () => {
+  assert.equal(portfolioCategories.length, 5);
+  assert.equal(new Set(portfolioCategories.map(portfolioCategoryHash)).size, 5);
+  for (const category of portfolioCategories) assert.equal(portfolioCategory(portfolioCategoryHash(category)), category);
+  assert.equal(portfolioCategory('#positions/not-a-category'), undefined);
+});
+
+test('portfolio metrics use the remaining cost, exact XOF arithmetic and two-decimal returns', () => {
+  const first = { symbol: 'TEST', name: 'Fixture', quantity: '4', remainingCostXof: '401', close: { amountXof: '120', date: '2026-12-04' } };
+  const before = listedEquityValuation([first]);
+  assert.equal(before.positions[0].averageCost, 100n);
+  assert.equal(before.value, 480n);
+  assert.equal(before.cost, 401n);
+  assert.equal(before.gain, 79n);
+  assert.equal(before.changeBasisPoints, 1970n);
+  // The ledger snapshot supplies the remaining quantity and cost after a sale.
+  const after = listedEquityValuation([{ ...first, quantity: '2', remainingCostXof: '201', close: { ...first.close, amountXof: '80' } }]);
+  assert.equal(after.positions[0].averageCost, 101n);
+  assert.equal(after.value, 160n);
+  assert.equal(after.gain, -41n);
+  assert.equal(after.changeBasisPoints, -2040n);
+  const large = listedEquityValuation([{ ...first, quantity: '9007199254740993', remainingCostXof: '1080863910568919160' }]);
+  assert.equal(large.gain, 0n);
+  assert.equal(large.changeBasisPoints, 0n);
+});
+
+test('valuation never labels priced positions as the total when a close is missing', () => {
+  const missing = { symbol: 'FIRST', name: 'Fixture', quantity: '3', remainingCostXof: '300', close: null };
+  const priced = { ...missing, symbol: 'SECOND', close: { amountXof: '150', date: '2026-12-04' } };
+  const summary = listedEquityValuation([missing, priced]);
+  assert.equal(summary.positions[0].value, null);
+  assert.equal(summary.positions[1].value, 450n);
+  assert.equal(summary.cost, 600n);
+  assert.equal(summary.value, null);
+  assert.equal(summary.gain, null);
+  assert.equal(summary.changeBasisPoints, null);
+  assert.deepEqual(listedEquityValuation([]), { positions: [], cost: 0n, value: 0n, gain: 0n, changeBasisPoints: null });
+});
 
 test('the Sonatel library has 14 unique original documents across all categories', () => {
   const documents = companyDocuments('SNTS');

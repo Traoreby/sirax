@@ -222,7 +222,6 @@
 .wallet-position-head p { font-size: .85rem; }
 .wallet-position-head .button { min-height: 36px; margin-block: 0; padding: 5px 10px; border-radius: 9px; font-size: .8rem; }
 .wallet-position-head .button svg { width: 14px; height: 14px; rotate: -90deg; }
-.wallet-position-head .button[aria-expanded="true"] svg { rotate: 0deg; }
 .wallet-onboarding { margin-top: 13px; }
 .wallet-onboarding summary { list-style: none; cursor: pointer; margin-top: 8px; }
 .wallet-onboarding summary::-webkit-details-marker { display: none; }
@@ -242,8 +241,45 @@
 }
 .wallet-position-tiles dt { min-width: 0; color: var(--muted); font-size: .72rem; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
 .wallet-position-tiles dd { margin: 0; color: var(--forest); font-size: .92rem; font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#wallet-position-details { padding-top: 10px; }
-#wallet-position-details p + p { margin-top: 6px; }
+.portfolio-positions-page { display: grid; gap: 16px; min-width: 0; }
+.portfolio-positions-page .wallet-heading { padding-block: 14px 0; }
+.portfolio-positions-page .wallet-card > h2 { margin-bottom: 0; }
+.portfolio-positions-page h1:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.portfolio-summary-tiles { gap: 10px; }
+.portfolio-summary-tiles > div { padding: 12px; }
+.portfolio-summary-tiles dt { font-size: .85rem; }
+.portfolio-summary-tiles dd { font-size: clamp(1rem, 2.1vw, 1.35rem); }
+.portfolio-positions-note { margin-top: 12px; font-size: .875rem; }
+.portfolio-instruments h2 { margin: 5px 0 10px; color: var(--forest); font-size: clamp(1.35rem, 2.6vw, 1.9rem); }
+.portfolio-instruments ul { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.portfolio-instruments a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
+  gap: clamp(8px, 1.3vw, 16px); padding: 10px clamp(8px, 1.8vw, 18px); min-height: 64px;
+  border: 1px solid var(--line-warm); border-radius: 13px; background: var(--paper); color: var(--forest);
+}
+.portfolio-instruments a:hover { border-color: var(--gold-icon); background: var(--green-soft); }
+.portfolio-instruments small { display: block; color: var(--muted); }
+.portfolio-instruments a > svg { width: 16px; rotate: -90deg; }
+.portfolio-instrument-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--green-soft); }
+.portfolio-instrument-icon[data-instrument="listed-bonds"] { color: var(--gold-icon); background: var(--line-warm); }
+.portfolio-instrument-icon[data-instrument="unlisted-equities"] { color: #395c72; background: #e8eff3; }
+.portfolio-instrument-icon[data-instrument="unlisted-bonds"] { color: #725141; background: #f1eae4; }
+.portfolio-instrument-icon[data-instrument="funds"] { color: #5e4d78; background: #eee9f3; }
+.portfolio-instrument-value { max-width: 25vw; overflow-wrap: anywhere; text-align: end; font-variant-numeric: tabular-nums; }
+.portfolio-positions-back { width: fit-content; margin-top: 12px; }
+.portfolio-positions-back svg { rotate: 180deg; }
+.portfolio-equity-metrics { margin: 0; }
+.portfolio-equity-metrics [data-direction="up"] { color: var(--success); }
+.portfolio-equity-metrics [data-direction="down"] { color: var(--error); }
+.portfolio-positions-empty > * + * { margin-top: 8px; }
+.portfolio-holdings-table { margin-top: 12px; }
+.portfolio-holdings-table table { min-width: 36rem; }
+.portfolio-holdings-table td { font-variant-numeric: tabular-nums; }
+.portfolio-holdings-table th a { text-decoration: underline; text-underline-offset: .18em; }
+.portfolio-holdings-table time { display: block; color: var(--muted); font-size: .8em; }
+@media (max-width: 560px) {
+  .portfolio-summary-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .wallet-settings {
   width: min(460px, calc(100% - 28px));
   max-height: calc(100dvh - 28px);

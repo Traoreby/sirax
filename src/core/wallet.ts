@@ -1,3 +1,5 @@
+import type { ListedEquityPosition } from './walletPositions';
+
 export const minimumInitialCapital = 100_000n;
 
 export function walletAmount(value: unknown, initial = false): string | null {
@@ -19,6 +21,8 @@ export type WalletSnapshot = {
   initialCapital: string;
   deposits: string;
   balance: string;
+  // Omitted until the read service can return a complete list of open positions.
+  listedEquities?: ListedEquityPosition[];
   operations: WalletOperation[];
   next: string | null;
 } | null;
