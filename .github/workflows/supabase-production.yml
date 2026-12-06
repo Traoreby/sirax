@@ -14,7 +14,7 @@ on:
         description: Autoriser explicitement une étape BRVM sur Production
         type: choice
         default: aucune
-        options: [aucune, schema, edge]
+        options: [aucune, preflight, schema, edge]
         required: true
 
 permissions:
@@ -267,7 +267,7 @@ jobs:
   brvm:
     name: Supabase BRVM — Livraison explicitement autorisée
     needs: eligibility
-    if: ${{ needs.eligibility.outputs.deploy == 'true' && github.event_name == 'workflow_dispatch' && !inputs.initialiser_production && (inputs.livraison_brvm == 'schema' || inputs.livraison_brvm == 'edge') }}
+    if: ${{ needs.eligibility.outputs.deploy == 'true' && github.event_name == 'workflow_dispatch' && !inputs.initialiser_production && (inputs.livraison_brvm == 'preflight' || inputs.livraison_brvm == 'schema' || inputs.livraison_brvm == 'edge') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -278,7 +278,14 @@ jobs:
       - name: Tester les verrous de livraison BRVM
         run: bash supabase/brvm-phase-3a/tests/workflow.sh
       - name: Installer la CLI Supabase vérifiée
+        if: ${{ inputs.livraison_brvm != 'preflight' }}
         run: bash scripts/ci/install-supabase-cli.sh
+      - name: Diagnostiquer le schéma BRVM en lecture seule
+        if: ${{ inputs.livraison_brvm == 'preflight' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: bash scripts/ci/brvm-release.sh preflight
       - name: Installer et vérifier uniquement le schéma BRVM
         if: ${{ inputs.livraison_brvm == 'schema' }}
         env:

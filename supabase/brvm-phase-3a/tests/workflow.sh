@@ -58,8 +58,37 @@ expect_rejected require_brvm_layout edge
 layout=$(jq '.[0].brvm_roles[1].login = true' <<< "$layout")
 require_brvm_layout edge
 require_brvm_layout installed
+installed_layout=$layout
 layout=$(jq '.[0].brvm_functions[0].public_execute = true' <<< "$layout")
 expect_rejected require_brvm_layout edge
+
+healthy='[{"migration_role":"postgres","server_version_num":170006,"postgres_16_or_newer":true,
+  "can_create_role":true,"can_create_schema":true,"can_access_auth":true,
+  "no_candidate_objects":true,"candidate_objects":[],"missing_auth_columns_or_privileges":[]}]'
+fixture_history='[{"version":"20261203000000"}]'
+fixture_preflight=$healthy
+brvm_read_only() {
+  case "$1" in
+    */migration-history-readonly.sql) printf '%s\n' "$fixture_history" ;;
+    */preflight-readonly.sql) printf '%s\n' "$fixture_preflight" ;;
+    */verify-installed-readonly.sql) printf '%s\n' "$installed_layout" ;;
+    *) return 2 ;;
+  esac
+}
+inspect_brvm_schema > /dev/null
+fixture_preflight=$(jq '.[0].no_candidate_objects = false | .[0].candidate_objects = ["schema sirax_brvm_admin"] |
+  .[0].unexpected = "do-not-print"' <<< "$healthy")
+if report=$( (inspect_brvm_schema) 2>&1); then
+  fail 'Le préflight a accepté une collision.'
+fi
+[[ $report == *'"candidate_objects":["schema sirax_brvm_admin"]'* && $report != *do-not-print* ]]
+fixture_preflight=$(jq '.[0].can_create_role = false' <<< "$healthy")
+expect_rejected inspect_brvm_schema
+fixture_preflight=$(jq '.[0].missing_auth_columns_or_privileges = ["sessions.factor_id"]' <<< "$healthy")
+expect_rejected inspect_brvm_schema
+expect_rejected require_clear_brvm_preflight '{"unexpected":"payload"}'
+fixture_history='[{"version":"20261207090000"}]'
+inspect_brvm_schema > /dev/null
 
 verify_target_on_push() {
   export GITHUB_EVENT_NAME=push GITHUB_REPOSITORY=Traoreby/sirax GITHUB_REF=refs/heads/main

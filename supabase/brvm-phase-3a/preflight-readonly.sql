@@ -16,19 +16,24 @@ with required_auth_columns(relation_name, column_name, needs_reference) as (
     left join pg_catalog.pg_namespace n on n.nspname = 'auth'
     left join pg_catalog.pg_class c on c.relnamespace = n.oid and c.relname = r.relation_name
     left join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = r.column_name and not a.attisdropped
+), collisions(object_name, present) as (
+    values
+        ('schema sirax_brvm_admin', to_regnamespace('sirax_brvm_admin') is not null),
+        ('role sirax_brvm_admin_api', to_regrole('sirax_brvm_admin_api') is not null),
+        ('role sirax_brvm_admin_edge', to_regrole('sirax_brvm_admin_edge') is not null),
+        ('function public.sirax_brvm_admin_command', exists (
+            select from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname = 'sirax_brvm_admin_command'
+        ))
 )
 select current_user as migration_role,
+    current_setting('server_version_num')::integer as server_version_num,
     current_setting('server_version_num')::integer >= 160000 as postgres_16_or_newer,
     (select rolcreaterole or rolsuper from pg_catalog.pg_roles where rolname = current_user) as can_create_role,
     has_database_privilege(current_database(), 'CREATE') as can_create_schema,
     has_schema_privilege('auth', 'USAGE') as can_access_auth,
-    (to_regnamespace('sirax_brvm_admin') is null
-        and to_regrole('sirax_brvm_admin_api') is null
-        and to_regrole('sirax_brvm_admin_edge') is null
-        and not exists (
-            select from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname = 'sirax_brvm_admin_command'
-        )
-    ) as no_candidate_objects,
+    (select not bool_or(present) from collisions) as no_candidate_objects,
+    (select coalesce(jsonb_agg(object_name order by object_name) filter (where present), '[]'::jsonb)
+        from collisions) as candidate_objects,
     (select coalesce(jsonb_agg(relation_name || '.' || column_name order by relation_name, column_name),
         '[]'::jsonb) from checks where not ready) as missing_auth_columns_or_privileges;

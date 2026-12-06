@@ -95,8 +95,43 @@ require_brvm_layout() {
   ' <<< "$result" > /dev/null || fail 'Les propriétaires, droits SQL ou politiques RLS BRVM sont différents des valeurs attendues.'
 }
 
+require_clear_brvm_preflight() {
+  local result=$1 details
+  details=$(jq -ce 'select(type == "array" and length == 1 and (.[0] | type == "object")) | .[0] |
+    {migration_role,server_version_num,postgres_16_or_newer,can_create_role,can_create_schema,
+     can_access_auth,no_candidate_objects,candidate_objects,missing_auth_columns_or_privileges}' <<< "$result") ||
+    fail 'Réponse du préflight BRVM illisible. Vérifier le format renvoyé par l’API de gestion.'
+  printf 'Contrôles BRVM (métadonnées SQL) : %s\n' "$details"
+  jq -e '.migration_role == "postgres" and .postgres_16_or_newer == true and
+    .can_create_role == true and .can_create_schema == true and .can_access_auth == true and
+    .no_candidate_objects == true and .candidate_objects == [] and .missing_auth_columns_or_privileges == []' \
+    <<< "$details" > /dev/null ||
+    fail 'Le contrôle préalable BRVM a échoué. Voir les métadonnées SQL ci-dessus.'
+}
+
+run_brvm_preflight() {
+  local result
+  result=$(brvm_read_only supabase/brvm-phase-3a/preflight-readonly.sql) ||
+    fail 'Impossible d’exécuter le contrôle BRVM en lecture seule via l’API de gestion.'
+  require_clear_brvm_preflight "$result"
+}
+
+inspect_brvm_schema() {
+  local history
+  history=$(brvm_read_only supabase/brvm-phase-3a/migration-history-readonly.sql)
+  jq -e 'type == "array" and all(.[]; (.version | type) == "string")' <<< "$history" > /dev/null ||
+    fail 'L’historique des migrations renvoyé par l’API de gestion est illisible.'
+  if jq -e --arg version "$BRVM_VERSION" 'any(.[]; .version == $version)' <<< "$history" > /dev/null; then
+    printf 'Version %s enregistrée. Vérification du schéma existant en lecture seule.\n' "$BRVM_VERSION"
+    require_brvm_layout installed
+  else
+    printf 'Version %s absente. Vérification des prérequis et des collisions en lecture seule.\n' "$BRVM_VERSION"
+    run_brvm_preflight
+  fi
+}
+
 apply_brvm_schema() {
-  local history plan before empty
+  local history plan empty
   supabase link --project-ref "$SUPABASE_PROJECT_REF"
   [[ -f supabase/.temp/project-ref && $(<supabase/.temp/project-ref) == "$SUPABASE_PROJECT_REF" ]] ||
     fail 'La liaison CLI Production ne correspond pas à la cible BRVM.'
@@ -110,11 +145,7 @@ apply_brvm_schema() {
   else
     [[ $? == 1 ]] || fail 'La sortie de migration list est illisible.'
   fi
-  before=$(brvm_read_only supabase/brvm-phase-3a/preflight-readonly.sql)
-  jq -e 'length == 1 and (.[0] | .migration_role == "postgres" and .postgres_16_or_newer and
-    .can_create_role and .can_create_schema and .can_access_auth and .no_candidate_objects and
-    .missing_auth_columns_or_privileges == [])' <<< "$before" > /dev/null ||
-    fail 'Le contrôle préalable BRVM a échoué.'
+  run_brvm_preflight
   plan=$(supabase db push --linked --dry-run 2>&1)
   require_brvm_only_plan "$plan"
   verify_brvm_target
@@ -177,6 +208,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   [[ -n ${SUPABASE_ACCESS_TOKEN:-} ]] || fail 'Le secret GitHub SUPABASE_ACCESS_TOKEN est requis.'
   verify_brvm_target
   case ${1:-} in
+    preflight) inspect_brvm_schema ;;
     schema)
       [[ -n ${SUPABASE_DB_PASSWORD:-} ]] || fail 'Le secret GitHub SUPABASE_DB_PASSWORD est requis.'
       apply_brvm_schema

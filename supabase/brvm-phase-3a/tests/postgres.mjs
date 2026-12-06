@@ -48,12 +48,14 @@ try {
         await db.exec(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
     }
     const preflight = await readFile(new URL('../preflight-readonly.sql', import.meta.url), 'utf8');
-    const { migration_role: migrationRole, ...preflightResult } = (await db.query(preflight)).rows[0];
-    assert.ok(migrationRole);
+    const { migration_role: migrationRole, server_version_num: postgresVersion, ...preflightResult } =
+        (await db.query(preflight)).rows[0];
+    assert.equal(migrationRole, 'postgres');
+    assert.ok(postgresVersion >= 160000);
     assert.deepEqual(preflightResult, {
         postgres_16_or_newer: true, can_create_role: true,
         can_create_schema: true, can_access_auth: true,
-        no_candidate_objects: true, missing_auth_columns_or_privileges: []
+        no_candidate_objects: true, candidate_objects: [], missing_auth_columns_or_privileges: []
     });
     const draft = await readFile(new URL('../../migrations/20261207090000_brvm_admin.sql', import.meta.url), 'utf8');
     await db.exec(draft);
@@ -89,7 +91,11 @@ try {
     `)).rows;
     assert.equal(helperAcl.length, 3);
     assert.ok(helperAcl.every(row => !row.confirmed && !row.session));
-    assert.equal((await db.query(preflight)).rows[0].no_candidate_objects, false);
+    const collision = (await db.query(preflight)).rows[0];
+    assert.equal(collision.no_candidate_objects, false);
+    assert.deepEqual(collision.candidate_objects, [
+        'role sirax_brvm_admin_api', 'role sirax_brvm_admin_edge', 'schema sirax_brvm_admin'
+    ]);
     await asRole('sirax_brvm_admin_api', async () => {
         await rejects(db.query('select id from auth.sessions'), '42501');
         const result = await db.query('select sirax_brvm_admin.valid_session($1,$2) as valid', [admin, session(admin)]);
