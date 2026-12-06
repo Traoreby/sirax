@@ -25,6 +25,8 @@ const { outputFiles } = await build({
       export * from './src/core/marketHistory';
       export * from './src/config/marketHistory';
       export * from './src/core/companyFinancials';
+      export * from './src/core/companyDocuments';
+      export * from './src/config/companyDocuments';
       export * from './src/config/companyFinancials';
       export * from './src/config/marketCompanies';
       export * from './src/web/companyRoute';
@@ -35,11 +37,33 @@ const { outputFiles } = await build({
 const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff, validateNewPassword,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount,
   filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
-  approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics } =
+  approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics,
+  companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('the Sonatel library has 14 unique original documents across all categories', () => {
+  const documents = companyDocuments('SNTS');
+  assert.equal(documents.length, 14);
+  assert.deepEqual([...new Set(documents.map(document => document.category))].sort(), [...documentCategories].sort());
+  assert.equal(new Set(documents.map(document => document.fileUrl)).size, 14);
+  assert.equal(documents[0].publishedAt, '2026-10-29');
+  assert.equal(documents[0].period, 'nineMonths');
+  assert.deepEqual(companyDocuments('UNKNOWN'), []);
+  assert.deepEqual(verifiedCompanyDocuments([
+    documents[0], { ...documents[0], id: 'duplicate', fileUrl: `${documents[0].fileUrl}#page=1` },
+    { ...documents[0], id: 'untrusted', sourceUrl: 'https://brvm.org.example.test/report.pdf' }
+  ], 'SNTS'), [documents[0]]);
+});
+
+test('document search combines accent-insensitive keywords with publication-year and reference filters', () => {
+  const documents = companyDocuments('SNTS');
+  const base = { ...emptyDocumentFilters, query: 'etats financiers 2025', category: 'financial', publicationYear: '2026', reference: '2025:year', type: 'statements' };
+  assert.deepEqual(filterCompanyDocuments(documents, base, () => '').map(document => document.id), ['statements-2025']);
+  assert.deepEqual(filterCompanyDocuments(documents, { ...base, publicationYear: '2025' }, () => ''), []);
+});
 
 test('market history adjusts SNTS prices once while preserving published prices and volumes', () => {
   const source = { name: 'Test fixture', url: 'https://example.test', permissionReference: 'fixture' };

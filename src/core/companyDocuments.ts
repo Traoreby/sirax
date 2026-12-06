@@ -41,22 +41,26 @@ export function documentReference(document: CompanyDocument) {
 
 const officialHosts = new Set(['www.brvm.org', 'brvm.org', 'bfin.brvm.org', 'sonatel.sn', 'www.sonatel.sn', 'amf-umoa.org', 'www.amf-umoa.org']);
 
+function officialFileKey(url: string) {
+  const match = /^https:\/\/([a-z0-9.-]+)(\/[^\\\s?#]*)?(?:[?#][^\s\\]*)?$/i.exec(url);
+  const host = match?.[1].toLowerCase();
+  return host && officialHosts.has(host) ? host + (match?.[2] ?? '/') : '';
+}
+
 export function verifiedCompanyDocuments(documents: readonly CompanyDocument[], symbol: string) {
   const ids = new Set<string>();
   const files = new Set<string>();
   return documents.filter(document => {
     if (document.symbol !== symbol || ids.has(document.id)) return false;
-    try {
-      const source = new URL(document.sourceUrl);
-      const file = document.fileUrl ? new URL(document.fileUrl) : source;
-      if ([source, file].some(url => url.protocol !== 'https:' || !officialHosts.has(url.hostname) || url.username || url.password || url.port)) return false;
-      // A source page may host several publications. Only the original file, or an HTML publication, identifies a duplicate URL.
-      const identity = document.fileUrl || document.format === 'HTML' ? file.origin + file.pathname : '';
-      if (identity && files.has(identity)) return false;
-      if (identity) files.add(identity);
-      ids.add(document.id);
-      return true;
-    } catch { return false; }
+    const source = officialFileKey(document.sourceUrl);
+    const file = document.fileUrl ? officialFileKey(document.fileUrl) : source;
+    if (!source || !file) return false;
+    // A source page may host several publications. Only the original file, or an HTML publication, identifies a duplicate URL.
+    const identity = document.fileUrl || document.format === 'HTML' ? file : '';
+    if (identity && files.has(identity)) return false;
+    if (identity) files.add(identity);
+    ids.add(document.id);
+    return true;
   }).sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') || a.id.localeCompare(b.id));
 }
 

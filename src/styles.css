@@ -343,7 +343,35 @@
 .company-quote-list > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; border-bottom: 1px solid var(--line-warm); }
 .company-quote-list dd { margin: 0; }
 .sonatel-grid { display: grid; gap: 13px; }
-.sonatel-overview, .sonatel-documents { width: min(100%, 760px); }
+.sonatel-overview { width: min(100%, 760px); }
+.documents-library { min-width: 0; }
+.documents-company { font-weight: 650; color: var(--green); }
+.documents-summary { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-block: 12px; border-block: 1px solid var(--line-warm); }
+.documents-summary dt { font-size: .83rem; }
+.documents-summary dd { margin: 0; font-weight: 700; }
+.documents-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.documents-filters .full { grid-column: 1 / -1; }
+.documents-results { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-block: 8px; font-size: .88rem; }
+.documents-external { font-size: .84rem; }
+.documents-list { border-top: 1px solid var(--line-warm); list-style: none; margin: 12px 0 0; padding: 0; }
+.document-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding-block: 12px; border-bottom: 1px solid var(--line-warm); }
+.document-format { display: grid; place-items: center; min-width: 40px; padding: 5px; border-radius: 8px; background: var(--green-soft); color: var(--forest); font-size: .67rem; font-weight: 700; }
+.document-format svg { width: 16px; height: 16px; }
+.sonatel-grid .document-row h3 { margin: 3px 0; }
+.document-meta { font-size: .81rem; line-height: 1.4; }
+.document-content .document-meta + .document-meta { margin-top: 3px; }
+.document-actions { display: grid; justify-items: start; gap: 5px; }
+.documents-library .document-actions a { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.document-consult svg { width: 13px; height: 13px; }
+.documents-empty { padding: 10px; border: 1px solid var(--line-warm); border-radius: 8px; }
+@media (max-width: 830px) {
+  .documents-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .document-row { grid-template-columns: auto minmax(0, 1fr); }
+  .document-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+}
+@media (max-width: 390px) {
+  .documents-filters { grid-template-columns: minmax(0, 1fr); }
+}
 .sonatel-grid .company-card h3 { margin-block: 16px 6px; }
 .sonatel-grid .sonatel-overview h3:first-of-type { margin-top: 0; }
 .sonatel-company-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0; padding-block: 9px; border-block: 1px solid var(--line-warm); }

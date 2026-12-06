@@ -9,6 +9,7 @@ import { companyLoginPath, rememberSonatelAnchor, sonatelAnchor, sonatelSectionI
 import { Button, ButtonLink, Icon } from './shared';
 import { CompanyFinancials } from './companyFinancials';
 import { CompanyMarketHistory } from './companyMarketHistory';
+import { CompanyDocuments } from './companyDocuments';
 import { Notice } from './fields';
 import { WalletLayout } from './walletLayout';
 import type { LocaleProps } from './types';
@@ -30,8 +31,6 @@ const messages = {
     overview: 'Présentation générale', founded: 'Création', origin: 'Pays d’origine', sector: 'Secteur',
     businessHistory: 'Historique et développement', presence: 'Implantation et filiales', services: 'Activités et services', businessSource: 'Orange Business Sénégal',
     quotesUnavailable: 'Cotations indisponibles', quoteStatus: 'En attente d’une source de cotations autorisée.',
-    reports: 'Consulter les rapports sur le site de la BRVM',
-    reportsInfo: 'La BRVM publie les états financiers, les rapports d’activité et les communiqués de Sonatel.',
     split: 'Fractionnement', splitRatio: 'actions nouvelles pour une ancienne', splitSource: 'Avis de fractionnement · BRVM',
     metric: 'Indicateur',
     profileSource: 'Fiche de l’émetteur · BRVM', officialWebsite: 'Présentation du groupe', corporateHistory: 'Historique de l’entreprise',
@@ -55,8 +54,6 @@ const messages = {
     overview: 'At a glance', founded: 'Founded', origin: 'Country of origin', sector: 'Sector',
     businessHistory: 'History and development', presence: 'Markets and subsidiaries', services: 'Activities and services', businessSource: 'Orange Business Senegal',
     quotesUnavailable: 'Quotes unavailable', quoteStatus: 'Awaiting an authorised source of market quotes.',
-    reports: 'View reports on the BRVM website',
-    reportsInfo: 'The BRVM publishes Sonatel’s financial statements, activity reports and announcements.',
     split: 'Share split', splitRatio: 'new shares for each old share', splitSource: 'Share split notice · BRVM',
     metric: 'Metric',
     profileSource: 'BRVM issuer profile', officialWebsite: 'Company overview', corporateHistory: 'Company history',
@@ -169,7 +166,7 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
       {activeSection === '#company-overview' && <SonatelOverview lang={lang} profile={profile} />}
       {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} />}
       {activeSection === '#company-financials' && <CompanyFinancials key={profile.symbol} lang={lang} symbol={profile.symbol} />}
-      {activeSection === '#company-documents' && <SonatelDocuments lang={lang} reportsUrl={profile.sources.reports} />}
+      {activeSection === '#company-documents' && <CompanyDocuments key={profile.symbol} lang={lang} symbol={profile.symbol} company={profile.name} archive={profile.sources.reports} />}
     </div>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
@@ -229,15 +226,6 @@ function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfil
     </section>
     <SonatelMarketDetails lang={lang} symbol={profile.symbol} />
   </>;
-}
-
-function SonatelDocuments({ lang, reportsUrl }: LocaleProps & { reportsUrl: string }) {
-  const m = messages[lang];
-  return <section className="wallet-card company-card sonatel-documents" aria-labelledby="company-documents">
-    <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
-    <p>{m.reportsInfo}</p>
-    <a className="market-company-link" href={reportsUrl}>{m.reports}</a>
-  </section>;
 }
 
 function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
