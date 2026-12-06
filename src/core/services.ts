@@ -33,7 +33,7 @@ export interface AccountServices {
   readonly profile?: ProfileServices;
   signedIn(): Promise<boolean>;
   signInWithPassword(email: string, password: string): Promise<void>;
-  registerWithPassword(email: string, password: string, redirectTo: string): Promise<boolean>;
+  registerWithPassword(email: string, password: string, redirectTo: string, fullName: string): Promise<boolean>;
   resendConfirmation(email: string, redirectTo: string): Promise<void>;
   sendPasswordReset(email: string, redirectTo: string): Promise<void>;
   recoveryPending(): Promise<boolean>;

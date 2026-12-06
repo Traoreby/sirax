@@ -23,6 +23,7 @@ const { outputFiles } = await build({
       export * from './src/core/walletPositions';
       export * from './src/web/portfolioRoute';
       export * from './src/core/password';
+      export * from './src/core/accountProfile';
       export * from './src/core/market';
       export * from './src/core/marketHistory';
       export * from './src/config/marketHistory';
@@ -41,11 +42,18 @@ const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthC
   filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
   approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics,
   companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments,
-  listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash, walletReport, walletNetContributions } =
+  listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash, walletReport, walletNetContributions, normalizeFullName } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('signup name validation trims the edges and accepts composed and international names', () => {
+  assert.equal(normalizeFullName('  Aïssata N’Diaye-Diop  '), 'Aïssata N’Diaye-Diop');
+  assert.equal(normalizeFullName(' 李小龙 '), '李小龙');
+  assert.equal(normalizeFullName('  \u00a0 '), null);
+  assert.equal(normalizeFullName('  123 --  '), null);
+});
 
 test('wallet report fragments preserve order history and open cash movements in performance', () => {
   assert.equal(walletReport('#history'), 'history');
@@ -272,6 +280,9 @@ test('account forms render a localized link to the alternate page below the form
       assert.match(label, lang === 'fr' ? /^Afficher / : /^Show /);
     }
     assert.equal(html.includes('mode=forgot'), !register);
+    assert.equal(html.includes('mode=resend'), register);
+    const fieldNames = [...html.matchAll(/<input[^>]+name="([^"]+)"/g)].map(([, name]) => name);
+    assert.deepEqual(fieldNames, register ? ['fullName', 'email', 'password', 'confirmation'] : ['email', 'password']);
     assert.doesNotMatch(html, /one-time-code/);
   }
   const transfer = module.exports.render('en', 'login', 'transfer');

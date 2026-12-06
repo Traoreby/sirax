@@ -227,9 +227,9 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
         if (!data?.session) throw new AccountError(401, 'invalid_credentials');
         clearRecovery();
       },
-      async registerWithPassword(email, password, redirectTo) {
+      async registerWithPassword(email, password, redirectTo, fullName) {
         const data = await authRequest('/auth/v1/signup', () => client.auth.signUp({
-          email, password, options: { emailRedirectTo: redirectTo }
+          email, password, options: { emailRedirectTo: redirectTo, data: { full_name: fullName } }
         }), true);
         if (data?.session) clearRecovery();
         return !!data?.session;

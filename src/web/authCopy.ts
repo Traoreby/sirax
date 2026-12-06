@@ -2,6 +2,7 @@ import { maximumPasswordBytes, minimumPasswordLength } from '../core/password';
 
 export const authCopy = {
   fr: {
+    fullName: 'Nom complet', nameInvalid: 'Saisissez votre nom complet.',
     password: 'Mot de passe',
     newPassword: 'Nouveau mot de passe',
     confirmPassword: 'Confirmer le mot de passe',
@@ -23,6 +24,8 @@ export const authCopy = {
     resend: 'Renvoyer le lien de confirmation',
     resendIntro: 'Renseignez l’adresse utilisée lors de votre inscription.',
     confirmationRequested: 'Si une confirmation est encore nécessaire, un nouveau lien vous sera envoyé.',
+    resendAccepted: 'Votre demande de renvoi a été acceptée. Consultez votre boîte e-mail et vos courriers indésirables.',
+    resendFailed: 'Le lien de confirmation n’a pas pu être renvoyé. Réessayez plus tard.',
     invalidCredentials: 'Adresse e-mail ou mot de passe incorrect.',
     unconfirmed: 'Confirmez votre adresse e-mail avant de vous connecter.',
     weakPassword: 'Ce mot de passe ne respecte pas les critères de sécurité. Choisissez-en un autre.',
@@ -32,6 +35,7 @@ export const authCopy = {
     retryIn: (seconds: number) => `Réessayez dans ${seconds} s.`
   },
   en: {
+    fullName: 'Full name', nameInvalid: 'Enter your full name.',
     password: 'Password',
     newPassword: 'New password',
     confirmPassword: 'Confirm password',
@@ -53,6 +57,8 @@ export const authCopy = {
     resend: 'Resend confirmation link',
     resendIntro: 'Enter the address you used to sign up.',
     confirmationRequested: 'If confirmation is still required, you will receive a new link.',
+    resendAccepted: 'Your resend request was accepted. Check your inbox and spam folder.',
+    resendFailed: 'The confirmation link could not be resent. Please try again later.',
     invalidCredentials: 'Incorrect email address or password.',
     unconfirmed: 'Confirm your email address before signing in.',
     weakPassword: 'This password does not meet the security requirements. Choose another one.',
