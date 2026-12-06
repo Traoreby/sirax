@@ -48,12 +48,23 @@ try {
         await db.exec(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
     }
     const preflight = await readFile(new URL('../preflight-readonly.sql', import.meta.url), 'utf8');
-    const { migration_role: migrationRole, server_version_num: postgresVersion, ...preflightResult } =
-        (await db.query(preflight)).rows[0];
+    await db.exec(`
+        create role supabase_read_only_user;
+        grant usage on schema auth to supabase_read_only_user;
+        grant select on all tables in schema auth to supabase_read_only_user;
+    `);
+    const { query_role: queryRole, migration_role: migrationRole, server_version_num: postgresVersion, ...preflightResult } =
+        await asRole('supabase_read_only_user', async () => {
+            const ambient = (await db.query(`select has_column_privilege(current_user, 'auth.users', 'id', 'REFERENCES')
+                as can_reference_user_id, (select rolcreaterole from pg_roles where rolname = current_user) as can_create_role`)).rows[0];
+            assert.deepEqual(ambient, { can_reference_user_id: false, can_create_role: false });
+            return (await db.query(preflight)).rows[0];
+        });
+    assert.equal(queryRole, 'supabase_read_only_user');
     assert.equal(migrationRole, 'postgres');
     assert.ok(postgresVersion >= 160000);
     assert.deepEqual(preflightResult, {
-        postgres_16_or_newer: true, can_create_role: true,
+        migration_role_can_login: true, postgres_16_or_newer: true, can_create_role: true,
         can_create_schema: true, can_access_auth: true,
         no_candidate_objects: true, candidate_objects: [], missing_auth_columns_or_privileges: []
     });

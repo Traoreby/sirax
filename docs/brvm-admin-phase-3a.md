@@ -16,6 +16,8 @@ La migration versionnée est dans `supabase/migrations/` et la fonction dans `su
 
 ### Installation contrôlée sur Production
 
+Dans le préflight, `query_role` désigne le compte de lecture de l’API de gestion. Les privilèges affichés sont ceux de `migration_role`, le rôle `postgres` utilisé par la CLI liée. Les contrôles interrogent ses droits effectifs dans les catalogues PostgreSQL sans changer de rôle ni accorder de privilèges.
+
 Pour diagnostiquer un blocage, lancer le workflow sur `main` avec `livraison_brvm=preflight` et `initialiser_production=false`. Cette action utilise uniquement l’API de gestion en lecture seule. Elle consulte l’historique et contrôle le schéma installé ou les prérequis d’installation selon que la version est enregistrée ou absente. Le journal indique notamment le rôle SQL, la version PostgreSQL, les privilèges, les objets en collision et les colonnes Auth indisponibles. En cas de collision avec une version absente, examiner l’installation existante avant toute action sur l’historique.
 
 1. Dans l’environnement GitHub `production`, conserver `SUPABASE_ACCESS_TOKEN` et `SUPABASE_DB_PASSWORD`. Vérifier avant la livraison que le responsable dispose d’un canal sécurisé pour configurer ensuite le rôle Edge et les secrets Supabase. Les identifiants du rôle Edge ne sont jamais transmis à GitHub Actions.

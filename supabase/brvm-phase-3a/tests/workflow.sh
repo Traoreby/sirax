@@ -62,7 +62,8 @@ installed_layout=$layout
 layout=$(jq '.[0].brvm_functions[0].public_execute = true' <<< "$layout")
 expect_rejected require_brvm_layout edge
 
-healthy='[{"migration_role":"postgres","server_version_num":170006,"postgres_16_or_newer":true,
+healthy='[{"query_role":"supabase_read_only_user","migration_role":"postgres","migration_role_can_login":true,
+  "server_version_num":170012,"postgres_16_or_newer":true,
   "can_create_role":true,"can_create_schema":true,"can_access_auth":true,
   "no_candidate_objects":true,"candidate_objects":[],"missing_auth_columns_or_privileges":[]}]'
 fixture_history='[{"version":"20261203000000"}]'
@@ -83,6 +84,8 @@ if report=$( (inspect_brvm_schema) 2>&1); then
 fi
 [[ $report == *'"candidate_objects":["schema sirax_brvm_admin"]'* && $report != *do-not-print* ]]
 fixture_preflight=$(jq '.[0].can_create_role = false' <<< "$healthy")
+expect_rejected inspect_brvm_schema
+fixture_preflight=$(jq '.[0].migration_role_can_login = false' <<< "$healthy")
 expect_rejected inspect_brvm_schema
 fixture_preflight=$(jq '.[0].missing_auth_columns_or_privileges = ["sessions.factor_id"]' <<< "$healthy")
 expect_rejected inspect_brvm_schema

@@ -98,11 +98,11 @@ require_brvm_layout() {
 require_clear_brvm_preflight() {
   local result=$1 details
   details=$(jq -ce 'select(type == "array" and length == 1 and (.[0] | type == "object")) | .[0] |
-    {migration_role,server_version_num,postgres_16_or_newer,can_create_role,can_create_schema,
+    {query_role,migration_role,migration_role_can_login,server_version_num,postgres_16_or_newer,can_create_role,can_create_schema,
      can_access_auth,no_candidate_objects,candidate_objects,missing_auth_columns_or_privileges}' <<< "$result") ||
     fail 'Réponse du préflight BRVM illisible. Vérifier le format renvoyé par l’API de gestion.'
   printf 'Contrôles BRVM (métadonnées SQL) : %s\n' "$details"
-  jq -e '.migration_role == "postgres" and .postgres_16_or_newer == true and
+  jq -e '.migration_role == "postgres" and .migration_role_can_login == true and .postgres_16_or_newer == true and
     .can_create_role == true and .can_create_schema == true and .can_access_auth == true and
     .no_candidate_objects == true and .candidate_objects == [] and .missing_auth_columns_or_privileges == []' \
     <<< "$details" > /dev/null ||
