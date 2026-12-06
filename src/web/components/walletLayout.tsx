@@ -40,7 +40,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   const m = labels[lang];
   const [hash, setHash] = useState('');
   useEffect(() => {
-    if (page !== 'wallet') return;
+    if (page === 'market') return;
     function readHash() { setHash(window.location.hash); }
     readHash();
     window.addEventListener('hashchange', readHash);
@@ -48,7 +48,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   }, [page]);
   const section = page !== 'wallet' ? 'market' : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
   const alternate = lang === 'fr' ? 'en' : 'fr';
-  const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol)
+  const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, hash)
     : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? '#' + section : '');
 
   function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {

@@ -7,7 +7,7 @@ import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
 import { accountPath, restoreAccountFlow } from '../accountFlow';
 import type { AccountFlow } from '../accountFlow';
-import { companyUrl, restoreCompanySymbol } from '../companyRoute';
+import { companyUrl, consumeSonatelAnchor, restoreCompanySymbol } from '../companyRoute';
 import { readAuthCallbackError } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
@@ -23,7 +23,8 @@ import type { LocaleProps } from './types';
 const currencies = transferCurrencies(corridors, tariffCorridors);
 
 function accountDestination(lang: LocaleProps['lang'], flow: AccountFlow, symbol?: string) {
-  return flow === 'company' ? companyUrl(lang, symbol) : url(lang, flow === 'transfer' ? 'request' : flow);
+  return flow === 'company' ? companyUrl(lang, symbol, symbol === 'SNTS' ? consumeSonatelAnchor() : '')
+    : url(lang, flow === 'transfer' ? 'request' : flow);
 }
 
 export function Account({ lang, page, account }: LocaleProps & { page: 'request' | 'login' | 'register'; account?: AccountServices }) {

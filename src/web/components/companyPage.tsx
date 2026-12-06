@@ -5,7 +5,7 @@ import type { CompanyProfile } from '../../config/marketCompanies';
 import { sonatelContent } from '../../config/sonatelContent';
 import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
-import { companyLoginPath } from '../companyRoute';
+import { companyLoginPath, rememberSonatelAnchor, sonatelAnchor, sonatelSectionIds } from '../companyRoute';
 import { Button, ButtonLink, Icon } from './shared';
 import { Notice } from './fields';
 import { WalletLayout } from './walletLayout';
@@ -26,9 +26,10 @@ const messages = {
     metric: 'Indicateur', revenue: 'Chiffre d’affaires', netIncome: 'Résultat net', operatingIncome: 'Résultat d’exploitation',
     ebitdaal: 'EBITDA après loyers (EBITDAAL)', capex: 'Investissements (CAPEX)',
     asOf: 'Période close le', published: 'Publié le', statements: 'États financiers IFRS · BRVM', release: 'Communiqué du Groupe Sonatel',
-    interimSource: 'Rapport d’activité · BRVM', annualComparison: 'Évolution annuelle',
+    interimSource: 'Rapport d’activité · BRVM', change: 'Évolution',
+    changeNote: 'Le chiffre d’affaires et le résultat net reprennent les variations publiées par Sonatel. Les autres variations sont calculées sur les montants affichés.',
     dividend: 'Dividende net par action', fiscalYear: 'Exercice', perShare: 'FCFA par action', payment: 'Mis en paiement le',
-    dividendSource: 'Avis de dividende · BRVM', preSplit: 'Montant par action avant le fractionnement d’octobre 2026.',
+    dividendSource: 'Avis de dividende · BRVM', preSplit: 'Montant net pour une action ancienne. Fractionnement le',
     profileSource: 'Fiche de l’émetteur · BRVM', officialWebsite: 'Présentation du groupe', corporateHistory: 'Historique de l’entreprise',
     listing: 'Introduction à la BRVM', share: 'Action cotée à la BRVM sous le symbole',
     coming: 'Simulation d’achat à venir',
@@ -49,9 +50,10 @@ const messages = {
     metric: 'Metric', revenue: 'Revenue', netIncome: 'Net income', operatingIncome: 'Operating income',
     ebitdaal: 'EBITDA after leases (EBITDAAL)', capex: 'Capital expenditure (CAPEX)',
     asOf: 'Period ended', published: 'Published on', statements: 'IFRS financial statements · BRVM', release: 'Sonatel Group release',
-    interimSource: 'Activity report · BRVM', annualComparison: 'Annual comparison',
+    interimSource: 'Activity report · BRVM', change: 'Change',
+    changeNote: 'Revenue and net income changes are as reported by Sonatel. The other changes are calculated from the displayed amounts.',
     dividend: 'Net dividend per share', fiscalYear: 'Fiscal year', perShare: 'XOF per share', payment: 'Payment date',
-    dividendSource: 'Dividend notice · BRVM', preSplit: 'Per-share amount before the October 2026 share split.',
+    dividendSource: 'Dividend notice · BRVM', preSplit: 'Net amount for one pre-split share. Share split on',
     profileSource: 'BRVM issuer profile', officialWebsite: 'Company overview', corporateHistory: 'Company history',
     listing: 'BRVM listing date', share: 'Share listed on the BRVM under the symbol',
     coming: 'Purchase simulation coming later',
@@ -60,10 +62,10 @@ const messages = {
   }
 } as const;
 
-const sonatelSections = [
-  ['company-overview', 'presentation'], ['company-quotes', 'quotes'],
-  ['company-financials', 'finances'], ['company-documents', 'documents']
-] as const;
+const sonatelSectionLabels = {
+  'company-overview': 'presentation', 'company-quotes': 'quotes',
+  'company-financials': 'finances', 'company-documents': 'documents'
+} as const;
 
 type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile };
 
@@ -88,7 +90,10 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
     account.signedIn().then(signedIn => {
       if (!active) return;
       if (signedIn) setState({ status: 'ready', profile: requested });
-      else window.location.replace(companyLoginPath(lang, requested?.symbol));
+      else {
+        rememberSonatelAnchor(requested?.symbol === 'SNTS' ? window.location.hash : '');
+        window.location.replace(companyLoginPath(lang, requested?.symbol));
+      }
     }).catch(() => { if (active) setState({ status: 'error' }); });
     return () => { active = false; unsubscribe?.(); };
   }, [account, wallet, lang, revision]);
@@ -138,17 +143,29 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
 function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
   const m = messages[lang];
   const { split } = sonatelContent;
+  const [anchor, setAnchor] = useState('');
 
   useEffect(() => {
-    const target = window.location.hash.slice(1);
-    if (target === 'company-history' || sonatelSections.some(([id]) => id === target)) {
-      document.getElementById(target)?.scrollIntoView();
+    function followAnchor() {
+      const fragment = sonatelAnchor(window.location.hash);
+      setAnchor(fragment);
+      if (!fragment) return;
+      const heading = document.getElementById(fragment.slice(1));
+      heading?.focus({ preventScroll: true });
     }
+    followAnchor();
+    // A direct link can arrive before the authenticated content is mounted.
+    const fragment = sonatelAnchor(window.location.hash);
+    if (fragment) document.getElementById(fragment.slice(1))?.scrollIntoView({ behavior: 'instant' });
+    window.addEventListener('hashchange', followAnchor);
+    return () => window.removeEventListener('hashchange', followAnchor);
   }, []);
 
+  const activeSection = anchor === '#company-history' ? '#company-quotes' : anchor;
   return <>
     <nav className="company-shortcuts" aria-label={m.navigation}>
-      {sonatelSections.map(([id, label]) => <a key={id} href={'#' + id}>{m[label]}</a>)}
+      {sonatelSectionIds.map(id => <a key={id} href={'#' + id}
+        aria-current={activeSection === '#' + id ? 'location' : undefined}>{m[sonatelSectionLabels[id]]}</a>)}
     </nav>
     <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
     <div className="company-grid sonatel-grid">
@@ -206,48 +223,47 @@ function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
 
 function SonatelFinancials({ lang }: LocaleProps) {
   const m = messages[lang];
-  const { annual, interim, dividend } = sonatelContent;
+  const { annual, interim, dividend, split } = sonatelContent;
+  const [previous, current] = annual.periods;
   const annualMetrics = ['revenue', 'netIncome', 'operatingIncome', 'ebitdaal', 'capex'] as const;
   const interimMetrics = ['revenue', 'netIncome', 'ebitdaal'] as const;
   const amount = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
-  const percent = new Intl.NumberFormat(lang, { style: 'percent', signDisplay: 'always', maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(lang, { style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const publishedChanges = { revenue: annual.revenueChange / 100, netIncome: annual.netIncomeChange / 100 };
 
   return <div className="sonatel-financials">
     <h3 id="sonatel-annual">{m.annual}</h3>
     <p>{m.unit} · {m.published} <ReferenceDate lang={lang} date={annual.publishedAt} /></p>
-    <table className="sonatel-annual-table" aria-labelledby="sonatel-annual">
-      <thead><tr><th scope="col">{m.metric}</th>{annual.periods.map(period => <th key={period.year} scope="col">{period.year}</th>)}</tr></thead>
-      <tbody>{annualMetrics.map(metric => <tr key={metric}>
-        <th scope="row">{m[metric]}</th>
-        {annual.periods.map(period => <td key={period.year}>{amount.format(period[metric])}</td>)}
-      </tr>)}</tbody>
+    <table className="sonatel-annual-table" aria-labelledby="sonatel-annual" aria-describedby="sonatel-change-note">
+      <thead><tr><th scope="col">{m.metric}</th><th scope="col">{previous.year}</th><th scope="col">{current.year}</th><th scope="col">{m.change}</th></tr></thead>
+      <tbody>{annualMetrics.map(metric => {
+        const change = metric === 'revenue' || metric === 'netIncome' ? publishedChanges[metric]
+          : (current[metric] - previous[metric]) / previous[metric];
+        return <tr key={metric}>
+          <th scope="row">{m[metric]}</th>
+          <td>{amount.format(previous[metric])}</td>
+          <td>{amount.format(current[metric])}</td>
+          <td className="sonatel-annual-change">{percent.format(change)}</td>
+        </tr>;
+      })}</tbody>
     </table>
+    <p className="sonatel-change-note" id="sonatel-change-note">{m.changeNote}</p>
     <div className="company-sources">
       <a className="market-company-link" href={annual.statements}>{m.statements}</a>
       <a className="market-company-link" href={annual.release}>{m.release}</a>
     </div>
-    <h3>{m.annualComparison} · 2024–2025</h3>
-    {(['revenue', 'netIncome'] as const).map(metric => {
-      const max = Math.max(...annual.periods.map(period => period[metric]));
-      const change = metric === 'revenue' ? annual.revenueChange : annual.netIncomeChange;
-      return <figure key={metric} className="sonatel-finance-chart">
-        <figcaption><strong>{m[metric]}</strong> · {percent.format(change / 100)}</figcaption>
-        {annual.periods.map(period => <div className="sonatel-chart-row" key={period.year}>
-          <span>{period.year}</span><span className="sonatel-chart-track" aria-hidden="true">
-            <span style={{ width: `${100 * period[metric] / max}%` }} />
-          </span><strong>{amount.format(period[metric])} {m.unit}</strong>
-        </div>)}
-      </figure>;
-    })}
     <h3>{m.interim}</h3>
     <p>{m.asOf} <ReferenceDate lang={lang} date={interim.periodEnd} /> · {m.published} <ReferenceDate lang={lang} date={interim.publishedAt} /></p>
     <dl className="company-quote-list sonatel-interim">
       {interimMetrics.map(metric => <div key={metric}><dt>{m[metric]}</dt><dd>{amount.format(interim[metric])} {m.unit}</dd></div>)}
     </dl>
     <a className="market-company-link" href={interim.source}>{m.interimSource}</a>
-    <h3>{m.dividend} · {m.fiscalYear} {dividend.year}</h3>
-    <p><strong>{amount.format(dividend.netPerShare)} {m.perShare}</strong> · {m.payment} <ReferenceDate lang={lang} date={dividend.paymentDate} /></p>
-    <p>{m.preSplit}</p>
-    <a className="market-company-link" href={dividend.source}>{m.dividendSource} · <ReferenceDate lang={lang} date={dividend.announcedAt} /></a>
+    <div className="sonatel-dividend">
+      <h3>{m.dividend}</h3>
+      <p className="sonatel-dividend-amount"><strong>{amount.format(dividend.netPerShare)}</strong> {m.perShare}</p>
+      <p><strong>{m.fiscalYear} {dividend.year}</strong> · {m.payment} <ReferenceDate lang={lang} date={dividend.paymentDate} /></p>
+      <p>{m.preSplit} <ReferenceDate lang={lang} date={split.date} /> · {split.ratio} {m.splitRatio}.</p>
+      <a className="market-company-link" href={dividend.source}>{m.dividendSource} · <ReferenceDate lang={lang} date={dividend.announcedAt} /></a>
+    </div>
   </div>;
 }

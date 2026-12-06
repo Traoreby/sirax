@@ -282,6 +282,9 @@ test('verified issuer profiles can appear without quotes and preserve any existi
   const quoted = { symbol: 'SNTS', name: 'Sonatel', sector: null, quote: { price: 100 } };
   assert.deepEqual(companyCatalogue([quoted]), [quoted]);
   assert.equal(companyUrl('fr', 'SNTS'), '/fr/portefeuille/marche/societe/?symbol=SNTS');
+  assert.equal(companyUrl('en', 'SNTS', '#company-financials'), '/en/portfolio/market/company/?symbol=SNTS#company-financials');
+  assert.equal(companyUrl('en', 'SNTS', '#company-history'), '/en/portfolio/market/company/?symbol=SNTS#company-history');
+  assert.equal(companyUrl('en', 'SNTS', '#unknown'), '/en/portfolio/market/company/?symbol=SNTS');
   assert.equal(companyUrl('en', 'https://example.test'), '/en/portfolio/market/');
   assert.equal(companyLoginPath('en', 'SNTS'), '/en/sign-in/?flow=company&symbol=SNTS');
 });

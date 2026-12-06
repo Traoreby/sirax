@@ -326,6 +326,10 @@
 .company-shortcuts { display: flex; flex-wrap: wrap; gap: 4px 17px; border-bottom: 1px solid var(--line-warm); }
 .company-shortcuts a { padding-block: 7px; color: var(--green); font-size: .88rem; font-weight: 650; }
 .company-shortcuts a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.company-shortcuts a[aria-current="location"] { text-decoration: underline solid var(--focus) 2px; text-underline-offset: .25em; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.sonatel-grid) { scroll-behavior: smooth; }
+}
 .company-quote-status { margin: 0; }
 .company-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .company-card h2[id] { scroll-margin-block-start: 16px; }
@@ -342,20 +346,21 @@
 .company-quote-list dd { margin: 0; }
 .sonatel-share-history { margin-top: 16px; }
 .sonatel-share-history h3 { margin-bottom: 6px; scroll-margin-block-start: 16px; }
-.sonatel-grid { align-items: start; }
+.sonatel-grid { grid-template-columns: minmax(0, 1fr); }
 .sonatel-grid .company-card h3 { margin-block: 16px 6px; }
 .sonatel-quote-note { margin-block: 12px 6px; }
-.sonatel-annual-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .92rem; }
-.sonatel-annual-table :is(th, td) { padding: 6px 5px; border-bottom: 1px solid var(--line-warm); }
-.sonatel-annual-table th[scope="row"], .sonatel-annual-table th:first-child { text-align: left; }
+.sonatel-annual-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: clamp(.76rem, 2.9vw, .92rem); font-variant-numeric: tabular-nums; }
+.sonatel-annual-table :is(th, td) { padding: 8px clamp(3px, 1vw, 12px); border-bottom: 1px solid var(--line-warm); }
+.sonatel-annual-table thead { background: var(--green-soft); }
+.sonatel-annual-table th:first-child { text-align: left; overflow-wrap: anywhere; }
 .sonatel-annual-table :is(td, th:not(:first-child)) { text-align: right; white-space: nowrap; }
-.sonatel-finance-chart { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--gold-tint); font-size: .86rem; }
-.sonatel-chart-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-block-start: 5px; }
-.sonatel-chart-track, .sonatel-chart-track > span { display: block; height: 6px; border-radius: 4px; }
-.sonatel-chart-track { background: var(--line-warm); }
-.sonatel-chart-track > span { background: var(--green); }
+.sonatel-annual-change { font-weight: 650; }
+.sonatel-change-note { margin-top: 8px; font-size: .86rem; }
 .sonatel-interim { margin-top: 8px; }
 .sonatel-interim dd { text-align: right; }
+.sonatel-dividend { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line-warm); border-radius: 10px; }
+.sonatel-grid .sonatel-dividend h3 { margin-top: 0; }
+.sonatel-dividend-amount strong { color: var(--forest); font-size: 1.65rem; font-variant-numeric: tabular-nums; }
 .company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
 @media (max-width: 840px) {
   .company-grid { grid-template-columns: minmax(0, 1fr); }
