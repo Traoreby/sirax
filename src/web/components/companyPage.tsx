@@ -141,10 +141,6 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
         {profile && <span className="company-symbol" aria-hidden="true">{profile.symbol}</span>}
         <div>
           <h1>{profile?.name ?? copy[lang].company}</h1>
-          {profile && <>
-            <p>{profile.legalName}</p>
-            <p className="company-identity">{profile.symbol} · {profile.sector[lang]} · {profile.country[lang]}</p>
-          </>}
         </div>
         <ButtonLink lang={lang} page="wallet" kind="outline" icon="diagonal">{m.portfolio}</ButtonLink>
       </section>
@@ -164,89 +160,102 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
 
 function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
   const m = messages[lang];
-  const [anchor, setAnchor] = useState('');
+  const [anchor, setAnchor] = useState(() => sonatelAnchor(typeof window === 'undefined' ? '' : window.location.hash));
 
   useEffect(() => {
-    function followAnchor() {
-      const fragment = sonatelAnchor(window.location.hash);
-      setAnchor(fragment);
-      if (!fragment) return;
-      const heading = document.getElementById(fragment.slice(1));
-      heading?.focus({ preventScroll: true });
-    }
-    followAnchor();
-    // A direct link can arrive before the authenticated content is mounted.
-    const fragment = sonatelAnchor(window.location.hash);
-    if (fragment) document.getElementById(fragment.slice(1))?.scrollIntoView({ behavior: 'instant' });
-    window.addEventListener('hashchange', followAnchor);
-    return () => window.removeEventListener('hashchange', followAnchor);
+    const readAnchor = () => setAnchor(sonatelAnchor(window.location.hash));
+    readAnchor();
+    window.addEventListener('hashchange', readAnchor);
+    return () => window.removeEventListener('hashchange', readAnchor);
   }, []);
 
-  const activeSection = anchor === '#company-history' ? '#company-quotes' : anchor;
+  useEffect(() => {
+    if (!anchor) return;
+    const heading = document.getElementById(anchor.slice(1));
+    heading?.focus({ preventScroll: true });
+    if (anchor === '#company-history') heading?.scrollIntoView();
+    else document.getElementById('company-sections')?.scrollIntoView({ block: 'nearest' });
+  }, [anchor]);
+
+  const activeSection = anchor === '#company-history' ? '#company-quotes' : anchor || '#company-overview';
   return <>
-    <nav className="company-shortcuts" aria-label={m.navigation}>
+    <nav className="company-shortcuts" id="company-sections" aria-label={m.navigation}>
       {sonatelSectionIds.map(id => <a key={id} href={'#' + id}
         aria-current={activeSection === '#' + id ? 'location' : undefined}>{m[sonatelSectionLabels[id]]}</a>)}
     </nav>
-    <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
-    <div className="company-grid sonatel-grid">
-      <section className="wallet-card company-card sonatel-overview" aria-labelledby="company-overview">
-        <h2 id="company-overview" tabIndex={-1}>{m.presentation}</h2>
-        <h3>{m.overview}</h3>
-        <p><strong>{profile.legalName}</strong></p>
-        <dl className="sonatel-company-facts">
-          <div><dt>{m.founded}</dt><dd>{profile.foundedYear}</dd></div>
-          <div><dt>{m.origin}</dt><dd>{profile.country[lang]}</dd></div>
-          <div><dt>{m.sector}</dt><dd>{profile.sector[lang]}</dd></div>
-        </dl>
-        <p>{profile.overview[lang]}</p>
-        <h3>{m.businessHistory}</h3><p>{sonatelContent.history[lang]}</p>
-        <h3>{m.presence}</h3><p>{sonatelContent.presence[lang]}</p>
-        <h3>{m.services}</h3><p>{sonatelContent.services[lang]}</p>
-        <div className="company-sources">
-          <a className="market-company-link" href={profile.sources.overview}>{m.officialWebsite}</a>
-          <a className="market-company-link" href={profile.sources.history}>{m.corporateHistory}</a>
-          <a className="market-company-link" href={sonatelContent.businessSource}>{m.businessSource}</a>
-        </div>
-      </section>
-      <section className="wallet-card company-card sonatel-market-summary" aria-labelledby="company-quotes">
-        <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
-        <dl className="sonatel-market-identity">
-          <div><dt>{m.ticker}</dt><dd>{profile.symbol}</dd></div>
-          <div><dt>{m.exchange}</dt><dd>BRVM</dd></div>
-          <div><dt>{m.currency}</dt><dd>XOF</dd></div>
-          <div><dt>{m.listing}</dt><dd><ReferenceDate lang={lang} date={profile.listingDate} /></dd></div>
-        </dl>
-        <p className="sonatel-market-note">{m.quoteStatus}</p>
-        <dl className="sonatel-market-headlines">
-          <div><dt>{m.lastClose}</dt><dd>{m.unavailable}</dd></div>
-          <div><dt>{m.dailyChange}</dt><dd>{m.unavailable}</dd><dd className="sonatel-market-unit">{m.dailyChangeUnit}</dd></div>
-        </dl>
-        <dl className="company-quote-list sonatel-market-reference">
-          <div><dt>{m.quoteTimestamp}</dt><dd>{m.unavailable}</dd></div>
-          <div><dt>{m.session}</dt><dd>{m.unavailable}</dd></div>
-        </dl>
-        <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
-        <div className="sonatel-market-simulations">
-          <h3>{m.simulations}</h3>
-          <p>{m.simulationsUnavailable}</p>
-        </div>
-      </section>
-      <SonatelMarketDetails lang={lang} />
-      <section className="wallet-card company-card" aria-labelledby="company-financials">
-        <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2>
-        <SonatelFinancials lang={lang} />
-      </section>
-      <section className="wallet-card company-card" aria-labelledby="company-documents">
-        <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
-        <p>{m.reportsInfo}</p>
-        <a className="market-company-link" href={profile.sources.reports}>{m.reports}</a>
-      </section>
+    <div className="sonatel-grid">
+      {activeSection === '#company-overview' && <SonatelOverview lang={lang} profile={profile} />}
+      {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} />}
+      {activeSection === '#company-financials' && <SonatelFinancials lang={lang} />}
+      {activeSection === '#company-documents' && <SonatelDocuments lang={lang} reportsUrl={profile.sources.reports} />}
     </div>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
     </div>
   </>;
+}
+
+function SonatelOverview({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {
+  const m = messages[lang];
+  return <section className="wallet-card company-card sonatel-overview" aria-labelledby="company-overview">
+    <h2 id="company-overview" tabIndex={-1}>{m.presentation}</h2>
+    <h3>{m.overview}</h3>
+    <p><strong>{profile.legalName}</strong></p>
+    <dl className="sonatel-company-facts">
+      <div><dt>{m.founded}</dt><dd>{profile.foundedYear}</dd></div>
+      <div><dt>{m.origin}</dt><dd>{profile.country[lang]}</dd></div>
+      <div><dt>{m.sector}</dt><dd>{profile.sector[lang]}</dd></div>
+    </dl>
+    <p>{profile.overview[lang]}</p>
+    <h3>{m.businessHistory}</h3><p>{sonatelContent.history[lang]}</p>
+    <h3>{m.presence}</h3><p>{sonatelContent.presence[lang]}</p>
+    <h3>{m.services}</h3><p>{sonatelContent.services[lang]}</p>
+    <div className="company-sources">
+      <a className="market-company-link" href={profile.sources.overview}>{m.officialWebsite}</a>
+      <a className="market-company-link" href={profile.sources.history}>{m.corporateHistory}</a>
+      <a className="market-company-link" href={sonatelContent.businessSource}>{m.businessSource}</a>
+    </div>
+  </section>;
+}
+
+function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {
+  const m = messages[lang];
+  return <>
+    <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
+    <section className="wallet-card company-card sonatel-market-summary" aria-labelledby="company-quotes">
+      <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
+      <dl className="sonatel-market-identity">
+        <div><dt>{m.ticker}</dt><dd>{profile.symbol}</dd></div>
+        <div><dt>{m.exchange}</dt><dd>BRVM</dd></div>
+        <div><dt>{m.currency}</dt><dd>XOF</dd></div>
+        <div><dt>{m.listing}</dt><dd><ReferenceDate lang={lang} date={profile.listingDate} /></dd></div>
+      </dl>
+      <p className="sonatel-market-note">{m.quoteStatus}</p>
+      <dl className="sonatel-market-headlines">
+        <div><dt>{m.lastClose}</dt><dd>{m.unavailable}</dd></div>
+        <div><dt>{m.dailyChange}</dt><dd>{m.unavailable}</dd><dd className="sonatel-market-unit">{m.dailyChangeUnit}</dd></div>
+      </dl>
+      <dl className="company-quote-list sonatel-market-reference">
+        <div><dt>{m.quoteTimestamp}</dt><dd>{m.unavailable}</dd></div>
+        <div><dt>{m.session}</dt><dd>{m.unavailable}</dd></div>
+      </dl>
+      <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
+      <div className="sonatel-market-simulations">
+        <h3>{m.simulations}</h3>
+        <p>{m.simulationsUnavailable}</p>
+      </div>
+    </section>
+    <SonatelMarketDetails lang={lang} />
+  </>;
+}
+
+function SonatelDocuments({ lang, reportsUrl }: LocaleProps & { reportsUrl: string }) {
+  const m = messages[lang];
+  return <section className="wallet-card company-card sonatel-documents" aria-labelledby="company-documents">
+    <h2 id="company-documents" tabIndex={-1}>{m.documents}</h2>
+    <p>{m.reportsInfo}</p>
+    <a className="market-company-link" href={reportsUrl}>{m.reports}</a>
+  </section>;
 }
 
 function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
@@ -303,7 +312,8 @@ function SonatelFinancials({ lang }: LocaleProps) {
   const percent = new Intl.NumberFormat(lang, { style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const publishedChanges = { revenue: annual.revenueChange / 100, netIncome: annual.netIncomeChange / 100 };
 
-  return <div className="sonatel-financials">
+  return <section className="wallet-card company-card sonatel-financials" aria-labelledby="company-financials">
+    <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2>
     <h3 id="sonatel-annual">{m.annual}</h3>
     <p>{m.unit} · {m.published} <ReferenceDate lang={lang} date={annual.publishedAt} /></p>
     <table className="sonatel-annual-table" aria-labelledby="sonatel-annual" aria-describedby="sonatel-change-note">
@@ -337,5 +347,5 @@ function SonatelFinancials({ lang }: LocaleProps) {
       <p>{m.preSplit} <ReferenceDate lang={lang} date={split.date} /> · {split.ratio} {m.splitRatio}.</p>
       <a className="market-company-link" href={dividend.source}>{m.dividendSource} · <ReferenceDate lang={lang} date={dividend.announcedAt} /></a>
     </div>
-  </div>;
+  </section>;
 }

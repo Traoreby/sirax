@@ -318,7 +318,6 @@
 .company-heading > div { flex: 1 1 240px; min-width: 0; }
 .company-heading h1 { font-size: clamp(2rem, 4.4vw, 3.65rem); }
 .company-heading p { margin-top: 4px; }
-.company-heading .company-identity { color: var(--green); font-size: .88rem; font-weight: 650; }
 .company-heading > .button { margin-left: auto; }
 .company-heading:focus-visible { outline: none; }
 .company-heading:focus-visible h1 { text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
@@ -331,7 +330,6 @@
   html:has(.sonatel-grid) { scroll-behavior: smooth; }
 }
 .company-quote-status { margin: 0; }
-.company-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .company-card h2[id] { scroll-margin-block-start: 16px; }
 .company-card h2[id]:focus-visible, #market-catalogue-title:focus-visible {
   outline: none;
@@ -344,9 +342,8 @@
 .company-quote-list { display: grid; gap: 2px; margin: 0; }
 .company-quote-list > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; border-bottom: 1px solid var(--line-warm); }
 .company-quote-list dd { margin: 0; }
-.sonatel-grid { align-items: start; }
-.sonatel-grid > [aria-labelledby="company-financials"], .sonatel-grid > [aria-labelledby="company-documents"] { grid-column: 1 / -1; }
-.sonatel-grid > :nth-child(-n + 2):has(> h2:target) > h2 { text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.sonatel-grid { display: grid; gap: 13px; }
+.sonatel-overview, .sonatel-documents { width: min(100%, 760px); }
 .sonatel-grid .company-card h3 { margin-block: 16px 6px; }
 .sonatel-grid .sonatel-overview h3:first-of-type { margin-top: 0; }
 .sonatel-company-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0; padding-block: 9px; border-block: 1px solid var(--line-warm); }
@@ -362,7 +359,6 @@
 .sonatel-market-headlines dd:first-of-type { font-weight: 700; color: var(--forest); }
 .sonatel-market-reference dd, .sonatel-quote-table td { text-align: right; }
 .sonatel-market-simulations { border-top: 1px solid var(--line-warm); margin-top: 14px; }
-.sonatel-market-details { grid-column: 1 / -1; }
 .sonatel-grid .sonatel-market-details > h3 { margin-top: 0; }
 .sonatel-market-block { border-top: 1px solid var(--line-warm); margin-top: 20px; }
 .sonatel-market-block h3[id] { scroll-margin-block-start: 16px; }
@@ -387,9 +383,6 @@
 .sonatel-grid .sonatel-dividend h3 { margin-top: 0; }
 .sonatel-dividend-amount strong { color: var(--forest); font-size: 1.65rem; font-variant-numeric: tabular-nums; }
 .company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
-@media (max-width: 840px) {
-  .company-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 760px) {
   .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-rankings { grid-template-columns: minmax(0, 1fr); }
