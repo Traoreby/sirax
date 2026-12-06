@@ -42,21 +42,21 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
   let initialWallet: Promise<WalletSnapshot> | undefined;
   const client = createClient(publicSupabase.url, publicSupabase.key, {
     auth: { flowType: 'implicit' },
-    global: {
-      async fetch(input, init) {
-        const address = new URL(input instanceof Request ? input.url : String(input));
-        const response = await fetch(input, init);
-        if (address.origin === publicSupabase.url && (['/auth/v1/signup', '/auth/v1/resend', '/auth/v1/recover'].includes(address.pathname) ||
-          (address.pathname === '/auth/v1/user' && init?.method === 'PUT') ||
-          (address.pathname === '/auth/v1/token' && address.searchParams.get('grant_type') === 'password'))) {
-          const retry = response.status === 429 ? parseRetryAfter(response.headers.get('Retry-After')) : undefined;
-          if (retry === undefined) retryByPath.delete(address.pathname);
-          else retryByPath.set(address.pathname, retry);
-        }
-        return response;
-      }
-    }
+    global: { fetch: authFetch }
   });
+
+  async function authFetch(input: RequestInfo | URL, init?: RequestInit) {
+    const address = new URL(input instanceof Request ? input.url : String(input));
+    const response = await fetch(input, init);
+    if (address.origin === publicSupabase.url && (['/auth/v1/signup', '/auth/v1/resend', '/auth/v1/recover'].includes(address.pathname) ||
+      (address.pathname === '/auth/v1/user' && init?.method === 'PUT') ||
+      (address.pathname === '/auth/v1/token' && address.searchParams.get('grant_type') === 'password'))) {
+      const retry = response.status === 429 ? parseRetryAfter(response.headers.get('Retry-After')) : undefined;
+      if (retry === undefined) retryByPath.delete(address.pathname);
+      else retryByPath.set(address.pathname, retry);
+    }
+    return response;
+  }
 
   client.auth.onAuthStateChange((event, session) => {
     const nextOwner = session?.user.id ?? null;
@@ -108,6 +108,43 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
     if (!error) return data;
     if (neutral && error.code && privateAccountCodes.includes(error.code)) return null;
     throw new AccountError(error.status ?? 503, error.code, retryByPath.get(path));
+  }
+
+  async function verifiedProfileUser() {
+    const version = authVersion;
+    const current = await session();
+    if (!current) throw new AccountError(401, 'session_not_found');
+    const data = await authRequest('/auth/v1/user', () => client.auth.getUser(current.access_token));
+    if (version !== authVersion || data?.user?.id !== current.user.id) throw new AccountError(401, 'session_not_found');
+    return data.user;
+  }
+
+  async function changeProfilePassword(currentPassword: string, password: string) {
+    const version = authVersion;
+    const user = await verifiedProfileUser();
+    const email = user.email;
+    if (!email) throw new AccountError(400, 'email_required');
+    const verifier = createClient(publicSupabase.url, publicSupabase.key, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false, storageKey: 'sirax-profile-' + crypto.randomUUID() },
+      global: { fetch: authFetch }
+    });
+    let adopted = false;
+    try {
+      const result = await authRequest('/auth/v1/token', () => verifier.auth.signInWithPassword({ email, password: currentPassword }));
+      const fresh = result?.session;
+      const active = await session();
+      if (!fresh || fresh.user.id !== user.id || active?.user.id !== user.id || version !== authVersion) {
+        throw new AccountError(401, 'session_not_found');
+      }
+      // Keep the freshly verified session active when Auth revokes other sessions after the update.
+      const restored = await authRequest('/auth/v1/user', () => client.auth.setSession(fresh));
+      adopted = restored?.session?.user.id === user.id;
+      if (!adopted || version !== authVersion) throw new AccountError(401, 'session_not_found');
+      const updated = await authRequest('/auth/v1/user', () => verifier.auth.updateUser({ current_password: currentPassword, password }));
+      if (updated?.user?.id !== user.id || version !== authVersion) throw new AccountError(401, 'session_not_found');
+    } finally {
+      if (!adopted) await verifier.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
   }
 
   async function invoke<T>(functionName: string, body: object): Promise<T> {
@@ -167,6 +204,18 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
       }
     },
     account: {
+      profile: {
+        async read() {
+          const user = await verifiedProfileUser();
+          const text = (value: unknown) => typeof value === 'string' ? value.trim() || null : null;
+          return { email: text(user.email), fullName: text(user.user_metadata?.full_name), contact: text(user.phone) };
+        },
+        changePassword: changeProfilePassword,
+        onAccountChanged(callback) {
+          accountListeners.add(callback);
+          return () => { accountListeners.delete(callback); };
+        }
+      },
       async signedIn() {
         const check = initialSession ?? session();
         initialSession = undefined;

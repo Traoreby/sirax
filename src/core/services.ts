@@ -23,7 +23,14 @@ export type TransferReceipt = {
   notification: 'pending' | 'sent' | 'failed' | null;
 };
 
+export interface ProfileServices {
+  read(): Promise<{ email: string | null; fullName: string | null; contact: string | null }>;
+  changePassword(currentPassword: string, password: string): Promise<void>;
+  onAccountChanged(callback: () => void): () => void;
+}
+
 export interface AccountServices {
+  readonly profile?: ProfileServices;
   signedIn(): Promise<boolean>;
   signInWithPassword(email: string, password: string): Promise<void>;
   registerWithPassword(email: string, password: string, redirectTo: string): Promise<boolean>;

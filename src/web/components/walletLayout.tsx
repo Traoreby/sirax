@@ -9,20 +9,20 @@ import type { LocaleProps } from './types';
 
 const links = [
   ['dashboard', 'dashboard'], ['market', 'globe'], ['positions', 'layers'],
-  ['history', 'history'], ['performance', 'chart'], ['discover', 'book']
+  ['history', 'history'], ['performance', 'chart'], ['discover', 'book'], ['profile', 'account']
 ] as const satisfies readonly [string, IconName][];
 
 const labels = {
   fr: {
     dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique des ordres',
     performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
-    positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue',
+    positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue', profile: 'Profil',
     logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF'
   },
   en: {
     dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'Order history',
     performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
-    positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language',
+    positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language', profile: 'Profile',
     logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF'
   }
 } as const;
@@ -50,7 +50,8 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   const hash = walletHash ?? '';
   const section = page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
     : walletReport(hash) ?? links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
-  const sectionHeading = section === 'positions' ? 'portfolio-positions-heading' : walletReport(hash) ? 'wallet-report-heading' : undefined;
+  const sectionHeading = section === 'positions' ? 'portfolio-positions-heading' : section === 'profile' ? 'wallet-profile-heading'
+    : walletReport(hash) ? 'wallet-report-heading' : undefined;
   const alternate = lang === 'fr' ? 'en' : 'fr';
   const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, companyHash)
     : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? hash : '');

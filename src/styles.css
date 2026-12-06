@@ -302,8 +302,20 @@
 .wallet-cash-table { margin-bottom: 10px; }
 .wallet-cash-table table { min-width: 43rem; }
 .wallet-cash-table time { white-space: nowrap; }
+.wallet-profile .wallet-heading { padding-bottom: 16px; }
+#wallet-profile-heading:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.wallet-profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 14px; align-items: start; }
+.wallet-profile-grid dl { margin: 0; }
+.wallet-profile-grid dl > div { border-top: 1px solid var(--line-warm); padding-block: 11px; }
+.wallet-profile-grid dt { color: var(--muted); font-size: .82rem; font-weight: 650; }
+.wallet-profile-grid dd { margin: 2px 0 0; color: var(--forest); overflow-wrap: anywhere; }
+.wallet-profile-form [role="status"]:empty { display: none; }
 @media (max-width: 680px) {
   .wallet-report-breakdown { grid-template-columns: minmax(0, 1fr); }
+  .wallet-profile .wallet-heading { padding-block: 18px 12px; }
+  .wallet-profile-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wallet-profile-grid dl > div { padding-block: 7px; }
+  .wallet-profile-form.form-grid { gap: 10px; }
 }
 @media (max-width: 560px) {
   .portfolio-positions-page { gap: 11px; }

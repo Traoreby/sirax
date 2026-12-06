@@ -383,6 +383,7 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     }
     assert.ok(html.includes('href="#history"') && html.includes('href="#performance"'));
     assert.ok(html.includes(lang === 'fr' ? 'Historique des ordres' : 'Order history'));
+    assert.ok(html.includes('href="#profile"') && html.includes(lang === 'fr' ? '>Profil<' : '>Profile<'));
     assert.ok(html.includes(lang === 'fr' ? 'Cotations indisponibles' : 'Quotes unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Horodatage des cotations indisponible' : 'Market quote timestamp unavailable'));
     assert.ok(html.includes(lang === 'fr' ? 'Nombre de lignes détenues' : 'Number of holdings'));

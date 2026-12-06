@@ -223,7 +223,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
     </li>)}
   </ul> : null;
-  return <PortfolioDashboard lang={lang} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
+  return <PortfolioDashboard lang={lang} profile={account?.profile} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
     xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
       setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);
