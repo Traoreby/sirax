@@ -7,6 +7,8 @@ import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
 import { companyLoginPath, rememberSonatelAnchor, sonatelAnchor, sonatelSectionIds } from '../companyRoute';
 import { Button, ButtonLink, Icon } from './shared';
+import { CompanyFinancials } from './companyFinancials';
+import { CompanyMarketHistory } from './companyMarketHistory';
 import { Notice } from './fields';
 import { WalletLayout } from './walletLayout';
 import type { LocaleProps } from './types';
@@ -15,33 +17,23 @@ const messages = {
   fr: {
     back: 'Retour au Marché BRVM', portfolio: 'Mon portefeuille', other: 'Autres sociétés', navigation: 'Sections de la fiche',
     presentation: 'Présentation de la société', quotes: 'Informations boursières', finances: 'Informations financières',
-    history: 'Historique et évolution du titre', documents: 'Documents officiels',
+    documents: 'Documents officiels',
     lastClose: 'Dernier cours de clôture', dailyChange: 'Variation journalière', unavailable: 'Indisponible',
     ticker: 'Symbole', exchange: 'Marché', currency: 'Devise', session: 'État de la séance',
     quoteTimestamp: 'Dernière cotation (date et heure)', dailyChangeUnit: 'Montant en XOF et pourcentage',
     quoteDetails: 'Autres données de cotation', value: 'Valeur',
     quoteDescriptions: ['Clôture de la séance précédente', 'Prix à l’ouverture', 'Prix maximum de la séance', 'Prix minimum de la séance', 'Nombre d’actions échangées', 'Montant des transactions en XOF'],
     previousClose: 'Cours précédent', opening: 'Ouverture', high: 'Plus haut', low: 'Plus bas', volume: 'Volume échangé', tradedValue: 'Valeur échangée',
-    periods: ['1 mois', '3 mois', '6 mois', '1 an', '3 ans', 'Historique complet'], plannedPeriods: 'Périodes prévues',
-    splitHistory: 'Les cours antérieurs et postérieurs au fractionnement d’octobre 2026 devront être comparés sur une base ajustée.',
-    performance: 'Statistiques et performances', performanceFields: ['Performance sur 1 mois', 'Performance sur 3 mois', 'Performance sur 6 mois', 'Performance sur 1 an', 'Plus haut sur 52 semaines', 'Plus bas sur 52 semaines', 'Volume moyen échangé'],
-    performanceUnavailable: 'Ces indicateurs nécessitent un historique de cotations suffisamment complet.',
     events: 'Événements boursiers', dividendDetail: 'Consulter le dividende dans Informations financières',
+    exDividend: 'Détachement du dividende 2025', dividendNotice: 'Avis de dividende · BRVM',
     simulations: 'Simulations d’achat et de vente', simulationsUnavailable: 'Les simulations nécessitent des cours fiables. Elles seront virtuelles et ne transmettront aucun ordre réel à la BRVM.',
     overview: 'Présentation générale', founded: 'Création', origin: 'Pays d’origine', sector: 'Secteur',
     businessHistory: 'Historique et développement', presence: 'Implantation et filiales', services: 'Activités et services', businessSource: 'Orange Business Sénégal',
     quotesUnavailable: 'Cotations indisponibles', quoteStatus: 'En attente d’une source de cotations autorisée.',
-    historyUnavailable: 'Le graphique des cours sera disponible après intégration d’un historique autorisé.', reports: 'Consulter les rapports sur le site de la BRVM',
+    reports: 'Consulter les rapports sur le site de la BRVM',
     reportsInfo: 'La BRVM publie les états financiers, les rapports d’activité et les communiqués de Sonatel.',
     split: 'Fractionnement', splitRatio: 'actions nouvelles pour une ancienne', splitSource: 'Avis de fractionnement · BRVM',
-    annual: 'Résultats annuels consolidés', interim: 'Résultats consolidés sur neuf mois', unit: 'milliards de FCFA',
-    metric: 'Indicateur', revenue: 'Chiffre d’affaires', netIncome: 'Résultat net', operatingIncome: 'Résultat d’exploitation',
-    ebitdaal: 'EBITDA après loyers (EBITDAAL)', capex: 'Investissements (CAPEX)',
-    asOf: 'Période close le', published: 'Publié le', statements: 'États financiers IFRS · BRVM', release: 'Communiqué du Groupe Sonatel',
-    interimSource: 'Rapport d’activité · BRVM', change: 'Évolution',
-    changeNote: 'Le chiffre d’affaires et le résultat net reprennent les variations publiées par Sonatel. Les autres variations sont calculées sur les montants affichés.',
-    dividend: 'Dividende net par action', fiscalYear: 'Exercice', perShare: 'FCFA par action', payment: 'Mis en paiement le',
-    dividendSource: 'Avis de dividende · BRVM', preSplit: 'Montant net pour une action ancienne. Fractionnement le',
+    metric: 'Indicateur',
     profileSource: 'Fiche de l’émetteur · BRVM', officialWebsite: 'Présentation du groupe', corporateHistory: 'Historique de l’entreprise',
     listing: 'Introduction à la BRVM',
     loading: 'Vérification de la session…', retry: 'Réessayer',
@@ -50,33 +42,23 @@ const messages = {
   en: {
     back: 'Back to the BRVM market', portfolio: 'My portfolio', other: 'Other companies', navigation: 'Company profile sections',
     presentation: 'Company overview', quotes: 'Market information', finances: 'Financial information',
-    history: 'Share history and price performance', documents: 'Official documents',
+    documents: 'Official documents',
     lastClose: 'Last close', dailyChange: 'Daily change', unavailable: 'Unavailable',
     ticker: 'Ticker', exchange: 'Exchange', currency: 'Currency', session: 'Session status',
     quoteTimestamp: 'Last quote (date and time)', dailyChangeUnit: 'Amount in XOF and percentage',
     quoteDetails: 'Other quote data', value: 'Value',
     quoteDescriptions: ['Previous session’s closing price', 'Price at the open', 'Highest price in the session', 'Lowest price in the session', 'Number of shares traded', 'Total value traded in XOF'],
     previousClose: 'Previous close', opening: 'Open', high: 'Session high', low: 'Session low', volume: 'Traded volume', tradedValue: 'Traded value',
-    periods: ['1 month', '3 months', '6 months', '1 year', '3 years', 'Full history'], plannedPeriods: 'Planned periods',
-    splitHistory: 'Prices before and after the October 2026 share split will need to be compared on an adjusted basis.',
-    performance: 'Statistics and performance', performanceFields: ['1-month return', '3-month return', '6-month return', '1-year return', '52-week high', '52-week low', 'Average trading volume'],
-    performanceUnavailable: 'These measures require a sufficiently complete price history.',
     events: 'Market events', dividendDetail: 'See the dividend in Financial information',
+    exDividend: '2025 ex-dividend date', dividendNotice: 'Dividend notice · BRVM',
     simulations: 'Buy and sell simulations', simulationsUnavailable: 'Simulations require reliable prices. They will be virtual and will submit no real orders to the BRVM.',
     overview: 'At a glance', founded: 'Founded', origin: 'Country of origin', sector: 'Sector',
     businessHistory: 'History and development', presence: 'Markets and subsidiaries', services: 'Activities and services', businessSource: 'Orange Business Senegal',
     quotesUnavailable: 'Quotes unavailable', quoteStatus: 'Awaiting an authorised source of market quotes.',
-    historyUnavailable: 'A price chart will be available once an authorised price history is integrated.', reports: 'View reports on the BRVM website',
+    reports: 'View reports on the BRVM website',
     reportsInfo: 'The BRVM publishes Sonatel’s financial statements, activity reports and announcements.',
     split: 'Share split', splitRatio: 'new shares for each old share', splitSource: 'Share split notice · BRVM',
-    annual: 'Consolidated annual results', interim: 'Consolidated nine-month results', unit: 'billion XOF',
-    metric: 'Metric', revenue: 'Revenue', netIncome: 'Net income', operatingIncome: 'Operating income',
-    ebitdaal: 'EBITDA after leases (EBITDAAL)', capex: 'Capital expenditure (CAPEX)',
-    asOf: 'Period ended', published: 'Published on', statements: 'IFRS financial statements · BRVM', release: 'Sonatel Group release',
-    interimSource: 'Activity report · BRVM', change: 'Change',
-    changeNote: 'Revenue and net income changes are as reported by Sonatel. The other changes are calculated from the displayed amounts.',
-    dividend: 'Net dividend per share', fiscalYear: 'Fiscal year', perShare: 'XOF per share', payment: 'Payment date',
-    dividendSource: 'Dividend notice · BRVM', preSplit: 'Net amount for one pre-split share. Share split on',
+    metric: 'Metric',
     profileSource: 'BRVM issuer profile', officialWebsite: 'Company overview', corporateHistory: 'Company history',
     listing: 'BRVM listing date',
     loading: 'Checking your session…', retry: 'Try again',
@@ -186,7 +168,7 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
     <div className="sonatel-grid">
       {activeSection === '#company-overview' && <SonatelOverview lang={lang} profile={profile} />}
       {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} />}
-      {activeSection === '#company-financials' && <SonatelFinancials lang={lang} />}
+      {activeSection === '#company-financials' && <CompanyFinancials key={profile.symbol} lang={lang} symbol={profile.symbol} />}
       {activeSection === '#company-documents' && <SonatelDocuments lang={lang} reportsUrl={profile.sources.reports} />}
     </div>
     <div className="wallet-card company-footer">
@@ -245,7 +227,7 @@ function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfil
         <p>{m.simulationsUnavailable}</p>
       </div>
     </section>
-    <SonatelMarketDetails lang={lang} />
+    <SonatelMarketDetails lang={lang} symbol={profile.symbol} />
   </>;
 }
 
@@ -263,9 +245,9 @@ function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
   return <time dateTime={date}>{formatter.format(new Date(date + 'T00:00:00Z'))}</time>;
 }
 
-function SonatelMarketDetails({ lang }: LocaleProps) {
+function SonatelMarketDetails({ lang, symbol }: LocaleProps & { symbol: string }) {
   const m = messages[lang];
-  const { split } = sonatelContent;
+  const { split, dividendEvent } = sonatelContent;
   const indicators = [m.previousClose, m.opening, m.high, m.low, m.volume, m.tradedValue];
 
   return <div className="wallet-card company-card sonatel-market-details" role="group" aria-labelledby="company-quotes">
@@ -277,75 +259,17 @@ function SonatelMarketDetails({ lang }: LocaleProps) {
         <td>{m.unavailable}</td>
       </tr>)}</tbody>
     </table>
-    <div className="sonatel-market-block">
-      <h3 id="company-history" tabIndex={-1}>{m.history}</h3>
-      <p>{m.historyUnavailable}</p>
-      <p><strong>{m.plannedPeriods}</strong> · {m.periods.join(' · ')}</p>
-      <p>{m.splitHistory}</p>
-    </div>
-    <div className="sonatel-market-block">
-      <h3>{m.performance}</h3>
-      <p>{m.performanceUnavailable}</p>
-      <dl className="sonatel-market-performance">
-        {m.performanceFields.map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}
-      </dl>
-    </div>
+    <CompanyMarketHistory lang={lang} symbol={symbol} splits={[split]} />
     <div className="sonatel-market-block sonatel-market-events">
       <h3>{m.events}</h3>
       <p><strong>{m.split}</strong> · <ReferenceDate lang={lang} date={split.date} /></p>
       <p>{split.ratio} {m.splitRatio}.</p>
+      <a className="market-company-link" href={split.source}>{m.splitSource}</a>
+      <p className="sonatel-event-date"><strong>{m.exDividend}</strong> · <ReferenceDate lang={lang} date={dividendEvent.date} /></p>
       <div className="company-sources">
-        <a className="market-company-link" href={split.source}>{m.splitSource}</a>
+        <a className="market-company-link" href={dividendEvent.source}>{m.dividendNotice}</a>
         <a className="market-company-link" href="#company-financials">{m.dividendDetail}</a>
       </div>
     </div>
   </div>;
-}
-
-function SonatelFinancials({ lang }: LocaleProps) {
-  const m = messages[lang];
-  const { annual, interim, dividend, split } = sonatelContent;
-  const [previous, current] = annual.periods;
-  const annualMetrics = ['revenue', 'netIncome', 'operatingIncome', 'ebitdaal', 'capex'] as const;
-  const interimMetrics = ['revenue', 'netIncome', 'ebitdaal'] as const;
-  const amount = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
-  const percent = new Intl.NumberFormat(lang, { style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const publishedChanges = { revenue: annual.revenueChange / 100, netIncome: annual.netIncomeChange / 100 };
-
-  return <section className="wallet-card company-card sonatel-financials" aria-labelledby="company-financials">
-    <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2>
-    <h3 id="sonatel-annual">{m.annual}</h3>
-    <p>{m.unit} · {m.published} <ReferenceDate lang={lang} date={annual.publishedAt} /></p>
-    <table className="sonatel-annual-table" aria-labelledby="sonatel-annual" aria-describedby="sonatel-change-note">
-      <thead><tr><th scope="col">{m.metric}</th><th scope="col">{previous.year}</th><th scope="col">{current.year}</th><th scope="col">{m.change}</th></tr></thead>
-      <tbody>{annualMetrics.map(metric => {
-        const change = metric === 'revenue' || metric === 'netIncome' ? publishedChanges[metric]
-          : (current[metric] - previous[metric]) / previous[metric];
-        return <tr key={metric}>
-          <th scope="row">{m[metric]}</th>
-          <td>{amount.format(previous[metric])}</td>
-          <td>{amount.format(current[metric])}</td>
-          <td className="sonatel-annual-change">{percent.format(change)}</td>
-        </tr>;
-      })}</tbody>
-    </table>
-    <p className="sonatel-change-note" id="sonatel-change-note">{m.changeNote}</p>
-    <div className="company-sources">
-      <a className="market-company-link" href={annual.statements}>{m.statements}</a>
-      <a className="market-company-link" href={annual.release}>{m.release}</a>
-    </div>
-    <h3>{m.interim}</h3>
-    <p>{m.asOf} <ReferenceDate lang={lang} date={interim.periodEnd} /> · {m.published} <ReferenceDate lang={lang} date={interim.publishedAt} /></p>
-    <dl className="company-quote-list sonatel-interim">
-      {interimMetrics.map(metric => <div key={metric}><dt>{m[metric]}</dt><dd>{amount.format(interim[metric])} {m.unit}</dd></div>)}
-    </dl>
-    <a className="market-company-link" href={interim.source}>{m.interimSource}</a>
-    <div className="sonatel-dividend">
-      <h3>{m.dividend}</h3>
-      <p className="sonatel-dividend-amount"><strong>{amount.format(dividend.netPerShare)}</strong> {m.perShare}</p>
-      <p><strong>{m.fiscalYear} {dividend.year}</strong> · {m.payment} <ReferenceDate lang={lang} date={dividend.paymentDate} /></p>
-      <p>{m.preSplit} <ReferenceDate lang={lang} date={split.date} /> · {split.ratio} {m.splitRatio}.</p>
-      <a className="market-company-link" href={dividend.source}>{m.dividendSource} · <ReferenceDate lang={lang} date={dividend.announcedAt} /></a>
-    </div>
-  </section>;
 }

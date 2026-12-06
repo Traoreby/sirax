@@ -22,6 +22,10 @@ const { outputFiles } = await build({
       export * from './src/core/wallet';
       export * from './src/core/password';
       export * from './src/core/market';
+      export * from './src/core/marketHistory';
+      export * from './src/config/marketHistory';
+      export * from './src/core/companyFinancials';
+      export * from './src/config/companyFinancials';
       export * from './src/config/marketCompanies';
       export * from './src/web/companyRoute';
     `
@@ -30,11 +34,68 @@ const { outputFiles } = await build({
 });
 const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthCallbackError, parseRetryAfter, readAccountFlow, accountPath, countriesByZone, createPreviewServices, emptyDraft, estimate, findTariff, validateNewPassword,
   tariffCorridors, transferCountries, transferCurrencies, transferZone, updateDraft, validateInquiry, validateTransfer, walletAmount,
-  filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl } =
+  filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
+  approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('market history adjusts SNTS prices once while preserving published prices and volumes', () => {
+  const source = { name: 'Test fixture', url: 'https://example.test', permissionReference: 'fixture' };
+  const quotes = [{ date: '2026-10-26', close: 43, volume: 10 }, { date: '2026-10-23', close: 420, high: 430, low: 410, volume: 4 }];
+  const split = { date: '2026-10-26', ratio: 10 };
+  const history = { symbol: 'SNTS', source, priceBasis: 'raw', quotes };
+  const points = prepareMarketHistory(history, [split]);
+  assert.deepEqual(points.map(point => point.close), [42, 43]);
+  assert.deepEqual([points[0].high, points[0].low, points[0].publishedClose, points[0].volume], [43, 41, 420, 4]);
+  assert.equal(prepareMarketHistory({ ...history, priceBasis: 'split-adjusted' }, [split])[0].close, 420);
+  assert.equal(prepareMarketHistory({ ...history, quotes: [quotes[1]] }, [split])[0].close, 420);
+  assert.deepEqual(prepareMarketHistory({ ...history, source: { ...source, permissionReference: '' } }, [split]), []);
+  assert.deepEqual(prepareMarketHistory({ ...history, quotes: [quotes[0], quotes[0]] }, [split]), []);
+  assert.equal(approvedMarketHistory('SNTS'), undefined);
+});
+
+test('history windows clamp calendar boundaries and statistics require verified coverage', () => {
+  const points = [
+    { date: '2025-03-31', close: 80, high: 88, low: 75, volume: 40 },
+    { date: '2025-12-31', close: 100, high: 115, low: 94, volume: 120 },
+    { date: '2026-02-27', close: 110, high: 125, low: 98, volume: 60 },
+    { date: '2026-03-02', close: 114, high: 120, low: 105, volume: 140 },
+    { date: '2026-03-31', close: 121, high: 135, low: 112, volume: 80 }
+  ];
+  assert.deepEqual(historyWindow(points, '1m').map(point => point.date), ['2026-03-02', '2026-03-31']);
+  assert.equal(historyStatistics(points, '2025-03-31')[0], 0.1);
+  assert.deepEqual(historyStatistics(points, '2025-03-31').slice(4), [135, 94, 100]);
+  assert.deepEqual(historyStatistics(points), Array(7).fill(undefined));
+  assert.equal(historyStatistics(points.map(point => ({ ...point, high: undefined })), '2025-03-31')[4], undefined);
+});
+
+test('financial data is issuer-specific and keeps annual, interim and dividend periods distinct', () => {
+  assert.equal(companyFinancialData('UNKNOWN'), undefined);
+  assert.equal(companyFinancialData('__proto__'), undefined);
+  const data = companyFinancialData('SNTS');
+  assert.deepEqual(data.annual.map(year => year.year), [2023, 2024, 2025]);
+  assert.deepEqual(data.interim.map(period => period.kind), ['q1', 'h1', 'nineMonths']);
+  assert.equal(data.dividends.at(-1).net, 1740);
+  assert.equal(data.dividends.at(-1).status, 'paymentNotice');
+});
+
+test('financial ratios require valid denominators and consecutive opening balances', () => {
+  const data = companyFinancialData('SNTS');
+  const latest = data.annual.at(-1);
+  const metrics = financialMetrics(latest, data.annual.at(-2));
+  assert.equal(metrics.beforeTax, 648986);
+  assert.equal(metrics.debt, 402686);
+  assert.equal(metrics.netDebt, -133419);
+  assert.equal(metrics.roe, 413588 / ((1399263 + 1274638) / 2));
+  assert.equal(metrics.roa, 413588 / ((3270175 + 3105287) / 2));
+  assert.equal(metrics.liquidity, 1644154 / 1567737);
+  const incomplete = financialMetrics({ ...latest, revenue: 0, currentLiabilities: undefined }, data.annual[0]);
+  assert.equal(incomplete.netMargin, undefined);
+  assert.equal(incomplete.roe, undefined);
+  assert.equal(incomplete.liquidity, undefined);
+});
 
 test('validates initial capital and contributions as exact whole XOF strings', () => {
   assert.equal(walletAmount('99999', true), null);

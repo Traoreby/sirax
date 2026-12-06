@@ -16,25 +16,8 @@ export const sonatelContent = {
     date: '2026-10-26', ratio: 10,
     source: 'https://www.brvm.org/fr/sonatel-sn-fractionnement-de-laction'
   },
-  annual: {
-    publishedAt: '2026-02-16',
-    statements: 'https://www.brvm.org/fr/sonatel-sn-etats-financiers-et-attestation-des-commissaires-aux-comptes-exercice-2025',
-    release: 'https://sonatel.sn/resultats-consolides-du-groupe-sonatel-senegal-mali-guinee-guinee-bissau-sierra-leone-au-31-decembre-2025/',
-    // Amounts are in billions of XOF. EBITDAAL and investment follow the group's release.
-    periods: [
-      { year: 2024, revenue: 1776.4, netIncome: 393.7, operatingIncome: 619.5, ebitdaal: 839.2, capex: 300.5 },
-      { year: 2025, revenue: 1923.1, netIncome: 413.6, operatingIncome: 669.8, ebitdaal: 921.2, capex: 288.6 }
-    ],
-    revenueChange: 8.3,
-    netIncomeChange: 5.1
-  },
-  interim: {
-    periodEnd: '2026-09-30', publishedAt: '2026-10-29',
-    revenue: 1583, netIncome: 354, ebitdaal: 769,
-    source: 'https://www.brvm.org/fr/node/1568557'
-  },
-  dividend: {
-    year: 2025, netPerShare: 1740, announcedAt: '2026-04-23', paymentDate: '2026-05-26',
+  dividendEvent: {
+    date: '2026-05-22',
     source: 'https://www.brvm.org/fr/node/1493193'
   }
 } as const;
