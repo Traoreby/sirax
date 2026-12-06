@@ -1,15 +1,15 @@
 export const sonatelContent = {
   history: {
-    fr: 'Sonatel est créée au Sénégal en 1985 et y lance la téléphonie mobile en 1996. Après sa privatisation et son introduction à la BRVM en 1998, le groupe s’implante au Mali en 2002, en Guinée et en Guinée-Bissau en 2007, puis en Sierra Leone en 2016.',
-    en: 'Sonatel was founded in Senegal in 1985 and launched mobile telephony there in 1996. After privatisation and its BRVM listing in 1998, the group expanded into Mali in 2002, Guinea and Guinea-Bissau in 2007, and Sierra Leone in 2016.'
+    fr: 'Fondée en 1985, Sonatel lance la téléphonie mobile au Sénégal en 1996 et entre à la BRVM en 1998. Le groupe s’étend au Mali en 2002, en Guinée et en Guinée-Bissau en 2007, puis en Sierra Leone en 2016.',
+    en: 'Founded in 1985, Sonatel launched mobile telephony in Senegal in 1996 and listed on the BRVM in 1998. It expanded into Mali in 2002, Guinea and Guinea-Bissau in 2007, and Sierra Leone in 2016.'
   },
   presence: {
-    fr: 'Basé au Sénégal, le groupe dessert cinq marchés ouest-africains. Ses filiales télécoms comprennent Orange Mali, Orange Guinée, Orange Bissau et Orange Sierra Leone. Orange est sa marque commerciale et Orange Money sa marque de services financiers mobiles.',
-    en: 'Based in Senegal, the group serves five West African markets. Its telecom subsidiaries include Orange Mali, Orange Guinée, Orange Bissau and Orange Sierra Leone. Orange is its commercial brand and Orange Money its mobile financial services brand.'
+    fr: 'Le groupe dessert cinq marchés. Ses principales filiales télécoms hors Sénégal sont Orange Mali, Orange Guinée, Orange Bissau et Orange Sierra Leone. Il commercialise ses offres sous les marques Orange et Orange Money.',
+    en: 'The group serves five markets. Its main telecom subsidiaries outside Senegal are Orange Mali, Orange Guinée, Orange Bissau and Orange Sierra Leone. It offers services under the Orange and Orange Money brands.'
   },
   services: {
-    fr: 'Pour les particuliers, Sonatel propose la téléphonie fixe et mobile, la fibre, l’Internet mobile, la télévision et les paiements mobiles. Au Sénégal, Orange Business propose notamment la connectivité, les communications, le cloud et la cybersécurité aux entreprises.',
-    en: 'Sonatel offers consumers fixed and mobile telephony, fibre, mobile internet, television and mobile payments. In Senegal, Orange Business provides connectivity, communications, cloud and cybersecurity services to businesses.'
+    fr: 'Téléphonie fixe et mobile, Internet et fibre, télévision et paiements mobiles via Orange Money. Au Sénégal, Orange Business propose aux entreprises des solutions de connectivité, de communication, de cloud et de cybersécurité.',
+    en: 'Fixed and mobile telephony, internet and fibre, television, and mobile payments through Orange Money. In Senegal, Orange Business provides connectivity, communications, cloud and cybersecurity services to businesses.'
   },
   businessSource: 'https://solutions.orangebusiness.sn/',
   split: {

@@ -16,8 +16,20 @@ const messages = {
     back: 'Retour au Marché BRVM', portfolio: 'Mon portefeuille', other: 'Autres sociétés', navigation: 'Sections de la fiche',
     presentation: 'Présentation de la société', quotes: 'Informations boursières', finances: 'Informations financières',
     history: 'Historique et évolution du titre', documents: 'Documents officiels',
-    priceFields: ['Dernier cours', 'Variation journalière', 'Ouverture', 'Plus haut', 'Plus bas', 'Volume échangé', 'Dernière cotation'],
-    businessHistory: 'Repères historiques', presence: 'Implantation et filiales', services: 'Offres et services', businessSource: 'Orange Business Sénégal',
+    lastClose: 'Dernier cours', dailyChange: 'Variation journalière', lastQuote: 'Dernière cotation', unavailable: 'Indisponible',
+    issuer: 'Société', ticker: 'Symbole', exchange: 'Marché', currency: 'Devise', session: 'État de la séance',
+    quoteTimestamp: 'Date et heure de référence', dailyChangeUnit: 'Montant en XOF et pourcentage',
+    quoteDetails: 'Détail des cotations', value: 'Valeur',
+    quoteDescriptions: ['Dernier cours de clôture', 'Clôture de la séance précédente', 'Prix à l’ouverture', 'Prix maximum de la séance', 'Prix minimum de la séance', 'Écart avec la clôture précédente, en XOF et en %', 'Nombre d’actions échangées', 'Montant des transactions en XOF', 'Date et heure du cours de référence'],
+    previousClose: 'Cours précédent', opening: 'Ouverture', high: 'Plus haut', low: 'Plus bas', volume: 'Volume échangé', tradedValue: 'Valeur échangée',
+    periods: ['1 mois', '3 mois', '6 mois', '1 an', '3 ans', 'Historique complet'], plannedPeriods: 'Périodes prévues',
+    splitHistory: 'Les cours antérieurs et postérieurs au fractionnement d’octobre 2026 devront être comparés sur une base ajustée.',
+    performance: 'Statistiques et performances', performanceFields: ['Performance sur 1 mois', 'Performance sur 3 mois', 'Performance sur 6 mois', 'Performance sur 1 an', 'Plus haut sur 52 semaines', 'Plus bas sur 52 semaines', 'Volume moyen échangé'],
+    performanceUnavailable: 'Ces indicateurs nécessitent un historique de cotations suffisamment complet.',
+    events: 'Événements boursiers', dividendEvent: 'Mise en paiement du dividende 2025', dividendDetail: 'Voir le détail dans Informations financières',
+    simulations: 'Simulations d’achat et de vente', simulationsUnavailable: 'Les simulations nécessitent des cours fiables. Elles seront virtuelles et ne transmettront aucun ordre réel à la BRVM.',
+    overview: 'Présentation générale', founded: 'Création', origin: 'Pays d’origine', sector: 'Secteur',
+    businessHistory: 'Historique et développement', presence: 'Implantation et filiales', services: 'Activités et services', businessSource: 'Orange Business Sénégal',
     quotesUnavailable: 'Cotations indisponibles', quoteStatus: 'En attente d’une source de cotations autorisée.',
     historyUnavailable: 'Le graphique des cours sera disponible après intégration d’un historique autorisé.', reports: 'Consulter les rapports sur le site de la BRVM',
     reportsInfo: 'La BRVM publie les états financiers, les rapports d’activité et les communiqués de Sonatel.',
@@ -31,8 +43,7 @@ const messages = {
     dividend: 'Dividende net par action', fiscalYear: 'Exercice', perShare: 'FCFA par action', payment: 'Mis en paiement le',
     dividendSource: 'Avis de dividende · BRVM', preSplit: 'Montant net pour une action ancienne. Fractionnement le',
     profileSource: 'Fiche de l’émetteur · BRVM', officialWebsite: 'Présentation du groupe', corporateHistory: 'Historique de l’entreprise',
-    listing: 'Introduction à la BRVM', share: 'Action cotée à la BRVM sous le symbole',
-    coming: 'Simulation d’achat à venir',
+    listing: 'Introduction à la BRVM',
     loading: 'Vérification de la session…', retry: 'Réessayer',
     missing: 'Cette société ne dispose pas encore d’une fiche vérifiée sur SIRAX.'
   },
@@ -40,8 +51,20 @@ const messages = {
     back: 'Back to the BRVM market', portfolio: 'My portfolio', other: 'Other companies', navigation: 'Company profile sections',
     presentation: 'Company overview', quotes: 'Market information', finances: 'Financial information',
     history: 'Share history and price performance', documents: 'Official documents',
-    priceFields: ['Last close', 'Daily change', 'Open', 'Session high', 'Session low', 'Traded volume', 'Last quote date'],
-    businessHistory: 'Company milestones', presence: 'Markets and subsidiaries', services: 'Products and services', businessSource: 'Orange Business Senegal',
+    lastClose: 'Last close', dailyChange: 'Daily change', lastQuote: 'Last quote', unavailable: 'Unavailable',
+    issuer: 'Company', ticker: 'Ticker', exchange: 'Exchange', currency: 'Currency', session: 'Session status',
+    quoteTimestamp: 'Quote date and time', dailyChangeUnit: 'Amount in XOF and percentage',
+    quoteDetails: 'Detailed quotes', value: 'Value',
+    quoteDescriptions: ['Most recent closing price', 'Previous session’s closing price', 'Price at the open', 'Highest price in the session', 'Lowest price in the session', 'Change from the previous close, in XOF and %', 'Number of shares traded', 'Total value traded in XOF', 'Date and time of the reference price'],
+    previousClose: 'Previous close', opening: 'Open', high: 'Session high', low: 'Session low', volume: 'Traded volume', tradedValue: 'Traded value',
+    periods: ['1 month', '3 months', '6 months', '1 year', '3 years', 'Full history'], plannedPeriods: 'Planned periods',
+    splitHistory: 'Prices before and after the October 2026 share split will need to be compared on an adjusted basis.',
+    performance: 'Statistics and performance', performanceFields: ['1-month return', '3-month return', '6-month return', '1-year return', '52-week high', '52-week low', 'Average trading volume'],
+    performanceUnavailable: 'These measures require a sufficiently complete price history.',
+    events: 'Market events', dividendEvent: 'Payment of the 2025 dividend', dividendDetail: 'See details in Financial information',
+    simulations: 'Buy and sell simulations', simulationsUnavailable: 'Simulations require reliable prices. They will be virtual and will submit no real orders to the BRVM.',
+    overview: 'At a glance', founded: 'Founded', origin: 'Country of origin', sector: 'Sector',
+    businessHistory: 'History and development', presence: 'Markets and subsidiaries', services: 'Activities and services', businessSource: 'Orange Business Senegal',
     quotesUnavailable: 'Quotes unavailable', quoteStatus: 'Awaiting an authorised source of market quotes.',
     historyUnavailable: 'A price chart will be available once an authorised price history is integrated.', reports: 'View reports on the BRVM website',
     reportsInfo: 'The BRVM publishes Sonatel’s financial statements, activity reports and announcements.',
@@ -55,8 +78,7 @@ const messages = {
     dividend: 'Net dividend per share', fiscalYear: 'Fiscal year', perShare: 'XOF per share', payment: 'Payment date',
     dividendSource: 'Dividend notice · BRVM', preSplit: 'Net amount for one pre-split share. Share split on',
     profileSource: 'BRVM issuer profile', officialWebsite: 'Company overview', corporateHistory: 'Company history',
-    listing: 'BRVM listing date', share: 'Share listed on the BRVM under the symbol',
-    coming: 'Purchase simulation coming later',
+    listing: 'BRVM listing date',
     loading: 'Checking your session…', retry: 'Try again',
     missing: 'This company does not have a verified profile on SIRAX yet.'
   }
@@ -142,7 +164,6 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
 
 function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
   const m = messages[lang];
-  const { split } = sonatelContent;
   const [anchor, setAnchor] = useState('');
 
   useEffect(() => {
@@ -169,8 +190,15 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
     </nav>
     <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
     <div className="company-grid sonatel-grid">
-      <section className="wallet-card company-card" aria-labelledby="company-overview">
+      <section className="wallet-card company-card sonatel-overview" aria-labelledby="company-overview">
         <h2 id="company-overview" tabIndex={-1}>{m.presentation}</h2>
+        <h3>{m.overview}</h3>
+        <p><strong>{profile.legalName}</strong></p>
+        <dl className="sonatel-company-facts">
+          <div><dt>{m.founded}</dt><dd>{profile.foundedYear}</dd></div>
+          <div><dt>{m.origin}</dt><dd>{profile.country[lang]}</dd></div>
+          <div><dt>{m.sector}</dt><dd>{profile.sector[lang]}</dd></div>
+        </dl>
         <p>{profile.overview[lang]}</p>
         <h3>{m.businessHistory}</h3><p>{sonatelContent.history[lang]}</p>
         <h3>{m.presence}</h3><p>{sonatelContent.presence[lang]}</p>
@@ -181,24 +209,31 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
           <a className="market-company-link" href={sonatelContent.businessSource}>{m.businessSource}</a>
         </div>
       </section>
-      <section className="wallet-card company-card" aria-labelledby="company-quotes">
+      <section className="wallet-card company-card sonatel-market-summary" aria-labelledby="company-quotes">
         <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
-        <p>{m.share} <strong>{profile.symbol}</strong>.</p>
-        <p><strong>{m.listing}</strong> · <ReferenceDate lang={lang} date={profile.listingDate} /></p>
-        <p className="sonatel-quote-note" id="sonatel-quote-note">{m.quoteStatus}</p>
-        <dl className="company-quote-list" aria-describedby="sonatel-quote-note">
-          {m.priceFields.map(label => <div key={label}><dt>{label}</dt><dd aria-label={m.quotesUnavailable}>—</dd></div>)}
+        <dl className="sonatel-market-identity">
+          <div><dt>{m.issuer}</dt><dd>{profile.name}</dd></div>
+          <div><dt>{m.ticker}</dt><dd>{profile.symbol}</dd></div>
+          <div><dt>{m.exchange}</dt><dd>BRVM</dd></div>
+          <div><dt>{m.currency}</dt><dd>XOF</dd></div>
+          <div><dt>{m.listing}</dt><dd><ReferenceDate lang={lang} date={profile.listingDate} /></dd></div>
         </dl>
-        <div className="sonatel-share-history">
-          <h3 id="company-history" tabIndex={-1}>{m.history}</h3>
-          <p><strong>{m.split}</strong> · <ReferenceDate lang={lang} date={split.date} /> · {split.ratio} {m.splitRatio}.</p>
-          <p>{m.historyUnavailable}</p>
-          <div className="company-sources">
-            <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
-            <a className="market-company-link" href={split.source}>{m.splitSource}</a>
-          </div>
+        <p className="sonatel-market-note">{m.quoteStatus}</p>
+        <dl className="sonatel-market-headlines">
+          <div><dt>{m.lastClose}</dt><dd>{m.unavailable}</dd></div>
+          <div><dt>{m.dailyChange}</dt><dd>{m.unavailable}</dd><dd className="sonatel-market-unit">{m.dailyChangeUnit}</dd></div>
+        </dl>
+        <dl className="company-quote-list sonatel-market-reference">
+          <div><dt>{m.quoteTimestamp}</dt><dd>{m.unavailable}</dd></div>
+          <div><dt>{m.session}</dt><dd>{m.unavailable}</dd></div>
+        </dl>
+        <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
+        <div className="sonatel-market-simulations">
+          <h3>{m.simulations}</h3>
+          <p>{m.simulationsUnavailable}</p>
         </div>
       </section>
+      <SonatelMarketDetails lang={lang} />
       <section className="wallet-card company-card" aria-labelledby="company-financials">
         <h2 id="company-financials" tabIndex={-1}>{m.finances}</h2>
         <SonatelFinancials lang={lang} />
@@ -211,7 +246,6 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
     </div>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
-      <p>{m.coming}</p>
     </div>
   </>;
 }
@@ -219,6 +253,53 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
 function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
   const formatter = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' });
   return <time dateTime={date}>{formatter.format(new Date(date + 'T00:00:00Z'))}</time>;
+}
+
+function SonatelMarketDetails({ lang }: LocaleProps) {
+  const m = messages[lang];
+  const { split, dividend } = sonatelContent;
+  const indicators = [m.lastClose, m.previousClose, m.opening, m.high, m.low, m.dailyChange, m.volume, m.tradedValue, m.lastQuote];
+
+  return <div className="wallet-card company-card sonatel-market-details" role="group" aria-labelledby="company-quotes">
+    <h3 id="sonatel-quote-table">{m.quoteDetails}</h3>
+    <table className="sonatel-quote-table" aria-labelledby="sonatel-quote-table">
+      <thead><tr><th scope="col">{m.metric}</th><th scope="col">{m.value}</th></tr></thead>
+      <tbody>{indicators.map((label, index) => <tr key={label}>
+        <th scope="row">{label}<span>{m.quoteDescriptions[index]}</span></th>
+        <td>{m.unavailable}</td>
+      </tr>)}</tbody>
+    </table>
+    <div className="sonatel-market-block">
+      <h3 id="company-history" tabIndex={-1}>{m.history}</h3>
+      <p>{m.historyUnavailable}</p>
+      <p><strong>{m.plannedPeriods}</strong> · {m.periods.join(' · ')}</p>
+      <p>{m.splitHistory}</p>
+    </div>
+    <div className="sonatel-market-block">
+      <h3>{m.performance}</h3>
+      <p>{m.performanceUnavailable}</p>
+      <dl className="sonatel-market-performance">
+        {m.performanceFields.map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}
+      </dl>
+    </div>
+    <div className="sonatel-market-block sonatel-market-events">
+      <h3>{m.events}</h3>
+      <ul>
+        <li>
+          <p><strong>{m.split}</strong> · <ReferenceDate lang={lang} date={split.date} /></p>
+          <p>{split.ratio} {m.splitRatio}.</p>
+          <a className="market-company-link" href={split.source}>{m.splitSource}</a>
+        </li>
+        <li>
+          <p><strong>{m.dividendEvent}</strong> · <ReferenceDate lang={lang} date={dividend.paymentDate} /></p>
+          <div className="company-sources">
+            <a className="market-company-link" href={dividend.source}>{m.dividendSource}</a>
+            <a className="market-company-link" href="#company-financials">{m.dividendDetail}</a>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>;
 }
 
 function SonatelFinancials({ lang }: LocaleProps) {
