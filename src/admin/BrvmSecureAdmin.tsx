@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { pages, sections } from '../design/brvmAdminNavigation';
@@ -113,16 +113,69 @@ function Permissions({ entries, onChange }: { entries: Membership[]; onChange: (
     </>;
 }
 
+function AdminData({ id, recheckAccess }: {
+    id: 'roles' | 'audit'; recheckAccess: (code: string) => void;
+}) {
+    const [data, setData] = useState<
+        { kind: 'loading' | 'error' } | { kind: 'roles'; entries: Membership[] } | { kind: 'audit'; entries: Audit[] }
+    >({ kind: 'loading' });
+    const [revision, refresh] = useState(0);
+    function reload() {
+        setData({ kind: 'loading' });
+        refresh(value => value + 1);
+    }
+    useEffect(() => {
+        let current = true;
+        async function load() {
+            try {
+                if (id === 'roles') {
+                    const entries = await command<Membership[]>({ action: 'memberships' });
+                    if (current) setData({ kind: 'roles', entries });
+                } else {
+                    const entries = await command<Audit[]>({ action: 'audit' });
+                    if (current) setData({ kind: 'audit', entries });
+                }
+            } catch (error) {
+                if (!current) return;
+                if (error instanceof AdminError && ['auth_required', 'session_expired', 'mfa_required', 'access_denied'].includes(error.message)) {
+                    recheckAccess(error.message);
+                }
+                setData({ kind: 'error' });
+            }
+        }
+        void load();
+        return () => { current = false; };
+    }, [id, revision, recheckAccess]);
+    if (data.kind === 'loading') return <p role="status">{t('Chargement de la rubrique…', 'Loading section…')}</p>;
+    if (data.kind === 'error') return <button type="button" className="admin-button" onClick={reload}>
+        {t('Chargement indisponible · Réessayer', 'Could not load · Retry')}
+    </button>;
+    if (data.kind === 'roles') return <Permissions entries={data.entries} onChange={reload} />;
+    if (data.kind === 'audit') return <Table
+        columns={[t('Horodatage', 'Timestamp'), t('Action', 'Action'), t('Acteur', 'Actor'), t('Compte cible', 'Target account'), t('Versions', 'Versions'), t('Motif', 'Reason')]}
+        rows={data.entries.map(event => ({ id: event.id, cells: [
+            new Date(event.occurred_at).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC',
+            actions[event.action], event.actor_user_id ?? event.operator_reference, event.target_user_id,
+            `${event.before_value?.version ?? '—'} → ${event.after_value.version}`, event.reason
+        ] }))} />;
+    return null;
+}
+
 function Admin() {
     const [page, setPage] = useState(currentPage);
     const [menu, setMenu] = useState(false);
     const [access, setAccess] = useState<Access>({ kind: 'loading' });
-    const [entries, setEntries] = useState<Membership[]>([]);
-    const [audit, setAudit] = useState<Audit[]>([]);
     const [revision, refresh] = useState(0);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const id = page[0];
+    const recheckAccess = useCallback((code: string) => {
+        if (code === 'access_denied') setAccess({ kind: 'denied' });
+        else if (code === 'mfa_required') {
+            setAccess({ kind: 'loading' });
+            refresh(value => value + 1);
+        } else setAccess({ kind: 'expired' });
+    }, []);
 
     useEffect(() => {
         function navigate() {
@@ -134,11 +187,15 @@ function Admin() {
     }, []);
 
     useEffect(() => {
-        const { data: { subscription } } = client.auth.onAuthStateChange(event => {
-            if (event === 'INITIAL_SESSION') return;
+        let token: string | undefined;
+        const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+            const nextToken = session?.access_token;
+            if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' && token === nextToken) {
+                token = nextToken;
+                return;
+            }
+            token = nextToken;
             setAccess({ kind: 'loading' });
-            setEntries([]);
-            setAudit([]);
             refresh(value => value + 1);
         });
         return () => subscription.unsubscribe();
@@ -146,21 +203,10 @@ function Admin() {
 
     useEffect(() => {
         let current = true;
-        setEntries([]);
-        setAudit([]);
         setAccess({ kind: 'loading' });
         async function load() {
             try {
                 const role = brvmRole(await command({ action: 'access' }));
-                if (!current) return;
-                if (role === 'super_admin' && id === 'roles') {
-                    const result = await command<Membership[]>({ action: 'memberships' });
-                    if (current) setEntries(result);
-                }
-                if (role === 'super_admin' && id === 'audit') {
-                    const result = await command<Audit[]>({ action: 'audit' });
-                    if (current) setAudit(result);
-                }
                 if (current) setAccess({ kind: 'ready', role });
             } catch (error) {
                 if (!current) return;
@@ -183,7 +229,7 @@ function Admin() {
         }
         void load();
         return () => { current = false; };
-    }, [id, revision]);
+    }, [revision]);
 
     async function authenticate(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -196,7 +242,6 @@ function Admin() {
                 ? await client.auth.mfa.challengeAndVerify({ factorId: String(form.get('factor')), code: String(form.get('code')) })
                 : await client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
             if (result.error) throw result.error;
-            refresh(value => value + 1);
         } catch {
             setMessage(t('La vérification a échoué. Vérifiez vos identifiants ou réessayez.', 'Verification failed. Check your credentials or try again.'));
         } finally {
@@ -226,7 +271,6 @@ function Admin() {
             const { error } = await client.auth.signOut({ scope: 'local' });
             if (error) throw error;
             setMessage('');
-            refresh(value => value + 1);
         } catch {
             setMessage(t('Déconnexion indisponible. Fermez cet onglet.', 'Sign-out unavailable. Close this tab.'));
         } finally {
@@ -281,15 +325,8 @@ function Admin() {
                 {access.kind === 'unavailable' && <button type="button" className="admin-button" onClick={() => refresh(value => value + 1)}>{t('Service indisponible · Réessayer', 'Service unavailable · Retry')}</button>}
                 {access.kind === 'ready' && id !== 'dashboard' && access.role !== 'super_admin' &&
                     <p>{t('Cette rubrique est réservée au super administrateur.', 'This section is restricted to the super administrator.')}</p>}
-                {access.kind === 'ready' && id === 'roles' && access.role === 'super_admin' &&
-                    <Permissions entries={entries} onChange={() => refresh(value => value + 1)} />}
-                {access.kind === 'ready' && id === 'audit' && access.role === 'super_admin' &&
-                    <Table columns={[t('Horodatage', 'Timestamp'), t('Action', 'Action'), t('Acteur', 'Actor'), t('Compte cible', 'Target account'), t('Versions', 'Versions'), t('Motif', 'Reason')]}
-                        rows={audit.map(event => ({ id: event.id, cells: [
-                            new Date(event.occurred_at).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC',
-                            actions[event.action], event.actor_user_id ?? event.operator_reference, event.target_user_id,
-                            `${event.before_value?.version ?? '—'} → ${event.after_value.version}`, event.reason
-                        ] }))} />}
+                {access.kind === 'ready' && (id === 'roles' || id === 'audit') && access.role === 'super_admin' &&
+                    <AdminData key={id} id={id} recheckAccess={recheckAccess} />}
                 {access.kind === 'ready' && (id === 'dashboard' || access.role === 'super_admin' && id !== 'roles' && id !== 'audit') &&
                     <p>{id === 'dashboard' ? roles[access.role] : t('Fonctionnalité indisponible dans la Phase 3A.', 'This feature is unavailable in Phase 3A.')}</p>}
                 <p role="status">{message}</p>

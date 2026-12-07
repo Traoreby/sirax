@@ -993,9 +993,8 @@ th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); }
   mask-image: radial-gradient(ellipse 49% 52%, #000 53%, transparent 100%);
   opacity: .56;
 }
-.auth-brand-copy span { display: inline-block; margin-bottom: 18px; color: var(--gold-on-dark); font-size: .75rem; font-weight: 700; letter-spacing: .27em; }
+.auth-brand-copy span { display: inline-block; color: var(--gold-on-dark); font-size: .75rem; font-weight: 700; letter-spacing: .27em; }
 .auth-brand-copy span::after { content: ""; display: block; width: 27px; height: 1px; background: var(--gold); margin-top: 12px; }
-.auth-brand-copy p { max-width: 13ch; font: clamp(2.25rem, 4vw, 3.75rem)/1.04 var(--serif); letter-spacing: -.045em; }
 .auth-content { padding: clamp(26px, 5.2vw, 70px); min-width: 0; align-self: center; }
 .auth-heading { margin-bottom: 24px; }
 .auth-heading h1 { color: var(--forest); margin-block: 9px 11px; font-size: clamp(2.25rem, 4.1vw, 3.6rem); }
