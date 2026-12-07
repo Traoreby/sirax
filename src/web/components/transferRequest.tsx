@@ -210,7 +210,7 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   return <section className="auth-stage" aria-labelledby="auth-title"><div className="wrap auth-layout">
     <div className="auth-brand-panel" aria-hidden="true">
       <div className="auth-orbit" />
-      <div className="auth-brand-copy"><span>SIRAX</span></div>
+      <div className="auth-brand-copy"><span>SIRAX</span><p>{c.signature}</p></div>
     </div>
     {content}
   </div></section>;

@@ -387,10 +387,15 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     assert.ok(home.includes('<span class="brand-name">SIRAX</span></a><p class="brand-footer-motto">' + motto + '</p>'));
     assert.ok(home.includes('href="' + route + '"'));
     const headline = lang === 'fr'
-      ? '<h1>Investissez,<br/>gérez, transférez<br/>en toute confiance.</h1><p class="hero-signature">La finance au bout des doigts.</p>'
-      : '<h1>Invest, manage<br/>and transfer<br/>with confidence.</h1><p class="hero-signature">Finance at your fingertips.</p>';
+      ? '<h1>Investissez,<br/>gérez, transférez<br/>en toute confiance.</h1>'
+      : '<h1>Invest, manage<br/>and transfer<br/>with confidence.</h1>';
+    const signature = lang === 'fr' ? 'La finance au bout des doigts.' : 'Finance at your fingertips.';
     const mission = lang === 'fr' ? 'Relier les besoins d’épargne, d’investissement et de gestion de patrimoine.' : 'Connect savings, investment and wealth management needs.';
     assert.ok(home.includes(headline));
+    assert.equal(home.includes(signature), false);
+    for (const page of ['login', 'register']) {
+      assert.ok(render(lang, page).includes(`<div class="auth-brand-copy"><span>SIRAX</span><p>${signature}</p></div>`));
+    }
     assert.ok(render(lang, 'mission').includes(mission));
     for (const page of pages) {
       assert.ok(!retiredPublicPaths.includes(url(lang, page)));

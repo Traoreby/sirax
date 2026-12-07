@@ -16,7 +16,6 @@ export function Home({ lang }: LocaleProps) {
       <div className="hero-copy">
         <p className="eyebrow">{c.heroLabel}</p>
         <h1>{firstLine}<br />{secondLine}<br />{thirdLine}</h1>
-        <p className="hero-signature">{c.signature}</p>
         <p className="hero-text">{c.heroText}</p><div className="actions">
           <ButtonLink lang={lang} page="login" search={accountSearch('wallet')} kind="gold">{c.walletAction}</ButtonLink>
           <ButtonLink lang={lang} page="expertise" kind="outline-light">{c.discover}</ButtonLink>
