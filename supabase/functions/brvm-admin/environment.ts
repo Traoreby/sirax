@@ -1,4 +1,5 @@
 const productionRef = 'ntonjvdvgrmqbzlcrlqy';
+const productionOrigin = 'https://sirax-psi.vercel.app';
 const projectReference = /^[a-z]{20}$/;
 const poolerHost = /^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/;
 
@@ -23,7 +24,7 @@ export function brvmEnvironment(env: (key: string) => string | undefined) {
         || databaseUrl.username !== `sirax_brvm_admin_edge.${target}` || !databaseUrl.password
         || databaseUrl.search || databaseUrl.hash) throw fail();
 
-    const origins = production ? new Set<string>() : new Set((env('SIRAX_ADMIN_ORIGINS') ?? '')
+    const origins = production ? new Set([productionOrigin]) : new Set((env('SIRAX_ADMIN_ORIGINS') ?? '')
         .split(',').map(value => value.trim()).filter(Boolean));
     if (!production && !origins.size) throw fail();
     return { projectUrl, databaseUrl: databaseUrl.href, origins };
