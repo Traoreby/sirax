@@ -43,7 +43,10 @@ const [, browser] = await Promise.all([
     define: { __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride) }
   }),
   build({
-    entryPoints: { client: source('web/client.tsx'), public: source('web/publicClient.ts'), preview: source('web/previewClient.ts') },
+    entryPoints: {
+      client: source('web/client.tsx'), public: source('web/publicClient.ts'), preview: source('web/previewClient.ts'),
+      'brvm-admin': source('admin/BrvmSecureAdmin.tsx')
+    },
     outdir: assets,
     bundle: true,
     splitting: true,
@@ -96,6 +99,18 @@ for (const lang of locales) {
 
 await cp(new URL('assets/', src), new URL('assets/', dist), { recursive: true });
 await Promise.all([write('assets/styles.css', styles), write('assets/' + stylesheet, styles)]);
+const brvmStyles = await readFile(new URL('design/brvm-admin.css', src));
+const brvmStylesheet = `brvm-admin-${createHash('sha256').update(brvmStyles).digest('hex').slice(0, 12)}.css`;
+await write('assets/' + brvmStylesheet, brvmStyles);
+for (const lang of locales) {
+  const title = lang === 'fr' ? 'Administration BRVM' : 'BRVM administration';
+  routes.push(`/${lang}/administration-brvm/`);
+  await write(`${lang}/administration-brvm/index.html`, `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>${title} | SIRAX</title>
+<link rel="stylesheet" href="/assets/${stylesheet}"><link rel="stylesheet" href="/assets/${brvmStylesheet}">
+<script type="module" src="/assets/brvm-admin.js"></script></head><body><div id="root"></div></body></html>`);
+}
 await Promise.all(['assets/content.js', 'assets/corridors.js'].map(file => rm(new URL(file, dist), { force: true })));
 
 await write('index.html', render('fr', 'home', origin, true, preloads, stylesheet));

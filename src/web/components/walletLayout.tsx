@@ -6,6 +6,7 @@ import { portfolioCategory, walletReport } from '../portfolioRoute';
 import { brandImage, Button, Icon } from './shared';
 import type { IconName } from './shared';
 import type { LocaleProps } from './types';
+import { brvmPath } from '../../admin/brvmAccess';
 
 const securityLink = ['security', 'shield'] as const;
 const links = [
@@ -35,9 +36,9 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 }
 
 export function WalletLayout({ lang, page = 'wallet', children, sessionReady, busy,
-  signOut, accountMenu, accountActions, companySymbol, walletHash }: LocaleProps & {
+  signOut, accountMenu, accountActions, companySymbol, walletHash, canOpenBrvmAdmin }: LocaleProps & {
   page?: 'wallet' | 'market' | 'company'; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string; walletHash?: string;
-  signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode;
+  signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode; canOpenBrvmAdmin?: boolean;
 }) {
   const m = labels[lang];
   const [companyHash, setCompanyHash] = useState('');
@@ -96,6 +97,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
           <div className="wallet-popover">
             <a href={alternatePath} lang={alternate} hrefLang={alternate}>{alternate === 'fr' ? 'Français' : 'English'}</a>
             {sessionReady && navLink(securityLink)}
+            {sessionReady && canOpenBrvmAdmin && <a href={brvmPath(lang)}>{lang === 'fr' ? 'Administration BRVM' : 'BRVM administration'}</a>}
             {accountActions}
             {sessionReady && <Button kind="quiet" icon={false} disabled={busy} onClick={() => void signOut()}>{m.logout}</Button>}
           </div>

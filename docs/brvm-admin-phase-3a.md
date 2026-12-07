@@ -14,6 +14,12 @@ Le chantier ajoute une administration indépendante en FR/EN et un socle privé 
 
 La migration versionnée est dans `supabase/migrations/` et la fonction dans `supabase/functions/brvm-admin/`. Le workflow Production isole la première migration et le déploiement Edge derrière deux décisions manuelles distinctes. Le push ordinaire ne déploie jamais la fonction BRVM. Si sa migration est absente de l’historique distant, le runner met temporairement le fichier de côté pour le circuit ordinaire. Une migration ultérieure est bloquée tant que BRVM n’est pas installée, afin de respecter l’ordre de l’historique.
 
+### Intégration au site SIRAX
+
+Les routes FR/EN `/fr/administration-brvm/` et `/en/administration-brvm/` réutilisent le composant sécurisé et la session Supabase du site. Elles sont exclues du sitemap et des moteurs de recherche. Le lien dans le portefeuille apparaît après une réponse `access` confirmant le rôle `super_admin`. Le registre et l’audit appellent leurs propres actions et restent contrôlés côté serveur. Les entrées qui relèvent de la Phase 3B indiquent leur indisponibilité.
+
+La fonction Production déployée refuse les origines navigateur. Le préflight HTTPS de `https://sirax-psi.vercel.app` reçoit `403 forbidden_origin`. Le build du site ne modifie pas cette règle. L’ouverture du parcours en Production exige une autorisation distincte pour approuver l’origine exacte du site et livrer ce changement dans la seule Edge Function `brvm-admin`. La recette authentifiée doit ensuite vérifier AAL2, le registre, l’audit et les refus d’accès.
+
 ### Installation contrôlée sur Production
 
 Après publication du workflow, utiliser **Run workflow** sur `main` pour chaque étape. Le job de décision compare les deux inputs au payload GitHub et inscrit les valeurs validées dans le journal. Le job BRVM affiche les modes demandé et exécuté avant tout appel Supabase et échoue s’ils diffèrent. Une relance d’un ancien run réutilise son événement initial.

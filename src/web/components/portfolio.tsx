@@ -60,6 +60,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
   const c = copy[lang];
   const [snapshot, setSnapshot] = useState<WalletSnapshot>();
   const [sessionReady, setSessionReady] = useState(false);
+  const [canOpenBrvmAdmin, setCanOpenBrvmAdmin] = useState(false);
   const [revision, setRevision] = useState(0);
   const [amount, setAmount] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -71,6 +72,14 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
   const attempt = useRef<Attempt | null>(null);
   const generation = useRef(0);
   const login = accountPath(lang, 'login', 'wallet');
+
+  useEffect(() => {
+    if (!sessionReady || !account?.canOpenBrvmAdmin) return;
+    let current = true;
+    account.canOpenBrvmAdmin().then(allowed => { if (current) setCanOpenBrvmAdmin(allowed); })
+      .catch(() => { if (current) setCanOpenBrvmAdmin(false); });
+    return () => { current = false; };
+  }, [account, sessionReady]);
 
   useEffect(() => {
     if (!account || !wallet) return;
@@ -89,6 +98,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       setFundingError('');
       setSnapshot(undefined);
       setSessionReady(false);
+      setCanOpenBrvmAdmin(false);
       setRevision(previous => previous + 1);
     };
     const unsubscribe = wallet.onAccountChanged(refresh);
@@ -223,7 +233,8 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
     </li>)}
   </ul> : null;
-  return <PortfolioDashboard lang={lang} profile={account?.profile} security={sessionReady ? account?.security : undefined} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
+  return <PortfolioDashboard lang={lang} profile={account?.profile} security={sessionReady ? account?.security : undefined}
+    canOpenBrvmAdmin={sessionReady && canOpenBrvmAdmin} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
     xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {
       setAmount(''); setInvalid(false); setFundingError(''); setSaved(null);

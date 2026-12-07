@@ -66,7 +66,7 @@ const messages = {
 } as const;
 
 export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, funding, created, resetFunding,
-  cashMovements, recent, signOut, busy, profile, security }: LocaleProps & {
+  cashMovements, recent, signOut, busy, profile, security, canOpenBrvmAdmin }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   loading: boolean;
@@ -81,6 +81,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   busy: boolean;
   profile?: ProfileServices;
   security?: AccountSecurityServices;
+  canOpenBrvmAdmin?: boolean;
 }) {
   const m = messages[lang];
   const [hash, setHash] = useState('');
@@ -141,6 +142,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   }
 
   return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu} walletHash={hash}
+    canOpenBrvmAdmin={canOpenBrvmAdmin}
     accountActions={snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}>
     {showingProfile ? <WalletProfile lang={lang} service={profile} heading={portfolioHeading} />
       : showingSecurity ? <WalletAccountSecurity key={sessionReady ? 'authenticated' : 'anonymous'}

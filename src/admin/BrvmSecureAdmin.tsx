@@ -3,15 +3,21 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { pages, sections } from '../design/brvmAdminNavigation';
+import { publicSupabase } from '../config/publicSupabase';
+import { AdminError, brvmCommand, brvmPath, brvmRole } from './brvmAccess';
+import type { BrvmPayload, BrvmRole } from './brvmAccess';
 
 declare const __BRVM_RECIPE__: { project: string; publishableKey: string };
-const { project, publishableKey } = __BRVM_RECIPE__;
+const integrated = typeof __BRVM_RECIPE__ === 'undefined';
+const { project, publishableKey } = integrated
+    ? { project: publicSupabase.url, publishableKey: publicSupabase.key }
+    : __BRVM_RECIPE__;
 const client = createClient(project, publishableKey, {
-    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { persistSession: integrated, autoRefreshToken: true, detectSessionInUrl: false }
 });
 const fr = document.documentElement.lang === 'fr';
 const t = (french: string, english: string) => fr ? french : english;
-const alternate = fr ? '/en/' : '/fr/';
+const alternate = integrated ? brvmPath(fr ? 'en' : 'fr') : fr ? '/en/' : '/fr/';
 const roles = {
     super_admin: t('Super administrateur', 'Super administrator'),
     brvm_admin: t('Administrateur BRVM', 'BRVM administrator'),
@@ -32,7 +38,7 @@ const actions = {
     recover: t('Récupération', 'Recovery')
 };
 
-type Role = keyof typeof roles;
+type Role = BrvmRole;
 type Membership = { user_id: string; role_code: Role; state: keyof typeof states; version: number };
 type Audit = {
     id: string; occurred_at: string; action: keyof typeof actions; target_user_id: string;
@@ -40,21 +46,12 @@ type Audit = {
     before_value: Membership | null; after_value: Membership;
 };
 type Action = 'grant' | 'suspend' | 'revoke';
-type Access = { kind: 'login' | 'loading' | 'denied' | 'unavailable' } |
+type Access = { kind: 'login' | 'expired' | 'loading' | 'denied' | 'unavailable' } |
     { kind: 'ready'; role: Role } | { kind: 'mfa'; factors: { id: string; label: string }[]; secret?: string };
-class AdminError extends Error {}
-
-async function command<T>(payload: { action: string; [key: string]: unknown }): Promise<T> {
-    const { data } = await client.auth.getSession();
-    if (!data.session) throw new AdminError('auth_required');
-    const response = await fetch(`${project}/functions/v1/brvm-admin`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
-    const body = await response.json();
-    if (!response.ok) throw new AdminError(body.error ?? 'service_unavailable');
-    return body.data as T;
+async function command<T>(payload: BrvmPayload): Promise<T> {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw new AdminError(error.status === 400 || error.status === 401 ? 'session_expired' : 'service_unavailable');
+    return brvmCommand<T>(project, data.session, payload);
 }
 
 function currentPage() {
@@ -91,6 +88,7 @@ function Permissions({ entries, onChange }: { entries: Membership[]; onChange: (
             setMessage(error instanceof AdminError && error.message === 'version_or_state_conflict'
                 ? t('La version ou l’état a changé. Actualisez la liste.', 'The version or state changed. Refresh the list.')
                 : t('L’opération a été refusée ou n’a pas abouti.', 'The operation was denied or did not complete.'));
+            if (error instanceof AdminError && ['auth_required', 'session_expired', 'mfa_required', 'access_denied'].includes(error.message)) onChange();
         } finally {
             setBusy(false);
         }
@@ -118,7 +116,7 @@ function Permissions({ entries, onChange }: { entries: Membership[]; onChange: (
 function Admin() {
     const [page, setPage] = useState(currentPage);
     const [menu, setMenu] = useState(false);
-    const [access, setAccess] = useState<Access>({ kind: 'login' });
+    const [access, setAccess] = useState<Access>({ kind: 'loading' });
     const [entries, setEntries] = useState<Membership[]>([]);
     const [audit, setAudit] = useState<Audit[]>([]);
     const [revision, refresh] = useState(0);
@@ -136,23 +134,34 @@ function Admin() {
     }, []);
 
     useEffect(() => {
+        const { data: { subscription } } = client.auth.onAuthStateChange(event => {
+            if (event === 'INITIAL_SESSION') return;
+            setAccess({ kind: 'loading' });
+            setEntries([]);
+            setAudit([]);
+            refresh(value => value + 1);
+        });
+        return () => subscription.unsubscribe();
+    }, []);
+
+    useEffect(() => {
         let current = true;
         setEntries([]);
         setAudit([]);
         setAccess({ kind: 'loading' });
         async function load() {
             try {
-                const context = await command<{ role: Role }>({ action: 'access' });
+                const role = brvmRole(await command({ action: 'access' }));
                 if (!current) return;
-                if (context.role === 'super_admin' && id === 'roles') {
+                if (role === 'super_admin' && id === 'roles') {
                     const result = await command<Membership[]>({ action: 'memberships' });
                     if (current) setEntries(result);
                 }
-                if (context.role === 'super_admin' && id === 'audit') {
+                if (role === 'super_admin' && id === 'audit') {
                     const result = await command<Audit[]>({ action: 'audit' });
                     if (current) setAudit(result);
                 }
-                if (current) setAccess({ kind: 'ready', role: context.role });
+                if (current) setAccess({ kind: 'ready', role });
             } catch (error) {
                 if (!current) return;
                 const code = error instanceof AdminError ? error.message : '';
@@ -166,7 +175,9 @@ function Admin() {
                         setAccess({ kind: 'unavailable' });
                     }
                 } else {
-                    setAccess({ kind: code === 'auth_required' ? 'login' : code === 'access_denied' ? 'denied' : 'unavailable' });
+                    const hadSession = code === 'auth_required' && !!(await client.auth.getSession()).data.session;
+                    if (current) setAccess({ kind: code === 'session_expired' || hadSession ? 'expired'
+                        : code === 'auth_required' ? 'login' : code === 'access_denied' ? 'denied' : 'unavailable' });
                 }
             }
         }
@@ -223,16 +234,18 @@ function Admin() {
         }
     }
 
-    const title = access.kind === 'ready' ? t(page[1], page[2]) : t('Administration BRVM', 'BRVM administration');
+    const title = access.kind === 'ready' && (access.role === 'super_admin' || id === 'dashboard')
+        ? t(page[1], page[2]) : t('Administration BRVM', 'BRVM administration');
+    const visibleSections = access.kind === 'ready' && access.role === 'super_admin' ? sections : sections.slice(0, 1);
     return <div className="admin-shell">
         <aside className="admin-sidebar">
             <div className="admin-sidebar-top">
-                <a className="admin-brand" href="#dashboard"><img src="/logo.png" alt="" width="40" height="40" /><strong>SIRAX</strong></a>
+                <a className="admin-brand" href="#dashboard"><img src={integrated ? '/assets/logo-compact.png' : '/logo.png'} alt="" width="40" height="40" /><strong>SIRAX</strong></a>
                 {access.kind === 'ready' && <button className="admin-menu" type="button" aria-expanded={menu}
                     aria-controls="admin-navigation" onClick={() => setMenu(!menu)}>Menu</button>}
             </div>
             {access.kind === 'ready' && <nav id="admin-navigation" aria-label={title} className={menu ? 'admin-nav admin-nav--open' : 'admin-nav'}>
-                {sections.map(([key, titleFr, titleEn, links]) => <div className="admin-nav-group" key={key}>
+                {visibleSections.map(([key, titleFr, titleEn, links]) => <div className="admin-nav-group" key={key}>
                     <p className="admin-nav-title" id={`admin-group-${key}`}>{t(titleFr, titleEn)}</p>
                     <ul className="admin-nav-items" role="list" aria-labelledby={`admin-group-${key}`}>
                         {links.map(([path, labelFr, labelEn]) => <li key={path}><a href={`#${path}`}
@@ -242,12 +255,14 @@ function Admin() {
             </nav>}
         </aside>
         <main className="admin-main">
-            <div className="admin-topbar"><span>{t('Recette · Phase 3A', 'Staging · Phase 3A')}</span>
+            <div className="admin-topbar"><span>{integrated ? t('Administration BRVM', 'BRVM administration') : t('Recette · Phase 3A', 'Staging · Phase 3A')}</span>
+                {integrated && <a href={fr ? '/fr/portefeuille/' : '/en/portfolio/'}>{t('Mon portefeuille', 'My portfolio')}</a>}
                 <a lang={fr ? 'en' : 'fr'} href={`${alternate}#${id}`}>{t('English', 'Français')}</a></div>
             <header className="admin-heading"><h1>{title}</h1></header>
             <section className="admin-card admin-panel">
                 {access.kind === 'loading' && <p role="status">{t('Vérification de l’accès…', 'Checking access…')}</p>}
-                {access.kind === 'login' && <form className="admin-command-form" onSubmit={authenticate}>
+                {access.kind === 'expired' && <p role="alert">{t('Votre session a expiré. Reconnectez-vous.', 'Your session has expired. Sign in again.')}</p>}
+                {(access.kind === 'login' || access.kind === 'expired') && <form className="admin-command-form" onSubmit={authenticate}>
                     <label>{t('Adresse e-mail', 'Email address')}<input name="email" type="email" autoComplete="username" required /></label>
                     <label>{t('Mot de passe', 'Password')}<input name="password" type="password" autoComplete="current-password" required /></label>
                     <button className="admin-button" disabled={busy}>{t('Se connecter', 'Sign in')}</button>
@@ -264,7 +279,7 @@ function Admin() {
                 </div>}
                 {access.kind === 'denied' && <p role="alert">{t('Cette session ne dispose pas d’une habilitation BRVM active.', 'This session does not have active BRVM access.')}</p>}
                 {access.kind === 'unavailable' && <button type="button" className="admin-button" onClick={() => refresh(value => value + 1)}>{t('Service indisponible · Réessayer', 'Service unavailable · Retry')}</button>}
-                {access.kind === 'ready' && (id === 'roles' || id === 'audit') && access.role !== 'super_admin' &&
+                {access.kind === 'ready' && id !== 'dashboard' && access.role !== 'super_admin' &&
                     <p>{t('Cette rubrique est réservée au super administrateur.', 'This section is restricted to the super administrator.')}</p>}
                 {access.kind === 'ready' && id === 'roles' && access.role === 'super_admin' &&
                     <Permissions entries={entries} onChange={() => refresh(value => value + 1)} />}
@@ -275,8 +290,8 @@ function Admin() {
                             actions[event.action], event.actor_user_id ?? event.operator_reference, event.target_user_id,
                             `${event.before_value?.version ?? '—'} → ${event.after_value.version}`, event.reason
                         ] }))} />}
-                {access.kind === 'ready' && id !== 'roles' && id !== 'audit' &&
-                    <p>{id === 'dashboard' ? roles[access.role] : t('Cette rubrique ne contient pas de données dans la Phase 3A.', 'This section contains no data in Phase 3A.')}</p>}
+                {access.kind === 'ready' && (id === 'dashboard' || access.role === 'super_admin' && id !== 'roles' && id !== 'audit') &&
+                    <p>{id === 'dashboard' ? roles[access.role] : t('Fonctionnalité indisponible dans la Phase 3A.', 'This feature is unavailable in Phase 3A.')}</p>}
                 <p role="status">{message}</p>
                 {access.kind !== 'login' && access.kind !== 'loading' && <button type="button" className="admin-button admin-quiet"
                     disabled={busy} onClick={() => void signOut()}>{t('Se déconnecter', 'Sign out')}</button>}

@@ -6,6 +6,7 @@ import type { WalletSnapshot } from '../core/wallet';
 import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
 import { AccountError, PublicServiceError } from './serviceErrors';
+import { brvmCommand, brvmRole } from '../admin/brvmAccess';
 
 // Persist a marker for the same Supabase session across reloads, without storing an extra token.
 const recoveryKey = 'sirax.auth-recovery.' + publicSupabase.url;
@@ -308,6 +309,11 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
     },
     account: {
       security,
+      async canOpenBrvmAdmin() {
+        const version = authVersion;
+        const role = brvmRole(await brvmCommand(publicSupabase.url, await session(), { action: 'access' }));
+        return version === authVersion && role === 'super_admin';
+      },
       profile: {
         async read() {
           const user = await verifiedProfileUser();

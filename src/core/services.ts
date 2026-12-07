@@ -44,6 +44,7 @@ export interface AccountSecurityServices {
 export interface AccountServices {
   readonly profile?: ProfileServices;
   readonly security?: AccountSecurityServices;
+  canOpenBrvmAdmin?(): Promise<boolean>;
   signedIn(): Promise<boolean>;
   signInWithPassword(email: string, password: string): Promise<void>;
   registerWithPassword(email: string, password: string, redirectTo: string, fullName: string): Promise<boolean>;
