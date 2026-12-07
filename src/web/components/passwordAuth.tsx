@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { copy } from '../../content';
 import { normalizeFullName } from '../../core/accountProfile';
 import { validateNewPassword } from '../../core/password';
-import type { AccountServices } from '../../core/services';
+import type { AccountServices, TotpFactor } from '../../core/services';
 import { accountSearch } from '../accountFlow';
 import type { AccountFlow } from '../accountFlow';
 import { companySearch } from '../companyRoute';
@@ -11,6 +11,7 @@ import { authRedirectTo } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { interactionCopy } from '../interactionCopy';
 import { AccountError } from '../serviceErrors';
+import { TotpVerification } from './accountSecurity';
 import { Field, Notice } from './fields';
 import { Button, Icon, TextLink } from './shared';
 import type { LocaleProps } from './types';
@@ -42,6 +43,18 @@ export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet',
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState<{ until: number; known: boolean } | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [factors, setFactors] = useState<TotpFactor[]>([]);
+  const [checkingFactor, setCheckingFactor] = useState(!!account.security && (mode === 'login' || mode === 'reset'));
+
+  useEffect(() => {
+    const security = account.security;
+    if (!security || (mode !== 'login' && mode !== 'reset')) return;
+    let active = true;
+    security.pending().then(result => { if (active) setFactors(result); })
+      .catch(() => { if (active) setError(c.serviceError); })
+      .finally(() => { if (active) setCheckingFactor(false); });
+    return () => { active = false; };
+  }, [account, c.serviceError, mode]);
 
   useEffect(() => {
     if (!retry) return;
@@ -118,6 +131,11 @@ export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet',
       switch (mode) {
         case 'login':
           await account.signInWithPassword(email, password);
+          if (account.security) {
+            const required = await account.security.pending();
+            setFactors(required);
+            if (required.length) break;
+          }
           onVerified();
           break;
         case 'register':
@@ -158,6 +176,14 @@ export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet',
     return <button className="password-eye" type="button" aria-controls={id} aria-label={action}
       title={action} disabled={waiting} onClick={toggle}><Icon name={visible ? 'eyeOff' : 'eye'} /></button>;
   }
+  if (checkingFactor) return <p role="status">{lang === 'fr' ? 'Vérification de la session…' : 'Checking your session…'}</p>;
+  if (account.security && factors.length) return <TotpVerification lang={lang} service={account.security} factors={factors}
+    onVerified={() => mode === 'reset' ? setFactors([]) : onVerified()}
+    onCancel={async () => {
+      await account.signOut();
+      if (mode === 'reset') window.location.assign(window.location.pathname + search);
+      else setFactors([]);
+    }} />;
   return <>
     {mode === 'register' && <p>{m.oneAccountPerEmail}</p>}
     {mode === 'forgot' && <p>{a.forgotIntro}</p>}

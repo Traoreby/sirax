@@ -310,6 +310,18 @@
 .wallet-profile-grid dt { color: var(--muted); font-size: .82rem; font-weight: 650; }
 .wallet-profile-grid dd { margin: 2px 0 0; color: var(--forest); overflow-wrap: anywhere; }
 .wallet-profile-form [role="status"]:empty { display: none; }
+.wallet-security .wallet-heading { padding-bottom: 16px; }
+#wallet-security-heading:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
+.wallet-security-card { max-width: 46rem; }
+.wallet-security-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.wallet-security-title h2 { margin: 0; }
+.wallet-security-status { padding: 4px 10px; border-radius: 999px; background: var(--line-warm); color: var(--forest); font-size: .8rem; font-weight: 650; }
+.wallet-security-status[data-active="true"] { color: white; background: var(--forest); }
+.wallet-security-setup { border-top: 1px solid var(--line-warm); padding-top: 12px; }
+.wallet-security-setup img { display: block; max-width: 100%; height: auto; background: white; padding: 8px; }
+.wallet-security-setup details { margin-block: 12px 16px; }
+.wallet-security-setup code { overflow-wrap: anywhere; }
+.wallet-security-form p { margin: 0; }
 @media (max-width: 680px) {
   .wallet-report-breakdown { grid-template-columns: minmax(0, 1fr); }
   .wallet-profile .wallet-heading { padding-block: 18px 12px; }

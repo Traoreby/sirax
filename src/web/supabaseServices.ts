@@ -1,7 +1,7 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
 import type { AuthError, Session } from '@supabase/supabase-js';
 import { publicSupabase } from '../config/publicSupabase';
-import type { PublicServices, TransferReceipt } from '../core/services';
+import type { AccountSecurityServices, PublicServices, TransferReceipt } from '../core/services';
 import type { WalletSnapshot } from '../core/wallet';
 import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
@@ -119,11 +119,64 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
     return data.user;
   }
 
+  const factorName = 'SIRAX';
+  const verifiedTotp = (user: Session['user']) => (user.factors ?? [])
+    .filter(factor => factor.factor_type === 'totp' && factor.status === 'verified')
+    .map(factor => ({ id: factor.id, name: factor.friendly_name }));
+  const security: AccountSecurityServices = {
+    async factors() { return verifiedTotp(await verifiedProfileUser()); },
+    async pending() {
+      const version = authVersion;
+      if (!await session()) return [];
+      const factors = await security.factors();
+      if (!factors.length) return [];
+      const assurance = await authRequest('/auth/v1/user', () => client.auth.mfa.getAuthenticatorAssuranceLevel());
+      if (version !== authVersion) throw new AccountError(401, 'session_not_found');
+      return assurance?.currentLevel === 'aal2' ? [] : factors;
+    },
+    async enroll() {
+      const version = authVersion;
+      const user = await verifiedProfileUser();
+      if (verifiedTotp(user).length) throw new AccountError(409, 'mfa_already_enabled');
+      for (const factor of user.factors ?? []) {
+        if (factor.factor_type === 'totp' && factor.status === 'unverified' && factor.friendly_name === factorName) {
+          await security.cancel(factor.id);
+        }
+      }
+      if (version !== authVersion) throw new AccountError(401, 'session_not_found');
+      const data = await authRequest('/auth/v1/factors', () => client.auth.mfa.enroll({
+        factorType: 'totp', issuer: factorName, friendlyName: factorName
+      }));
+      if (!data || version !== authVersion) throw new AccountError(401, 'session_not_found');
+      return { id: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
+    },
+    async verify(id, code) {
+      if (!/^\d{6}$/.test(code)) throw new AccountError(400, 'invalid_mfa_code');
+      const version = authVersion;
+      await authRequest('/auth/v1/factors', () => client.auth.mfa.challengeAndVerify({ factorId: id, code }));
+      const assurance = await authRequest('/auth/v1/user', () => client.auth.mfa.getAuthenticatorAssuranceLevel());
+      if (version !== authVersion || assurance?.currentLevel !== 'aal2') throw new AccountError(403, 'mfa_verification_failed');
+    },
+    async cancel(id) {
+      const version = authVersion;
+      const user = await verifiedProfileUser();
+      if (version === authVersion && user.factors?.some(factor => factor.id === id && factor.factor_type === 'totp' &&
+        factor.status === 'unverified' && factor.friendly_name === factorName)) {
+        await authRequest('/auth/v1/factors', () => client.auth.mfa.unenroll({ factorId: id }));
+      }
+    }
+  };
+
   async function changeProfilePassword(currentPassword: string, password: string) {
     const version = authVersion;
     const user = await verifiedProfileUser();
     const email = user.email;
     if (!email) throw new AccountError(400, 'email_required');
+    if (verifiedTotp(user).length) {
+      const updated = await authRequest('/auth/v1/user', () => client.auth.updateUser({ current_password: currentPassword, password }));
+      if (updated?.user?.id !== user.id || version !== authVersion) throw new AccountError(401, 'session_not_found');
+      return;
+    }
     const verifier = createClient(publicSupabase.url, publicSupabase.key, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false, storageKey: 'sirax-profile-' + crypto.randomUUID() },
       global: { fetch: authFetch }
@@ -197,6 +250,7 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
       return (await import('./inquiryTransport')).submitPublicInquiry(inquiry, locale, id);
     },
     account: {
+      security,
       profile: {
         async read() {
           const user = await verifiedProfileUser();
@@ -212,7 +266,7 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
       async signedIn() {
         const check = initialSession ?? session();
         initialSession = undefined;
-        return !!await check;
+        return !!await check && !(await security.pending()).length;
       },
       recoveryPending,
       async signInWithPassword(email, password) {
@@ -236,6 +290,7 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
       },
       async resetPassword(password) {
         if (!await recoveryPending()) throw new AccountError(401, 'session_not_found');
+        if ((await security.pending()).length) throw new AccountError(403, 'mfa_required');
         await authRequest('/auth/v1/user', () => client.auth.updateUser({ password }));
         clearRecovery();
       },

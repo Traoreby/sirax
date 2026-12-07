@@ -29,8 +29,18 @@ export interface ProfileServices {
   onAccountChanged(callback: () => void): () => void;
 }
 
+export type TotpFactor = { id: string; name?: string };
+export interface AccountSecurityServices {
+  factors(): Promise<TotpFactor[]>;
+  pending(): Promise<TotpFactor[]>;
+  enroll(): Promise<{ id: string; qrCode: string; secret: string }>;
+  verify(id: string, code: string): Promise<void>;
+  cancel(id: string): Promise<void>;
+}
+
 export interface AccountServices {
   readonly profile?: ProfileServices;
+  readonly security?: AccountSecurityServices;
   signedIn(): Promise<boolean>;
   signInWithPassword(email: string, password: string): Promise<void>;
   registerWithPassword(email: string, password: string, redirectTo: string, fullName: string): Promise<boolean>;

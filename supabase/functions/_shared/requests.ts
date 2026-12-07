@@ -25,6 +25,12 @@ export async function authenticatedUser(request: Request): Promise<string> {
   const client = createClient(environment('SUPABASE_URL'), environment('SUPABASE_ANON_KEY'), options);
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user || data.user.is_anonymous) throw new RequestError(401, 'auth_required');
+  if (data.user.factors?.some(factor => factor.factor_type === 'totp' && factor.status === 'verified')) {
+    const claims = await client.auth.getClaims(token);
+    if (claims.error || claims.data?.claims.sub !== data.user.id || claims.data.claims.aal !== 'aal2') {
+      throw new RequestError(401, 'mfa_required');
+    }
+  }
   return data.user.id;
 }
 

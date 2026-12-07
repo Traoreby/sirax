@@ -246,9 +246,16 @@ test('account forms render a localized link to the alternate page below the form
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
         import { PasswordAuth } from './src/web/components/passwordAuth';
+        import { TotpVerification, WalletAccountSecurity } from './src/web/components/accountSecurity';
+        import { WalletLayout } from './src/web/components/walletLayout';
         export const render = (lang, mode, flow = 'wallet') => renderToStaticMarkup(
           createElement(PasswordAuth, { lang, mode, flow, account: {}, onVerified() {} })
         );
+        export const security = (lang) => [
+          renderToStaticMarkup(createElement(WalletLayout, { lang, walletHash: '#security', sessionReady: true },
+            createElement(WalletAccountSecurity, { lang }))),
+          renderToStaticMarkup(createElement(TotpVerification, { lang, factors: [{ id: 'test-factor' }] }))
+        ];
       `
     },
     bundle: true, format: 'cjs', platform: 'node', packages: 'external', write: false
@@ -295,6 +302,13 @@ test('account forms render a localized link to the alternate page below the form
   const forgot = module.exports.render('en', 'forgot');
   assert.match(forgot, /name="email"/);
   assert.doesNotMatch(forgot, /name="password"/);
+  for (const [lang, title, verify] of [['fr', 'Sécurité du compte', 'Vérifier le code'], ['en', 'Account security', 'Verify code']]) {
+    const [page, challenge] = module.exports.security(lang);
+    assert.ok(page.includes(`<h1 id="wallet-security-heading" tabindex="-1">${title}</h1>`));
+    assert.match(page, /href="#security" aria-current="location"/);
+    assert.match(challenge, /autocomplete="one-time-code"/i);
+    assert.ok(challenge.includes(verify));
+  }
 });
 
 const tariffCases = [

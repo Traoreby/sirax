@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
-import type { ProfileServices } from '../../core/services';
+import type { AccountSecurityServices, ProfileServices } from '../../core/services';
 import { portfolioCategory, walletReport } from '../portfolioRoute';
 import { Button, Icon, TextLink } from './shared';
 import { PortfolioPositions } from './portfolioPositions';
 import { WalletLayout } from './walletLayout';
 import { WalletOrderHistory, WalletPerformance } from './walletReports';
 import { WalletProfile } from './walletProfile';
+import { WalletAccountSecurity } from './accountSecurity';
 import type { LocaleProps } from './types';
 
 const messages = {
@@ -65,7 +66,7 @@ const messages = {
 } as const;
 
 export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, funding, created, resetFunding,
-  cashMovements, recent, signOut, busy, profile }: LocaleProps & {
+  cashMovements, recent, signOut, busy, profile, security }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   loading: boolean;
@@ -79,6 +80,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   signOut: () => Promise<void>;
   busy: boolean;
   profile?: ProfileServices;
+  security?: AccountSecurityServices;
 }) {
   const m = messages[lang];
   const [hash, setHash] = useState('');
@@ -86,7 +88,8 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   const showingPositions = hash === '#positions' || category !== undefined;
   const report = walletReport(hash);
   const showingProfile = hash === '#profile';
-  const showingSubview = showingPositions || report !== undefined || showingProfile;
+  const showingSecurity = hash === '#security';
+  const showingSubview = showingPositions || report !== undefined || showingProfile || showingSecurity;
   const showCashMovements = hash === '#cash-movements' && snapshot !== undefined;
   const portfolioHeading = useRef<HTMLHeadingElement>(null);
   const dashboardHeading = useRef<HTMLElement>(null);
@@ -140,6 +143,8 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   return <WalletLayout lang={lang} sessionReady={sessionReady} busy={busy} signOut={signOut} accountMenu={accountMenu} walletHash={hash}
     accountActions={snapshot && <Button kind="quiet" icon={false} disabled={busy} onClick={openSettings}>{m.walletSettings}</Button>}>
     {showingProfile ? <WalletProfile lang={lang} service={profile} heading={portfolioHeading} />
+      : showingSecurity ? <WalletAccountSecurity key={sessionReady ? 'authenticated' : 'anonymous'}
+        lang={lang} service={security} heading={portfolioHeading} />
       : showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
       heading={portfolioHeading} busy={busy} openSettings={openSettings} />
       : report === 'history' ? <WalletOrderHistory lang={lang} heading={portfolioHeading} status={status} ready={snapshot !== undefined} />
