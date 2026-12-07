@@ -10,6 +10,26 @@ fail() {
   exit 1
 }
 
+validate_dispatch_inputs() {
+  local mode=${BRVM_REQUESTED_MODE:-} bootstrap=${BOOTSTRAP_REQUESTED:-} event_mode event_bootstrap
+  [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch && -r ${GITHUB_EVENT_PATH:-} ]] ||
+    fail 'Le payload workflow_dispatch est requis.'
+  case "$mode" in
+    aucune|preflight|schema|edge) ;;
+    *) fail 'Input livraison_brvm manquant ou invalide.' ;;
+  esac
+  [[ $bootstrap == true || $bootstrap == false ]] ||
+    fail 'Input initialiser_production manquant ou invalide.'
+  event_mode=$(jq -er '.inputs.livraison_brvm | strings' "$GITHUB_EVENT_PATH") ||
+    fail 'Input livraison_brvm absent du payload GitHub.'
+  event_bootstrap=$(jq -er '.inputs.initialiser_production | select(type == "boolean" or type == "string") | tostring' "$GITHUB_EVENT_PATH") ||
+    fail 'Input initialiser_production absent du payload GitHub.'
+  [[ $mode == "$event_mode" && $bootstrap == "$event_bootstrap" ]] ||
+    fail 'Divergence entre le payload GitHub et les inputs du workflow.'
+  [[ $bootstrap == false || $mode == aucune ]] ||
+    fail 'Choisir soit l’initialisation historique, soit une livraison BRVM.'
+}
+
 migration_in_remote_history() {
   local history=$1 version=$2
   sed 's/│/|/g; s/`//g' <<< "$history" | awk -F '|' -v version="$version" '
@@ -204,10 +224,18 @@ deploy_brvm_edge() {
   printf '\n- BRVM : nouvelle version Edge active, JWT activé, appels non authentifiés refusés. Parcours MFA non testé.\n' >> "$GITHUB_STEP_SUMMARY"
 }
 
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+run_brvm_release() {
+  validate_dispatch_inputs
+  local mode=${1:-}
+  [[ $# == 1 && $mode == "$BRVM_REQUESTED_MODE" ]] ||
+    fail 'Le mode BRVM exécuté diffère du mode demandé.'
+  [[ $BOOTSTRAP_REQUESTED == false && $mode != aucune ]] ||
+    fail 'La livraison BRVM exige initialiser_production=false et un mode actif.'
+  printf 'BRVM : mode demandé=%s, mode exécuté=%s, initialiser_production=%s\n' \
+    "$BRVM_REQUESTED_MODE" "$mode" "$BOOTSTRAP_REQUESTED"
   [[ -n ${SUPABASE_ACCESS_TOKEN:-} ]] || fail 'Le secret GitHub SUPABASE_ACCESS_TOKEN est requis.'
   verify_brvm_target
-  case ${1:-} in
+  case $mode in
     preflight) inspect_brvm_schema ;;
     schema)
       [[ -n ${SUPABASE_DB_PASSWORD:-} ]] || fail 'Le secret GitHub SUPABASE_DB_PASSWORD est requis.'
@@ -216,4 +244,8 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     edge) deploy_brvm_edge ;;
     *) fail 'Action BRVM inconnue.' ;;
   esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  run_brvm_release "$@"
 fi

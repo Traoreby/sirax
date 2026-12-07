@@ -106,6 +106,66 @@ verify_wrong_target() {
 expect_rejected verify_target_on_push
 expect_rejected verify_wrong_target
 
+test_dispatch() (
+  local mode output
+  export GITHUB_EVENT_NAME=workflow_dispatch
+  export GITHUB_EVENT_PATH
+  GITHUB_EVENT_PATH=$(mktemp)
+  trap 'rm -f -- "$GITHUB_EVENT_PATH"' EXIT
+  export SUPABASE_ACCESS_TOKEN=offline-fixture SUPABASE_DB_PASSWORD=offline-fixture
+  export BOOTSTRAP_REQUESTED=false
+  local BRVM_REQUESTED_MODE
+
+  verify_brvm_target() { :; }
+  inspect_brvm_schema() { printf 'operation=preflight\n'; }
+  apply_brvm_schema() { printf 'operation=schema\n'; }
+  deploy_brvm_edge() { printf 'operation=edge\n'; }
+
+  for mode in preflight schema edge; do
+    BRVM_REQUESTED_MODE=$mode
+    jq -n --arg mode "$mode" '{inputs:{livraison_brvm:$mode,initialiser_production:"false"}}' > "$GITHUB_EVENT_PATH"
+    output=$(run_brvm_release "$mode")
+    [[ $output == "BRVM : mode demandé=$mode, mode exécuté=$mode, initialiser_production=false"$'\n'"operation=$mode" ]]
+  done
+
+  BRVM_REQUESTED_MODE=schema
+  printf '%s\n' '{"inputs":{"livraison_brvm":"schema","initialiser_production":false}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected run_brvm_release preflight
+  expect_rejected run_brvm_release edge
+  expect_rejected run_brvm_release
+  expect_rejected run_brvm_release schema edge
+  expect_rejected run_brvm_release invalid
+  expect_rejected env BRVM_REQUESTED_MODE= bash scripts/ci/brvm-release.sh schema
+  expect_rejected env BRVM_REQUESTED_MODE=invalid bash scripts/ci/brvm-release.sh schema
+  if output=$( (run_brvm_release preflight) 2>&1); then
+    fail 'Un mode différent du dispatch a été accepté.'
+  fi
+  [[ $output == *'diffère du mode demandé'* && $output != *'operation='* ]]
+
+  printf '%s\n' '{"inputs":{"livraison_brvm":"edge","initialiser_production":"false"}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected validate_dispatch_inputs
+  printf '%s\n' '{"inputs":{"livraison_brvm":"schema","initialiser_production":"true"}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected validate_dispatch_inputs
+  BOOTSTRAP_REQUESTED=true
+  expect_rejected run_brvm_release schema
+  BOOTSTRAP_REQUESTED=false
+  printf '%s\n' '{"inputs":{"livraison_brvm":"schema"}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected validate_dispatch_inputs
+  printf '%s\n' '{"inputs":{"initialiser_production":false}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected validate_dispatch_inputs
+  printf '%s\n' '{"inputs":{"livraison_brvm":"schema","initialiser_production":"invalid"}}' > "$GITHUB_EVENT_PATH"
+  expect_rejected validate_dispatch_inputs
+
+  BRVM_REQUESTED_MODE=aucune
+  for BOOTSTRAP_REQUESTED in false true; do
+    jq -n --arg bootstrap "$BOOTSTRAP_REQUESTED" '{inputs:{livraison_brvm:"aucune",initialiser_production:$bootstrap}}' > "$GITHUB_EVENT_PATH"
+    validate_dispatch_inputs
+    expect_rejected run_brvm_release aucune
+  done
+)
+
+test_dispatch
+
 complete='[{"name":"SIRAX_BRVM_DATABASE_URL"},{"name":"SIRAX_BRVM_PRODUCTION_REF"}]'
 require_brvm_secrets <<< "$complete"
 expect_rejected require_brvm_secrets <<< '[{"name":"SIRAX_BRVM_DATABASE_URL"}]'

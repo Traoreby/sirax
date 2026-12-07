@@ -41,19 +41,31 @@ jobs:
     outputs:
       deploy: ${{ steps.gate.outputs.deploy }}
       reason: ${{ steps.gate.outputs.reason }}
+      brvm_mode: ${{ steps.dispatch.outputs.brvm_mode }}
+      bootstrap: ${{ steps.dispatch.outputs.bootstrap }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          persist-credentials: false
+      - name: Valider et journaliser les inputs workflow_dispatch
+        id: dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        env:
+          BRVM_REQUESTED_MODE: ${{ inputs.livraison_brvm }}
+          BOOTSTRAP_REQUESTED: ${{ toJSON(inputs.initialiser_production) }}
+        run: |
+          source scripts/ci/brvm-release.sh
+          validate_dispatch_inputs
+          printf 'Dispatch GitHub : livraison_brvm=%s, initialiser_production=%s\n' "$BRVM_REQUESTED_MODE" "$BOOTSTRAP_REQUESTED"
+          printf 'brvm_mode=%s\nbootstrap=%s\n' "$BRVM_REQUESTED_MODE" "$BOOTSTRAP_REQUESTED" >> "$GITHUB_OUTPUT"
       - name: Vérifier le commit courant sur main
         id: gate
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BOOTSTRAP_REQUESTED: ${{ inputs.initialiser_production }}
-          BRVM_RELEASE: ${{ inputs.livraison_brvm }}
         run: |
-          if [[ "$BOOTSTRAP_REQUESTED" == true && -n "$BRVM_RELEASE" && "$BRVM_RELEASE" != aucune ]]; then
-            echo '::error::Choisir soit l’initialisation historique, soit une livraison BRVM.'
-            exit 1
-          fi
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
             echo 'reason=Commit remplacé sur main' >> "$GITHUB_OUTPUT"
@@ -64,7 +76,7 @@ jobs:
   migrations:
     name: Supabase Production — Migrations
     needs: eligibility
-    if: ${{ needs.eligibility.outputs.deploy == 'true' && (github.event_name == 'push' || (inputs.initialiser_production && inputs.livraison_brvm == 'aucune')) }}
+    if: ${{ needs.eligibility.outputs.deploy == 'true' && (github.event_name == 'push' || (needs.eligibility.outputs.bootstrap == 'true' && needs.eligibility.outputs.brvm_mode == 'aucune')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -113,7 +125,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          BOOTSTRAP_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.initialiser_production }}
+          BOOTSTRAP_REQUESTED: ${{ needs.eligibility.outputs.bootstrap == 'true' }}
         run: |
           source scripts/ci/brvm-release.sh
           if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
@@ -267,7 +279,7 @@ jobs:
   brvm:
     name: Supabase BRVM — Livraison explicitement autorisée
     needs: eligibility
-    if: ${{ needs.eligibility.outputs.deploy == 'true' && github.event_name == 'workflow_dispatch' && !inputs.initialiser_production && (inputs.livraison_brvm == 'preflight' || inputs.livraison_brvm == 'schema' || inputs.livraison_brvm == 'edge') }}
+    if: ${{ needs.eligibility.outputs.deploy == 'true' && github.event_name == 'workflow_dispatch' && needs.eligibility.outputs.brvm_mode != 'aucune' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -278,27 +290,17 @@ jobs:
       - name: Tester les verrous de livraison BRVM
         run: bash supabase/brvm-phase-3a/tests/workflow.sh
       - name: Installer la CLI Supabase vérifiée
-        if: ${{ inputs.livraison_brvm != 'preflight' }}
+        if: ${{ needs.eligibility.outputs.brvm_mode != 'preflight' }}
         run: bash scripts/ci/install-supabase-cli.sh
-      - name: Diagnostiquer le schéma BRVM en lecture seule
-        if: ${{ inputs.livraison_brvm == 'preflight' }}
+      - name: Exécuter le mode BRVM validé
         env:
+          BRVM_EXECUTION_MODE: ${{ needs.eligibility.outputs.brvm_mode }}
+          BRVM_REQUESTED_MODE: ${{ inputs.livraison_brvm }}
+          BOOTSTRAP_REQUESTED: ${{ toJSON(inputs.initialiser_production) }}
           GH_TOKEN: ${{ github.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: bash scripts/ci/brvm-release.sh preflight
-      - name: Installer et vérifier uniquement le schéma BRVM
-        if: ${{ inputs.livraison_brvm == 'schema' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: bash scripts/ci/brvm-release.sh schema
-      - name: Déployer et vérifier uniquement brvm-admin
-        if: ${{ inputs.livraison_brvm == 'edge' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: bash scripts/ci/brvm-release.sh edge
+          SUPABASE_DB_PASSWORD: ${{ needs.eligibility.outputs.brvm_mode == 'schema' && secrets.SUPABASE_DB_PASSWORD || '' }}
+        run: bash scripts/ci/brvm-release.sh "$BRVM_EXECUTION_MODE"
 
   report:
     name: Résultat CI, Supabase et lien Vercel
@@ -318,6 +320,7 @@ jobs:
           FUNCTIONS_RESULT: ${{ needs.functions.result }}
           FUNCTIONS_STATE: ${{ needs.functions.outputs.function_state }}
           BRVM_RESULT: ${{ needs.brvm.result }}
+          BRVM_MODE: ${{ needs.eligibility.outputs.brvm_mode }}
         run: |
           case "$CI_RESULT" in
             success) ci_label='CI réussie' ;;
@@ -346,6 +349,6 @@ jobs:
             printf -- '- CI frontend : %s\n' "$ci_label"
             printf -- '- Migrations Supabase : %s\n' "$migrations_label"
             printf -- '- Edge Functions : %s\n' "$functions_label"
-            printf -- '- Livraison BRVM : %s (détails dans le job BRVM)\n' "$BRVM_RESULT"
+            printf -- '- Livraison BRVM : mode %s, statut %s\n' "${BRVM_MODE:-non validé ou non demandé}" "$BRVM_RESULT"
             printf -- '- Vercel : [statut indépendant sur le commit](%s/%s/commit/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
