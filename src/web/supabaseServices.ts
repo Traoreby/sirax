@@ -123,12 +123,28 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
   const verifiedTotp = (user: Session['user']) => (user.factors ?? [])
     .filter(factor => factor.factor_type === 'totp' && factor.status === 'verified')
     .map(factor => ({ id: factor.id, name: factor.friendly_name }));
+
+  async function listAccountFactors() {
+    const version = authVersion;
+    if (!await session()) throw new AccountError(401, 'session_not_found');
+    const data = await authRequest('/auth/v1/factors', () => client.auth.mfa.listFactors());
+    if (!data || version !== authVersion) throw new AccountError(401, 'session_not_found');
+    return data;
+  }
+
+  function factorState(data: Awaited<ReturnType<typeof listAccountFactors>>) {
+    return {
+      totp: data.totp.map(factor => ({ id: factor.id, name: factor.friendly_name })),
+      otherVerified: data.all.some(factor => factor.status === 'verified' && factor.factor_type !== 'totp')
+    };
+  }
+
   const security: AccountSecurityServices = {
-    async factors() { return verifiedTotp(await verifiedProfileUser()); },
+    async factors() { return factorState(await listAccountFactors()); },
     async pending() {
       const version = authVersion;
       if (!await session()) return [];
-      const factors = await security.factors();
+      const factors = verifiedTotp(await verifiedProfileUser());
       if (!factors.length) return [];
       const assurance = await authRequest('/auth/v1/user', () => client.auth.mfa.getAuthenticatorAssuranceLevel());
       if (version !== authVersion) throw new AccountError(401, 'session_not_found');
@@ -164,6 +180,47 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
         factor.status === 'unverified' && factor.friendly_name === factorName)) {
         await authRequest('/auth/v1/factors', () => client.auth.mfa.unenroll({ factorId: id }));
       }
+    },
+    async remove(id, code) {
+      const version = authVersion;
+      const initial = await session();
+      if (!initial) throw new AccountError(401, 'session_not_found');
+
+      async function requireSelectedFactor() {
+        const factors = await listAccountFactors();
+        if (version !== authVersion || !factors.totp.some(factor => factor.id === id)) {
+          throw new AccountError(409, 'mfa_factor_unavailable');
+        }
+      }
+
+      await requireSelectedFactor();
+      if (code !== undefined) {
+        await security.verify(id, code);
+        await requireSelectedFactor();
+      }
+      const current = await session();
+      if (version !== authVersion || current?.user.id !== initial.user.id) {
+        throw new AccountError(401, 'session_not_found');
+      }
+      const level = await authRequest('/auth/v1/user',
+        () => client.auth.mfa.getAuthenticatorAssuranceLevel(current.access_token));
+      if (version !== authVersion) throw new AccountError(401, 'session_not_found');
+      if (level?.currentLevel !== 'aal2') return { status: 'verification_required' };
+
+      const removed = await authRequest('/auth/v1/factors', () => client.auth.mfa.unenroll({ factorId: id }));
+      if (removed?.id !== id) throw new AccountError(503, 'mfa_removal_unconfirmed');
+
+      // Refresh only this account's session, then confirm the selected factor is gone.
+      if (version !== authVersion) throw new AccountError(401, 'session_not_found');
+      const refreshed = await authRequest('/auth/v1/token', () => client.auth.refreshSession());
+      if (version !== authVersion || refreshed?.session?.user.id !== initial.user.id) {
+        throw new AccountError(401, 'session_not_found');
+      }
+      const remaining = await listAccountFactors();
+      if (version !== authVersion || remaining.all.some(factor => factor.id === id)) {
+        throw new AccountError(503, 'mfa_removal_unconfirmed');
+      }
+      return { status: 'removed', factors: factorState(remaining) };
     }
   };
 

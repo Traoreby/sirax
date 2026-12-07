@@ -30,12 +30,15 @@ export interface ProfileServices {
 }
 
 export type TotpFactor = { id: string; name?: string };
+export type AccountFactorState = { totp: TotpFactor[]; otherVerified: boolean };
+export type TotpRemoval = { status: 'verification_required' } | { status: 'removed'; factors: AccountFactorState };
 export interface AccountSecurityServices {
-  factors(): Promise<TotpFactor[]>;
+  factors(): Promise<AccountFactorState>;
   pending(): Promise<TotpFactor[]>;
   enroll(): Promise<{ id: string; qrCode: string; secret: string }>;
   verify(id: string, code: string): Promise<void>;
   cancel(id: string): Promise<void>;
+  remove(id: string, code?: string): Promise<TotpRemoval>;
 }
 
 export interface AccountServices {

@@ -147,6 +147,12 @@ try {
     await db.query("update auth.mfa_factors set status = 'unverified' where id = $1", [factor(admin)]);
     await asRole('sirax_brvm_admin_edge', () => rejects(adminCall(args(admin, 'access')), 'PT403'));
     await db.query("update auth.mfa_factors set status = 'verified' where id = $1", [factor(admin)]);
+    const [removedFactor] = (await db.query(
+        'delete from auth.mfa_factors where id = $1 returning id, user_id, status, factor_type', [factor(admin)]
+    )).rows;
+    await asRole('sirax_brvm_admin_edge', () => rejects(adminCall(args(admin, 'access')), 'PT403'));
+    await db.query('insert into auth.mfa_factors values ($1,$2,$3,$4)',
+        [removedFactor.id, removedFactor.user_id, removedFactor.status, removedFactor.factor_type]);
     await db.query("update auth.sessions set not_after = now() - interval '1 minute' where id = $1", [session(admin)]);
     await asRole('sirax_brvm_admin_edge', () => rejects(adminCall(args(admin, 'access')), 'PT403'));
     await db.query("update auth.sessions set not_after = null where id = $1", [session(admin)]);
