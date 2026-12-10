@@ -43,10 +43,10 @@ const anchorSections: Partial<Record<PageKey, readonly string[]>> = {
   register: ['transfer-draft']
 };
 
-type LocationState = { group?: GroupId; fragment: string; hash: string; scrolled: boolean };
+type LocationState = { group?: GroupId; fragment: string; hash: string; search: string; scrolled: boolean };
 
 export function useNavigationLocation(page: PageKey, initialGroup: GroupId | undefined, header: RefObject<HTMLElement | null>) {
-  const [location, setLocation] = useState<LocationState>({ group: initialGroup, fragment: '', hash: '', scrolled: false });
+  const [location, setLocation] = useState<LocationState>({ group: initialGroup, fragment: '', hash: '', search: '', scrolled: false });
 
   useEffect(() => {
     const sections = page === 'home'
@@ -55,6 +55,8 @@ export function useNavigationLocation(page: PageKey, initialGroup: GroupId | und
     let frame: number | undefined;
     let hashPosition = window.scrollY;
     let hash = '';
+
+    const search = window.location.search;
 
     function measure() {
       frame = undefined;
@@ -70,8 +72,8 @@ export function useNavigationLocation(page: PageKey, initialGroup: GroupId | und
       // A short page may clamp scrolling before its fragment reaches the header.
       if (hash && Math.abs(window.scrollY - hashPosition) < 2) fragment = hash;
       const scrolled = window.scrollY > 8;
-      setLocation(current => current.group === group && current.fragment === fragment && current.hash === hash && current.scrolled === scrolled
-        ? current : { group, fragment, hash, scrolled });
+      setLocation(current => current.group === group && current.fragment === fragment && current.hash === hash && current.search === search && current.scrolled === scrolled
+        ? current : { group, fragment, hash, search, scrolled });
     }
 
     function schedule() {

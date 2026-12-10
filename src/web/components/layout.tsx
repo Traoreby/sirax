@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent } from 'react';
 import { copy, locales, url } from '../../content';
 import type { PageKey } from '../../content';
-import { accountSearch } from '../accountFlow';
+import { companySearch } from '../companyRoute';
+import { isSimulationPage, accountSearch } from '../accountFlow';
 import { navigationGroups, pageGroup, useNavigationLocation } from '../navigation';
 import { hasPublicPresentation, publicDestinations } from '../publicPresentation';
 import { Brand, ButtonLink, Icon, TextLink, titleOf } from './shared';
@@ -27,6 +28,10 @@ export function Header({ lang, page, prefetch = false }: PageProps & { prefetch?
   const enhanced = compactMode !== undefined;
   const groups = navigationGroups(lang);
   const location = useNavigationLocation(page, pageGroup(page, groups), header);
+  const params = location.search ? new URLSearchParams(location.search) : undefined;
+  const flow = params?.get('flow');
+  const languageSearch = (page === 'login' || page === 'register') && isSimulationPage(flow)
+    ? accountSearch(flow) + (flow === 'simulationCompany' ? companySearch(params?.get('symbol') ?? undefined) : '') : '';
 
   const cancelClose = useCallback(() => {
     window.clearTimeout(closeTimer.current);
@@ -163,7 +168,7 @@ export function Header({ lang, page, prefetch = false }: PageProps & { prefetch?
       </nav>
       <div className="header-actions">
         <div className="languages" aria-label={c.language}>{locales.map(locale =>
-          <a key={locale} href={url(locale, page) + location.hash} hrefLang={locale} lang={locale}
+          <a key={locale} href={url(locale, page) + languageSearch + location.hash} hrefLang={locale} lang={locale}
             aria-current={locale === lang ? 'page' : undefined} onClick={closeNavigation}>
             {locale.toUpperCase()}
           </a>)}</div>

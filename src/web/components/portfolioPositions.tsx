@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { SimulationPortfolio } from './simulation/portfolio-ui';
+import type { SimulationServices } from '../simulationServices';
 import type { MouseEventHandler, ReactNode, Ref } from 'react';
 import { url } from '../../content';
 import { companyProfile } from '../../config/marketCompanies';
@@ -61,11 +64,13 @@ function formatChange(lang: LocaleProps['lang'], value: bigint | null) {
     .map(part => part.type === 'integer' ? integer : part.type === 'fraction' ? fraction : part.value).join('');
 }
 
-export function PortfolioPositions({ lang, category, snapshot, status, heading, busy, openSettings }: LocaleProps & {
+export function PortfolioPositions({ lang, category, snapshot, status, heading, busy, openSettings, simulation }: LocaleProps & {
   category?: PortfolioCategory; snapshot: WalletSnapshot | undefined; status: ReactNode;
+  simulation?: { service: SimulationServices; scope: string };
   heading: Ref<HTMLHeadingElement>; busy: boolean; openSettings: MouseEventHandler<HTMLButtonElement>;
 }) {
   const m = messages[lang];
+  const [simulationTotals,setSimulationTotals] = useState<{count:number;value:string|null}>();
   const title = category ? m.categories[portfolioCategories.indexOf(category)] : m.title;
   const valuation = snapshot?.listedEquities && listedEquityValuation(snapshot.listedEquities);
   const currency = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
@@ -88,22 +93,25 @@ export function PortfolioPositions({ lang, category, snapshot, status, heading, 
           <h2 id="portfolio-summary">{m.summary}</h2>
           <Button className="wallet-add-funds" kind="quiet" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
         </div>
-        <dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}
+        {!simulation && <><dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}
           className={index >= 6 ? 'portfolio-cash-tile' : undefined}>
           <dt>{label}</dt><dd>{xof(summary[index])}</dd>
         </div>)}</dl>
-        <p className="portfolio-positions-note">{m.summaryNote}</p>
+        <p className="portfolio-positions-note">{m.summaryNote}</p></>}
       </section>
+      {simulation && <SimulationPortfolio key={simulation.scope} lang={lang} scope={simulation.scope}
+        transport={simulation.service.request} view="overview" onRead={setSimulationTotals} />}
       <section className="portfolio-instruments" aria-labelledby="portfolio-instruments">
         <h2 id="portfolio-instruments">{m.instruments}</h2>
         <ul>{portfolioCategories.map((item, index) => {
           const listed = item === 'listed-equities';
           const data = listed ? valuation : undefined;
+          const simulated = listed && simulation ? simulationTotals : undefined;
           return <li key={item}><a href={portfolioCategoryHash(item)}>
             <span className="portfolio-instrument-icon" data-instrument={item}><Icon name={icons[index]} /></span>
-            <span><strong>{m.categories[index]}</strong><small>{data ? m.count(data.positions.length)
+            <span><strong>{m.categories[index]}</strong><small>{simulated ? m.count(simulated.count) : data ? m.count(data.positions.length)
               : listed ? m.positionsUnavailable : m.trackingUnavailable}</small></span>
-            <span className="portfolio-instrument-value">{xof(data?.value)}</span><Icon name="chevron" />
+            <span className="portfolio-instrument-value">{xof(simulated ? simulated.value : data?.value)}</span><Icon name="chevron" />
           </a></li>;
         })}</ul>
       </section>

@@ -10,7 +10,7 @@ import { clientScript } from './clientScript';
 import type { ClientScript } from './clientScript';
 import { publicSupabase } from '../config/publicSupabase';
 
-const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet', 'market', 'company']);
+const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet', 'market', 'company', 'simulation', 'simulationCompany', 'simulationAdmin']);
 export const pages = Object.keys(slugs) as PageKey[];
 export function isIndexable(page: PageKey) {
   if (pending.has(page)) return false;

@@ -7,7 +7,7 @@ import type { RequestPurpose, TransferDraft } from '../../core/transfer';
 import type { AccountServices, TransferReceipt } from '../../core/services';
 import { accountPath, restoreAccountFlow } from '../accountFlow';
 import type { AccountFlow } from '../accountFlow';
-import { companyUrl, consumeSonatelAnchor, restoreCompanySymbol } from '../companyRoute';
+import { companySearch, companyUrl, consumeSonatelAnchor, restoreCompanySymbol } from '../companyRoute';
 import { readAuthCallbackError } from '../authCallback';
 import { authCopy } from '../authCopy';
 import { readDraft, readPurpose, savePurpose, transferSubmissionId } from '../draftStorage';
@@ -23,6 +23,8 @@ import type { LocaleProps } from './types';
 const currencies = transferCurrencies(corridors, tariffCorridors);
 
 function accountDestination(lang: LocaleProps['lang'], flow: AccountFlow, symbol?: string) {
+  if (flow === 'simulationCompany') return symbol
+    ? url(lang, flow) + companySearch(symbol).replace(/^&/, '?') : url(lang, 'simulation');
   return flow === 'company' ? companyUrl(lang, symbol, symbol === 'SNTS' ? consumeSonatelAnchor() : '')
     : url(lang, flow === 'transfer' ? 'request' : flow);
 }
@@ -52,7 +54,8 @@ export function Account({ lang, page, account }: LocaleProps & { page: 'request'
   const leaving = useRef(false);
   useEffect(() => {
     const initialFlow = isRequest ? 'transfer' : restoreAccountFlow();
-    const symbol = initialFlow === 'company' ? restoreCompanySymbol(window.location.search) : undefined;
+    const symbol = initialFlow === 'company' || initialFlow === 'simulationCompany'
+      ? restoreCompanySymbol(window.location.search) : undefined;
     const transfer = initialFlow === 'transfer';
     setFlow(initialFlow);
     setCompanySymbol(symbol);

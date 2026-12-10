@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { articles, copy, services as expertise } from '../content';
 import type { ArticleKey, PageKey, ServiceKey } from '../content';
 import { corridors, tariffCorridors } from '../config/corridors';
-import type { PublicServices } from '../core/services';
+import type { WebServices } from './simulationServices';
 import { ArticlePage, News, ServiceCards, ServicePage } from './components/editorial';
 import { About, Faq, InstitutionDetail, LegalPage } from './components/institutional';
 import { Home } from './components/home';
@@ -13,6 +13,8 @@ import { Simulator } from './components/transfers';
 import { Account } from './components/transferRequest';
 import { Portfolio } from './components/portfolio';
 import { MarketPage } from './components/marketPage';
+import { isSimulationPage } from './accountFlow';
+import { SimulationPage } from './components/simulation/page';
 import { CompanyPage } from './components/companyPage';
 import type { PageProps } from './components/types';
 import { useSectionMotion } from './useSectionMotion';
@@ -20,7 +22,7 @@ import { previewServices } from './previewServices';
 import { clientScript } from './clientScript';
 import { hasPublicPresentation } from './publicPresentation';
 
-type AppProps = PageProps & { services?: PublicServices };
+type AppProps = PageProps & { services?: WebServices };
 
 function isExpertise(page: PageKey): page is ServiceKey {
   return Object.prototype.hasOwnProperty.call(expertise, page);
@@ -30,11 +32,12 @@ export function isArticle(page: PageKey): page is ArticleKey {
   return Object.prototype.hasOwnProperty.call(articles, page);
 }
 
-function PageContent({ lang, page, services }: PageProps & { services: PublicServices }) {
+function PageContent({ lang, page, services }: PageProps & { services: WebServices }) {
   const c = copy[lang];
   if (isExpertise(page)) return <ServicePage lang={lang} page={page} />;
   if (isArticle(page)) return <ArticlePage lang={lang} page={page} />;
 
+  if (isSimulationPage(page)) return <SimulationPage lang={lang} page={page} services={services} />;
   switch (page) {
     case 'home': return <Home lang={lang} />;
     case 'about': return <About lang={lang} />;
@@ -45,7 +48,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
       <ServiceCards lang={lang} />
     </PageSection>;
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
-    case 'wallet': return <Portfolio lang={lang} account={services.account} wallet={services.wallet} />;
+    case 'wallet': return <Portfolio lang={lang} account={services.account} wallet={services.wallet} simulation={services.simulation} />;
     case 'market': return <MarketPage lang={lang} account={services.account} wallet={services.wallet} market={services.market} />;
     case 'company': return <CompanyPage lang={lang} account={services.account} wallet={services.wallet} market={services.market} />;
     case 'news': return <News lang={lang} />;
@@ -66,7 +69,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
 export function App({ lang, page, services = previewServices }: AppProps) {
   const main = useRef<HTMLElement>(null);
   useSectionMotion(main);
-  const privatePage = page === 'wallet' || page === 'market' || page === 'company';
+  const privatePage = page === 'wallet' || page === 'market' || page === 'company' || isSimulationPage(page);
   const publicEntry = clientScript(page) === 'public.js';
   const secondaryDesign = page !== 'home' && hasPublicPresentation(page);
   const header = !privatePage && <Header lang={lang} page={page} />;

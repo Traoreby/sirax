@@ -33,8 +33,8 @@ export function marketOpenOn(at: number, direction: 1 | -1) {
   return day + openAt * 60_000;
 }
 
-export function nextMarketTime(at: number) {
-  const next = at + tickMs;
+export function nextMarketTime(at: number, step = tickMs) {
+  const next = at + step;
   if (marketOpen(next) || (marketOpen(at) && minutes(next) === closeAt)) return next;
   const todayOpen = marketOpenOn(at, 1);
   return todayOpen > at ? todayOpen : marketOpenOn(at + dayMs, 1);
@@ -80,7 +80,7 @@ function unit(seed: string) {
 }
 
 export function generateTick(state: SimulationState, at: number,
-  config: { seed: string; volatilityBps: number; limitBps: number } = simulationConfig) {
+  config: { seed: string; volatilityBps: number; limitBps: number } = simulationConfig, slots = tickCount) {
   if (!marketOpen(at) || at % tickMs !== 0 || !state.quotes.length) throw new Error('Invalid simulation slot');
   const date = sessionDate(at);
   const opening = state.date !== date;
@@ -92,7 +92,7 @@ export function generateTick(state: SimulationState, at: number,
     const key = config.seed + '|' + symbol + '|' + at;
     const local = (unit(key + '|local') - 0.5) * 2;
     const move = unit(key + '|flat') < 0.22 ? 0
-      : (common * 0.58 + local * 0.42) * config.volatilityBps / Math.sqrt(tickCount);
+      : (common * 0.58 + local * 0.42) * config.volatilityBps / Math.sqrt(slots);
     const baseline = previousClose[symbol];
     const floor = Math.max(1, Math.ceil(baseline * (10_000 - config.limitBps) / 10_000));
     const ceiling = Math.max(floor, Math.floor(baseline * (10_000 + config.limitBps) / 10_000));

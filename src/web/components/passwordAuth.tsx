@@ -26,7 +26,8 @@ export function PasswordAuth({ lang, account, mode, onVerified, flow = 'wallet',
   const a = authCopy[lang];
   const newPassword = mode === 'register' || mode === 'reset';
   const passwordField = newPassword || mode === 'login';
-  const search = flow === 'wallet' ? '' : accountSearch(flow) + (flow === 'company' ? companySearch(companySymbol) : '');
+  const search = flow === 'wallet' ? '' : accountSearch(flow) +
+    (flow === 'company' || flow === 'simulationCompany' ? companySearch(companySymbol) : '');
   const hintId = useId();
   const passwordId = useId();
   const confirmationId = useId();

@@ -29,3 +29,49 @@ La recette utilise l’adresse et le port configurés pour le serveur local. Ouv
 Le journal espèces conserve un mouvement par exécution. La lecture historique du service de financement reste limitée à la création et aux apports pour conserver la compatibilité de son interface. L’historique des achats et ventes se consulte dans les ordres virtuels. Les fonctions qui reçoivent une identité appartiennent à une frontière serveur. La passerelle locale associe le cookie à un compte de recette et ignore tout identifiant utilisateur transmis dans une demande. Une éventuelle intégration au site authentifié devra réutiliser la validation de session Supabase avant d’appeler ces fonctions.
 
 Exécuter `node scripts/brvm-simulation/verify-orders.mjs` pour la recette transactionnelle dans PostgreSQL embarqué. Pour vérifier la concurrence avec plusieurs connexions indépendantes, renseigner `SIRAX_PG_BIN` avec le dossier des exécutables d’une installation **native PostgreSQL 16+**, puis exécuter `node scripts/brvm-simulation/verify-orders-native.mjs`. Ce test initialise une instance temporaire sur un port de boucle locale. Avant toute écriture, il vérifie que la connexion pointe vers le répertoire créé pour le test.
+
+## Phase 3 · Valorisation et administration
+
+Exécuter `node scripts/brvm-simulation/preview.mjs --portfolio --accelerated`. Le mode `--portfolio` active les ordres et utilise une base locale distincte des deux premières phases. Il installe les migrations candidates `003_portfolio_valuations.sql` et `004_simulation_admin.sql`. Les journaux précédents ne font l’objet d’aucun recalcul rétroactif. L’historique de valorisation commence au premier point d’ancrage d’un portefeuille suivi.
+
+Le tableau de bord se trouve dans la rubrique **Portefeuille virtuel** du marché simulé. La valeur totale inclut les espèces réservées une seule fois dans les espèces totales. La clôture enregistre les cotations de référence de chaque position. Les apports produisent, dans la même transaction, un point avant et un point après. Le TWR s’arrête à la dernière clôture admissible, dont la date est affichée. Une séance incomplète, un cours ou un point de flux manquant bloque le rendement de la période.
+
+L’administration est accessible sous `/fr/marche-simule/admin/` et `/en/simulated-market/admin/`. Le démarrage indique le chemin du fichier `.preview/brvm-simulation/operator-<port>.json`. Utiliser le mot de passe de recette et configurer une application TOTP avec la clé Base32 de ce fichier, sur 6 chiffres, SHA‑1, période de 30 secondes. Le mot de passe et le secret sont locaux, régénérés au démarrage et ne doivent pas être envoyés ni versionnés. Après validation du code, la session de recette AAL2 doit encore passer le contrôle du registre Phase 3A dans PostgreSQL. La configuration de cadence et de volatilité s’applique à la séance suivante. La pause interdit les nouveaux ordres. La reprise avec l’horloge normale ne recrée pas les créneaux manquants.
+
+Pour la recette, lancer `node scripts/brvm-simulation/verify-portfolio-clock.mjs` et `node scripts/brvm-simulation/verify-orders-native.mjs --portfolio` avec `SIRAX_PG_BIN` configuré. La version native vérifie aussi l’idempotence, le rapprochement du journal historique avant et après migration, les apports concurrents, le TWR, les cours manquants, les permissions et le retour arrière si l’audit échoue. Le build public n’intègre pas le serveur de recette. Aucun service externe ni Docker n’est requis.
+
+## Intégration à l’application SIRAX
+
+Le build standard contient les routes privées suivantes. Le serveur de démonstration des phases précédentes reste disponible pour les tests historiques.
+
+| Écran | Français | Anglais |
+| --- | --- | --- |
+| Marché simulé | `/fr/portefeuille/marche-simule/` | `/en/portfolio/simulated-market/` |
+| Société simulée | `/fr/portefeuille/marche-simule/societe/?symbol=SNTS` | `/en/portfolio/simulated-market/company/?symbol=SNTS` |
+| Administration du moteur | `/fr/portefeuille/marche-simule/admin/` | `/en/portfolio/simulated-market/admin/` |
+
+« Marché simulé » figure dans la navigation privée, sous « Plus » sur téléphone. Les rubriques existantes de Mon portefeuille utilisent le journal et les valorisations du moteur lorsque l’intégration locale est activée. Le Marché BRVM officiel conserve sa source propre. Un build sans configuration de recette affiche l’état d’indisponibilité sur les routes de simulation et continue à utiliser le service de portefeuille existant.
+
+### Recette automatisée sans Docker
+
+Depuis la racine du dépôt, avec Node, Deno et PostgreSQL natif 16 ou supérieur :
+
+```powershell
+$env:SIRAX_PG_BIN = '<dossier bin de PostgreSQL>'
+$env:DENO_DIR = Join-Path (Get-Location) '.preview/deno-integration'
+# Facultatif pour ajouter les contrôles avec Edge ou Chromium.
+$env:SIRAX_BROWSER_BIN = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+node scripts/brvm-simulation/verify-orders-native.mjs --integration
+```
+
+La commande démarre un cluster PostgreSQL temporaire sur la boucle locale, applique le schéma du portefeuille, le registre BRVM 3A et les candidats de simulation 001 à 005, puis lance le worker et l’API. Le parcours navigateur utilise le build normal SIRAX produit dans `.preview/sirax-integrated-site/`, un formulaire de connexion standard et des sessions émises par un double local de Supabase Auth. Les JWT du test sont isolés. Les opérations, les transactions, les politiques RLS et le registre administrateur s’exécutent dans PostgreSQL natif. Le test ne couvre pas l’émission et le renouvellement des sessions par un service GoTrue réel.
+
+### API et préparation de la recette avec Auth
+
+`POST /functions/v1/brvm-simulation` reçoit cinq ressources distinctes : `market` pour les cours et les historiques, `orders` pour la lecture, le placement et l’annulation, `wallet` pour le portefeuille et les apports, `portfolio` pour le relevé et le TWR, et `admin` pour le moteur. La couche serveur récupère l’identité auprès de Supabase Auth à partir du JWT. L’administration vérifie aussi l’AAL2, la session, le facteur MFA et l’habilitation en base. Seul le Super Administrateur peut configurer, suspendre ou reprendre le moteur.
+
+Le rôle de lecture des cours ne peut pas écrire. Les mutations du portefeuille utilisent uniquement les fonctions transactionnelles et l’ordonnanceur dispose d’une connexion PostgreSQL distincte. Le candidat `005_local_integration.sql` ajoute les droits et politiques RLS de ces chemins et initialise les réglages du moteur. Les portefeuilles utilisent les candidats `003_portfolio_valuations.sql` et `004_simulation_admin.sql` déjà validés en recette Phase 3. Les cinq SQL restent hors du circuit de migrations automatique. La fonction candidate se trouve hors de `supabase/functions/`.
+
+Pour un contrôle avec un service Auth de recette natif, raccorder au même PostgreSQL isolé un service compatible Supabase Auth exposé sur la boucle locale, avec un proxy pour les chemins `/auth/v1/` et `/functions/v1/brvm-simulation`. Utiliser un compte dédié, et un facteur TOTP réel pour la recette administrateur. La passerelle attend `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SIRAX_LOCAL_SIMULATION_ORIGIN` et `SIRAX_SIMULATION_DATABASE_URL`. Le worker reçoit une URL de connexion distincte via `SIRAX_SIMULATION_WORKER_DATABASE_URL`. Accorder aux deux logins uniquement les rôles serveur listés dans le test natif. Les connexions sont limitées à `127.0.0.1` et à une base nommée `sirax_sim_recipe_…`. L’horloge accélérée exige `SIRAX_SIMULATION_ACCELERATED=1` côté passerelle et worker. Sans cette option, le worker vérifie l’horloge normale toutes les 15 secondes.
+
+Construire l’application avec `SIRAX_LOCAL_SIMULATION=1`, `SIRAX_SITE_URL` et `SIRAX_SUPABASE_URL` en boucle locale, et renseigner `SIRAX_SUPABASE_PUBLISHABLE_KEY`. Servir ensuite le répertoire du build sur l’origine configurée et suivre **Connexion → Mon portefeuille → Marché simulé → Sonatel**. L’intégration impose ce mode local. L’usage d’un fournisseur officiel, l’installation distante et le basculement des éventuels clients du point d’entrée historique de financement nécessitent une validation séparée.

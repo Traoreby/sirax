@@ -1,6 +1,6 @@
 import type { PageKey } from '../content';
 
-const servicePages = new Set<PageKey>(['request', 'login', 'register', 'wallet', 'market', 'company']);
+const servicePages = new Set<PageKey>(['request', 'login', 'register', 'wallet', 'market', 'company', 'simulation', 'simulationCompany', 'simulationAdmin']);
 
 export type ClientScript = 'client.js' | 'public.js' | 'preview.js';
 

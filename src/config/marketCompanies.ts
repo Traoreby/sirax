@@ -1,4 +1,4 @@
-import type { MarketEquity } from '../core/market';
+import type { MarketEquity } from '../core/market.ts';
 
 type LocalizedText = { fr: string; en: string };
 

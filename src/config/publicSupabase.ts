@@ -1,4 +1,4 @@
-type PublicSupabase = { siteOrigin: string; url: string; key: string };
+type PublicSupabase = { siteOrigin: string; url: string; key: string; simulation?: boolean };
 declare const __SIRAX_SUPABASE_OVERRIDE__: PublicSupabase | null;
 
 // Supabase publishable keys identify the project. Server and service-role keys stay in Supabase.

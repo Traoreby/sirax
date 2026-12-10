@@ -55,7 +55,9 @@ function storeAttempt(attempt: Attempt | null) {
   } catch { /* The in-memory attempt remains available until navigation. */ }
 }
 
-export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: AccountServices; wallet?: WalletServices }) {
+export function Portfolio({ lang, account, wallet, simulation }: LocaleProps & {
+  account?: AccountServices; wallet?: WalletServices; simulation?: import('../simulationServices').SimulationServices;
+}) {
   const m = messages[lang];
   const c = copy[lang];
   const [snapshot, setSnapshot] = useState<WalletSnapshot>();
@@ -233,7 +235,7 @@ export function Portfolio({ lang, account, wallet }: LocaleProps & { account?: A
       <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
     </li>)}
   </ul> : null;
-  return <PortfolioDashboard lang={lang} profile={account?.profile} security={sessionReady ? account?.security : undefined}
+  return <PortfolioDashboard lang={lang} simulation={sessionReady ? simulation : undefined} profile={account?.profile} security={sessionReady ? account?.security : undefined}
     canOpenBrvmAdmin={sessionReady && canOpenBrvmAdmin} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
     xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {

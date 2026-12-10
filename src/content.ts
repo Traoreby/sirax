@@ -30,6 +30,9 @@ export const slugs = {
   wallet: ['portefeuille', 'portfolio'],
   market: ['portefeuille/marche', 'portfolio/market'],
   company: ['portefeuille/marche/societe', 'portfolio/market/company'],
+  simulation: ['portefeuille/marche-simule', 'portfolio/simulated-market'],
+  simulationCompany: ['portefeuille/marche-simule/societe', 'portfolio/simulated-market/company'],
+  simulationAdmin: ['portefeuille/marche-simule/admin', 'portfolio/simulated-market/admin'],
   request: ['demande-de-transfert', 'transfer-request']
 } as const;
 
@@ -127,6 +130,7 @@ export const copy = {
     wallet: 'Portefeuille virtuel',
     market: 'Marché BRVM',
     company: 'Fiche société',
+    simulation: 'Marché simulé', simulationCompany: 'Fiche société simulée', simulationAdmin: 'Administration du simulateur',
     walletAction: 'Assimilez votre portefeuille numérique', discover: 'Découvrir les services', consultAction: 'Demander une consultation',
     learn: 'Découvrir', read: 'Lire l’article', allNews: 'Toutes les actualités', education: 'Pédagogie', guides: 'Conseils financiers',
     skip: 'Aller au contenu', navigation: 'Navigation principale', language: 'Langue', menu: 'Menu',
@@ -181,6 +185,7 @@ export const copy = {
     wallet: 'Virtual portfolio',
     market: 'BRVM market',
     company: 'Company profile',
+    simulation: 'Simulated market', simulationCompany: 'Simulated company', simulationAdmin: 'Simulation administration',
     walletAction: 'Get to know your digital wallet', discover: 'Explore the services', consultAction: 'Request a consultation',
     learn: 'Explore', read: 'Read article', allNews: 'All news', education: 'Education', guides: 'Financial guides',
     skip: 'Skip to content', navigation: 'Main navigation', language: 'Language', menu: 'Menu',

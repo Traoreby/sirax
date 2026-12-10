@@ -4,9 +4,11 @@ import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const dist = new URL('../dist/', import.meta.url);
+const localSimulation = process.env.SIRAX_LOCAL_SIMULATION === '1';
+if (localSimulation && (process.env.CI || process.env.VERCEL)) throw new Error('Simulation recipe must run locally.');
+const dist = new URL(localSimulation ? '../.preview/sirax-integrated-site/' : '../dist/', import.meta.url);
 const src = new URL('../src/', import.meta.url);
-const serverBundle = new URL('../node_modules/.cache/sirax/render.cjs', import.meta.url);
+const serverBundle = new URL(localSimulation ? '../.preview/sirax-integrated-render.cjs' : '../node_modules/.cache/sirax/render.cjs', import.meta.url);
 const rawOrigin = process.env.SIRAX_SITE_URL;
 const siteUrl = rawOrigin ? new URL(rawOrigin) : null;
 if (siteUrl && (!['https:', 'http:'].includes(siteUrl.protocol) || siteUrl.href !== siteUrl.origin + '/')) {
@@ -19,13 +21,18 @@ const authKey = process.env.SIRAX_SUPABASE_PUBLISHABLE_KEY;
 let authOverride = null;
 if (authUrl || authKey) {
   const project = authUrl ? new URL(authUrl) : null;
+  const loopback = localSimulation && siteUrl?.hostname === '127.0.0.1' &&
+    siteUrl.protocol === 'http:' && project?.hostname === '127.0.0.1' && project.protocol === 'http:';
   if (!origin || origin === 'https://sirax-psi.vercel.app' || !project || project.href !== project.origin + '/' ||
-    !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(project.origin) ||
+    (!loopback && !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(project.origin)) ||
     project.hostname === 'ntonjvdvgrmqbzlcrlqy.supabase.co' || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(authKey ?? '')) {
     throw new Error('Auth testing requires a non-production SIRAX_SITE_URL, a non-production SIRAX_SUPABASE_URL and a publishable key.');
   }
-  authOverride = { siteOrigin: origin, url: project.origin, key: authKey };
+  if (localSimulation && !loopback) throw new Error('Simulation recipe requires loopback site and Auth origins.');
+  authOverride = { siteOrigin: origin, url: project.origin, key: authKey, simulation: localSimulation };
 }
+
+if (localSimulation && !authOverride) throw new Error('Simulation recipe requires isolated Auth variables.');
 
 const source = name => fileURLToPath(new URL(name, src));
 const assets = fileURLToPath(new URL('assets/', dist));

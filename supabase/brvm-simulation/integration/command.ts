@@ -1,0 +1,84 @@
+import { companyProfile } from '../../../src/config/marketCompanies.ts';
+import { input, RequestError, requestId, text } from '../../functions/_shared/requests.ts';
+
+type Identity = { user: string; session: string; aal: 'aal1' | 'aal2' };
+type Dependencies = {
+  enforceWallClock?: boolean;
+  identify(request: Request): Promise<Identity>;
+  readMarket(symbol?: string): Promise<unknown>;
+  wallet(statement: string, params: unknown[]): Promise<unknown>;
+  admin(statement: string, params: unknown[]): Promise<unknown>;
+};
+
+function invalid(): never {
+  throw new RequestError(400, 'invalid_request');
+}
+
+function whole(value: unknown, max: number): string {
+  if (typeof value !== 'string' || value.length > max || !/^[0-9]+$/.test(value) || BigInt(value) < 1n) invalid();
+  return value;
+}
+
+function candidateSymbol(value: unknown) {
+  const found = typeof value === 'string' ? companyProfile(value)?.symbol : undefined;
+  if (!found) invalid();
+  return found;
+}
+
+export function simulationCommand(deps: Dependencies) {
+  return async (request: Request): Promise<{ body: unknown }> => {
+    const identity = await deps.identify(request);
+    const user = identity.user;
+    const { resource, write, payload, symbol, before, period } = await input(request);
+    if (typeof write !== 'boolean' || !payload || typeof payload !== 'object' || Array.isArray(payload)) invalid();
+    const data = payload as Record<string, unknown>;
+    const query = async (name: string, params: unknown[]) => ({
+      body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])
+    });
+    try {
+      if (resource === 'market' && !write) return { body: await deps.readMarket(symbol == null ? undefined : candidateSymbol(symbol)) };
+      if (resource === 'wallet') {
+        if (!write) {
+          const wallet = await deps.wallet('select public.sirax_wallet_read($1,$2) as result', [user, before == null ? null : requestId(before)]);
+          return { body: { wallet } };
+        }
+        if (data.action !== 'create' && data.action !== 'deposit') invalid();
+        const result = await query('fund_portfolio($1,$2,$3,$4)', [data.action, requestId(data.id), whole(data.amount, 18)]);
+        return { body: { wallet: result.body } };
+      }
+      if (resource === 'portfolio' && !write) {
+        const requested = period ?? '0';
+        if (requested !== '0' && requested !== '5' && requested !== '30') invalid();
+        return await query('portfolio_report($1,$2,$3)', [Number(requested), before == null ? null : whole(before, 18)]);
+      }
+      if (resource === 'orders') {
+        if (!write) return await query('order_snapshot($1,$2)', [before == null ? null : whole(before, 18)]);
+        const id = requestId(data.id);
+        if (data.action === 'cancel') return await query('cancel_order($1,$2)', [id]);
+        if (data.action !== 'place' || (data.side !== 'buy' && data.side !== 'sell') ||
+            (data.kind !== 'market' && data.kind !== 'limit')) invalid();
+        return await query('place_order($1,$2,$3,$4,$5,$6,$7,$8)', [id, candidateSymbol(data.symbol),
+          data.side, data.kind, whole(data.quantity, 10), data.kind === 'limit' ? whole(data.limit, 10) : null, deps.enforceWallClock !== false]);
+      }
+      if (resource === 'admin') {
+        if (identity.aal !== 'aal2') throw new RequestError(403, 'mfa_required');
+        const action = write ? data.action : 'read';
+        if (write && action !== 'pause' && action !== 'resume' && action !== 'configure') invalid();
+        const reason = write ? text(data.reason, 240) : null;
+        if (action === 'configure' && (typeof data.minutes !== 'number' || ![5, 10, 15].includes(data.minutes) ||
+          typeof data.volatility !== 'number' || !Number.isInteger(data.volatility) || data.volatility < 1 || data.volatility > 800)) invalid();
+        return { body: await deps.admin('select sirax_brvm_simulation.admin_engine($1,$2,$3,$4,$5,$6) as result',
+          [user, identity.session, action, reason, action === 'configure' ? data.minutes : null, action === 'configure' ? data.volatility : null]) };
+      }
+      invalid();
+    } catch (error) {
+      if (error instanceof RequestError) throw error;
+      const code = typeof error === 'object' && error && 'code' in error ? error.code : '';
+      if (code === 'PT403') throw new RequestError(403, 'forbidden');
+      if (code === 'PT404') throw new RequestError(404, 'wallet_not_found');
+      if (code === 'PT409' || code === '23505') throw new RequestError(409, 'request_conflict');
+      if (code === '22023' || code === '23514') invalid();
+      throw error;
+    }
+  };
+}

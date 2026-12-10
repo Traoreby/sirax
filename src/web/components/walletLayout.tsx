@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { copy, url } from '../../content';
-import { companyUrl } from '../companyRoute';
+import { companySearch, companyUrl } from '../companyRoute';
+import { isSimulationPage } from '../accountFlow';
+import type { SimulationPageKey } from '../accountFlow';
 import { portfolioCategory, walletReport } from '../portfolioRoute';
 import { brandImage, Button, Icon } from './shared';
 import type { IconName } from './shared';
@@ -9,20 +11,23 @@ import type { LocaleProps } from './types';
 import { brvmPath } from '../../admin/brvmAccess';
 
 const securityLink = ['security', 'shield'] as const;
+const simulationLink = ['simulation', 'globe'] as const;
 const links = [
   ['dashboard', 'dashboard'], ['market', 'globe'], ['positions', 'layers'],
-  ['history', 'history'], ['performance', 'chart'], ['discover', 'book'], ['profile', 'account'], securityLink
+  simulationLink, ['history', 'history'], ['performance', 'chart'], ['discover', 'book'], ['profile', 'account'], securityLink
 ] as const satisfies readonly (readonly [string, IconName])[];
 
 const labels = {
   fr: {
     dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique des ordres',
+    simulation: 'Marché simulé',
     performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
     positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue', profile: 'Profil',
     security: 'Sécurité du compte', logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF'
   },
   en: {
     dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'Order history',
+    simulation: 'Simulated market',
     performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
     positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language', profile: 'Profile',
     security: 'Account security', logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF'
@@ -37,7 +42,7 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 
 export function WalletLayout({ lang, page = 'wallet', children, sessionReady, busy,
   signOut, accountMenu, accountActions, companySymbol, walletHash, canOpenBrvmAdmin }: LocaleProps & {
-  page?: 'wallet' | 'market' | 'company'; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string; walletHash?: string;
+  page?: 'wallet' | 'market' | 'company' | SimulationPageKey; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string; walletHash?: string;
   signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode; canOpenBrvmAdmin?: boolean;
 }) {
   const m = labels[lang];
@@ -50,17 +55,21 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
     return () => window.removeEventListener('hashchange', readHash);
   }, [page]);
   const hash = walletHash ?? '';
-  const section = page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
+  const simulationPage = isSimulationPage(page);
+  const section = simulationPage ? 'simulation' : page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
     : walletReport(hash) ?? links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
   const sectionHeading = section === 'positions' ? 'portfolio-positions-heading' : section === 'profile' ? 'wallet-profile-heading'
     : section === 'security' ? 'wallet-security-heading' : walletReport(hash) ? 'wallet-report-heading' : undefined;
   const alternate = lang === 'fr' ? 'en' : 'fr';
   const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, companyHash)
-    : url(alternate, page) + (page === 'wallet' && section !== 'dashboard' ? hash : '');
+    : url(alternate, page) + (page === 'simulationCompany' ? companySearch(companySymbol).replace(/^&/, '?')
+      : page === 'wallet' && section !== 'dashboard' ? hash : '');
 
   function navLink([key, icon]: (typeof links)[number], label: string = m[key]) {
-    const href = key === 'market' ? url(lang, 'market') : (page !== 'wallet' ? url(lang, 'wallet') : '') + '#' + key;
-    return <a key={key} href={href} aria-current={section === key ? key === 'market' ? 'page' : 'location' : undefined}
+    if (key === 'simulation' && !sessionReady) return null;
+    const separatePage = key === 'market' || key === 'simulation';
+    const href = separatePage ? url(lang, key) : (page !== 'wallet' ? url(lang, 'wallet') : '') + '#' + key;
+    return <a key={key} href={href} aria-current={section === key ? separatePage ? 'page' : 'location' : undefined}
       onClick={event => {
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
           event.currentTarget.closest('details')?.removeAttribute('open');
@@ -69,7 +78,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   }
 
   return <div className="wallet-shell">
-    <a className="skip" href={page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : sectionHeading ? '#' + sectionHeading : '#dashboard'}
+    <a className="skip" href={simulationPage ? '#simulation-heading' : page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : sectionHeading ? '#' + sectionHeading : '#dashboard'}
       onClick={event => {
         if (page !== 'wallet' || !sectionHeading) return;
         event.preventDefault();
@@ -87,7 +96,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
         <a className="wallet-mobile-brand" href={url(lang, 'home')} aria-label={m.returnHome}>
           <img src={brandImage} alt="" width="33" height="33" /> SIRAX
         </a>
-        <span className="wallet-mode"><span aria-hidden="true" />{page === 'wallet' ? m.mode : m.market}</span>
+        <span className="wallet-mode"><span aria-hidden="true" />{simulationPage ? m.simulation : page === 'wallet' ? m.mode : m.market}</span>
         <details className="wallet-tablet-nav" onKeyDown={closeOnEscape}>
           <summary><Icon name="menu" />{copy[lang].menu}</summary>
           <nav className="wallet-popover" aria-label={m.navigation}>{links.map(link => navLink(link))}</nav>

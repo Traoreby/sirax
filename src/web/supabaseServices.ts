@@ -1,7 +1,8 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
 import type { AuthError, Session } from '@supabase/supabase-js';
 import { publicSupabase } from '../config/publicSupabase';
-import type { AccountSecurityServices, PublicServices, TransferReceipt } from '../core/services';
+import type { AccountSecurityServices, TransferReceipt } from '../core/services';
+import type { SimulationServices, WebServices } from './simulationServices';
 import type { WalletSnapshot } from '../core/wallet';
 import type { MarketSnapshot } from '../core/market';
 import { recoveryLinkAccessToken } from './authCallback';
@@ -33,7 +34,7 @@ function saveRecovery(marker: string | null) {
 
 const privateAccountCodes = ['email_exists', 'user_already_exists', 'user_not_found'];
 
-export function createSupabaseServices(preview: PublicServices, prefetchWallet = false): PublicServices {
+export function createSupabaseServices(preview: WebServices, prefetchWallet = false): WebServices {
   let recoveryToken = recoveryLinkAccessToken(window.location.hash);
   let recoverySession: Session | null = null;
   const retryByPath = new Map<string, number>();
@@ -266,7 +267,38 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
     return data;
   }
 
+  const simulation: SimulationServices | undefined = publicSupabase.simulation ? {
+    async scope() { return (await session())?.user.id; },
+    async request(path, init) {
+      const address = new URL(path, 'http://simulation.local');
+      const resource = new Map([
+        ['/api/simulation', 'market'], ['/api/simulation/orders', 'orders'],
+        ['/api/simulation/portfolio', 'portfolio'], ['/api/simulation/admin', 'admin'],
+        ['/api/simulation/wallet', 'wallet']
+      ]).get(address.pathname);
+      if (!resource || address.origin !== 'http://simulation.local') return new Response(null, { status: 400 });
+      const active = await session();
+      if (!active) return new Response(null, { status: 401 });
+      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      return fetch(publicSupabase.url + '/functions/v1/brvm-simulation', {
+        method: 'POST', cache: 'no-store', signal: init?.signal,
+        headers: { Authorization: 'Bearer ' + active.access_token, apikey: publicSupabase.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource, write: init?.method === 'POST', payload,
+          symbol: address.searchParams.get('symbol'), before: address.searchParams.get('before'),
+          period: address.searchParams.get('period') })
+      });
+    }
+  } : undefined;
+
+  async function simulatedWallet(path: string, body?: object) {
+    if (!simulation) throw new PublicServiceError(503);
+    const response = await simulation.request(path, body && { method: 'POST', body: JSON.stringify(body) });
+    if (!response.ok) throw new PublicServiceError(response.status);
+    return (await response.json() as { wallet: WalletSnapshot }).wallet;
+  }
+
   async function readWallet(after?: string) {
+    if (simulation) return simulatedWallet('/api/simulation/wallet' + (after ? '?before=' + encodeURIComponent(after) : ''));
     const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action: 'read', after });
     return result.wallet;
   }
@@ -286,6 +318,7 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
 
   return {
     ...preview,
+    simulation,
     market: {
       async read() {
         const { data, error } = await client.rpc('sirax_brvm_pilot_close');
@@ -309,6 +342,7 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
         return readWallet(after);
       },
       async fund(action, id, amount) {
+        if (simulation) return simulatedWallet('/api/simulation/wallet', { action, id, amount });
         const result = await invoke<{ wallet: WalletSnapshot }>('virtual-wallet', { action, id, amount });
         return result.wallet;
       }

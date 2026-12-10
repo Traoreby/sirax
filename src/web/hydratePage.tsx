@@ -1,11 +1,11 @@
 import { hydrateRoot } from 'react-dom/client';
 import { locales, slugs } from '../content';
 import type { PageKey } from '../content';
-import type { PublicServices } from '../core/services';
+import type { WebServices } from './simulationServices';
 import { App } from './App';
 import { previewServices } from './previewServices';
 
-export function hydratePage(services: PublicServices = previewServices) {
+export function hydratePage(services: WebServices = previewServices) {
   const root = document.getElementById('root');
   const lang = locales.find(locale => locale === document.documentElement.lang);
   const page = root?.dataset.page;
