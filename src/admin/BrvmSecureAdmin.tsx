@@ -1,3 +1,4 @@
+import { BrvmCatalogue } from './BrvmCatalogue';
 import { createClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -16,6 +17,10 @@ const { project, publishableKey } = integrated
 const client = createClient(project, publishableKey, {
     auth: { persistSession: integrated, autoRefreshToken: true, detectSessionInUrl: false }
 });
+function catalogueCommand(action: string, reason: string, payload: Record<string, unknown> = {}) {
+    return client.rpc('sirax_brvm_catalogue_command', { p_action: action, p_reason: reason, p_payload: payload });
+}
+
 function pilotCommand(action: string, reason: string, payload: Record<string, unknown> = {}) {
     return client.rpc('sirax_brvm_pilot_command', { p_action: action, p_reason: reason, p_payload: payload });
 }
@@ -283,11 +288,12 @@ function Admin() {
     }
 
     const pilot = id === 'quotes';
-    const title = access.kind === 'ready' && (access.role === 'super_admin' || id === 'dashboard' || pilot)
+    const catalogue = id === 'companies';
+    const title = access.kind === 'ready' && (access.role === 'super_admin' || id === 'dashboard' || pilot || catalogue)
         ? t(page[1], page[2]) : t('Administration BRVM', 'BRVM administration');
     const visibleSections = access.kind === 'ready' && access.role === 'super_admin' ? sections
         : sections.slice(0, 2).map(([key, titleFr, titleEn, links]) =>
-            [key, titleFr, titleEn, links.filter(([target]) => target === 'dashboard' || target === 'quotes')] as const);
+            [key, titleFr, titleEn, links.filter(([target]) => target === 'dashboard' || target === 'quotes' || target === 'companies')] as const);
     return <div className="admin-shell">
         <aside className="admin-sidebar">
             <div className="admin-sidebar-top">
@@ -331,11 +337,12 @@ function Admin() {
                 {access.kind === 'denied' && <p role="alert">{t('Cette session ne dispose pas d’une habilitation BRVM active.', 'This session does not have active BRVM access.')}</p>}
                 {access.kind === 'unavailable' && <button type="button" className="admin-button" onClick={() => refresh(value => value + 1)}>{t('Service indisponible · Réessayer', 'Service unavailable · Retry')}</button>}
                 {access.kind === 'ready' && pilot && <BrvmPilot key={access.role} role={access.role} fr={fr} command={pilotCommand} />}
-                {access.kind === 'ready' && !pilot && id !== 'dashboard' && access.role !== 'super_admin' &&
+                {access.kind === 'ready' && catalogue && <BrvmCatalogue key={access.role} role={access.role} fr={fr} command={catalogueCommand} />}
+                {access.kind === 'ready' && !pilot && !catalogue && id !== 'dashboard' && access.role !== 'super_admin' &&
                     <p>{t('Cette rubrique est réservée au super administrateur.', 'This section is restricted to the super administrator.')}</p>}
                 {access.kind === 'ready' && (id === 'roles' || id === 'audit') && access.role === 'super_admin' &&
                     <AdminData key={id} id={id} recheckAccess={recheckAccess} />}
-                {access.kind === 'ready' && !pilot && (id === 'dashboard' || access.role === 'super_admin' && id !== 'roles' && id !== 'audit') &&
+                {access.kind === 'ready' && !pilot && !catalogue && (id === 'dashboard' || access.role === 'super_admin' && id !== 'roles' && id !== 'audit') &&
                     <p>{id === 'dashboard' ? roles[access.role] : t('Fonctionnalité indisponible dans la Phase 3A.', 'This feature is unavailable in Phase 3A.')}</p>}
                 <p role="status">{message}</p>
                 {access.kind !== 'login' && access.kind !== 'loading' && <button type="button" className="admin-button admin-quiet"

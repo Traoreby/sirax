@@ -4,7 +4,7 @@ import { publicSupabase } from '../config/publicSupabase';
 import type { AccountSecurityServices, TransferReceipt } from '../core/services';
 import type { SimulationServices, WebServices } from './simulationServices';
 import type { WalletSnapshot } from '../core/wallet';
-import type { MarketSnapshot } from '../core/market';
+import type { CatalogueIssuer, MarketSnapshot } from '../core/market';
 import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
 import { AccountError, PublicServiceError } from './serviceErrors';
@@ -273,7 +273,7 @@ export function createSupabaseServices(preview: WebServices, prefetchWallet = fa
       const address = new URL(path, 'http://simulation.local');
       const resource = new Map([
         ['/api/simulation', 'market'], ['/api/simulation/orders', 'orders'],
-        ['/api/simulation/portfolio', 'portfolio'], ['/api/simulation/admin', 'admin'],
+        ['/api/simulation/portfolio', 'portfolio'], ['/api/simulation/admin', 'admin'], ['/api/simulation/instruments', 'instruments'],
         ['/api/simulation/wallet', 'wallet']
       ]).get(address.pathname);
       if (!resource || address.origin !== 'http://simulation.local') return new Response(null, { status: 400 });
@@ -320,6 +320,30 @@ export function createSupabaseServices(preview: WebServices, prefetchWallet = fa
     ...preview,
     simulation,
     market: {
+      async catalogue() {
+        const entries: CatalogueIssuer[] = [];
+        const size = 50;
+        for (;;) {
+          const { data, error } = await client.rpc('sirax_brvm_catalogue_list', { p_offset: entries.length, p_limit: size });
+          if (error?.code === 'PGRST202') return [];
+          if (error) throw error;
+          const page = data as CatalogueIssuer[];
+          entries.push(...page);
+          if (page.length < size) return entries;
+        }
+      },
+      async company(symbol) {
+        const { data, error } = await client.rpc('sirax_brvm_catalogue_company', { p_symbol: symbol, p_section: 'presentation' });
+        if (error?.code === 'PGRST202') return null;
+        if (error) throw error;
+        return data as CatalogueIssuer | null;
+      },
+      async companyArchive(symbol) {
+        const { data, error } = await client.rpc('sirax_brvm_catalogue_company', { p_symbol: symbol, p_section: 'documents' });
+        if (error?.code === 'PGRST202') return undefined;
+        if (error) throw error;
+        return (data as { archive?: string } | null)?.archive;
+      },
       async read() {
         const { data, error } = await client.rpc('sirax_brvm_pilot_close');
         if (error?.code === 'PGRST202') return null;

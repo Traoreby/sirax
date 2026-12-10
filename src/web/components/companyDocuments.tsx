@@ -46,18 +46,22 @@ const labels = {
 
 type DocumentState = { status: 'loading' | 'error' } | { status: 'ready'; documents: readonly CompanyDocument[] };
 
-export function CompanyDocuments({ lang, symbol, company, archive }: LocaleProps & { symbol: string; company: string; archive: string }) {
+export function CompanyDocuments({ lang, symbol, company, archive, loadArchive }: LocaleProps & { symbol: string; company: string; archive?: string; loadArchive?: (symbol: string) => Promise<string | undefined> }) {
   const m = labels[lang];
   const [state, setState] = useState<DocumentState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [archiveUrl, setArchiveUrl] = useState(archive);
 
   useEffect(() => {
     let active = true;
-    import('../../config/companyDocuments').then(({ companyDocuments }) => {
-      if (active) setState({ status: 'ready', documents: companyDocuments(symbol) });
+    Promise.all([import('../../config/companyDocuments'), loadArchive?.(symbol) ?? archive]).then(([{ companyDocuments }, link]) => {
+      if (active) {
+        setArchiveUrl(link);
+        setState({ status: 'ready', documents: companyDocuments(symbol) });
+      }
     }).catch(() => { if (active) setState({ status: 'error' }); });
     return () => { active = false; };
-  }, [symbol, attempt]);
+  }, [symbol, attempt, archive, loadArchive]);
 
   return <section className="wallet-card company-card documents-library" aria-labelledby="company-documents">
     <h2 id="company-documents" tabIndex={-1}>{m.title}</h2>
@@ -69,7 +73,7 @@ export function CompanyDocuments({ lang, symbol, company, archive }: LocaleProps
     </div>}
     {state.status === 'ready' && (state.documents.length
       ? <DocumentCatalogue lang={lang} documents={state.documents} /> : <p>{m.empty}</p>)}
-    <a className="market-company-link documents-archive" href={archive} target="_blank" rel="noopener noreferrer">{m.archive}</a>
+    {archiveUrl && <a className="market-company-link documents-archive" href={archiveUrl} target="_blank" rel="noopener noreferrer">{m.archive}</a>}
   </section>;
 }
 

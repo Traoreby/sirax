@@ -1,5 +1,5 @@
 import { marketCompanies } from '../../../src/config/marketCompanies.ts';
-import { generateTick, marketOpen, marketOpenOn, nextMarketTime, sessionDate, simulationConfig, startSimulation, tickCount, tickMs } from '../../../src/core/marketSimulation.ts';
+import { generateTick, reconcileSimulationUniverse, marketOpen, marketOpenOn, nextMarketTime, sessionDate, simulationConfig, startSimulation, tickCount, tickMs } from '../../../src/core/marketSimulation.ts';
 import type { SimulationState, SimulationTick } from '../../../src/core/marketSimulation.ts';
 
 export interface Query {
@@ -28,13 +28,13 @@ export interface SimulationDay {
   liquidity: number;
 }
 
-async function saveTicks(db: Query, ticks: SimulationTick[]) {
+async function saveTicks(db: Query, ticks: (SimulationTick & { universeVersion?: number })[], managed: boolean) {
   if (!ticks.length) return;
   await db.query(`
-    insert into sirax_brvm_simulation.ticks (at, session_date, composite_cents)
-    select input.at, (input.at at time zone 'UTC')::date, input.composite
-    from jsonb_to_recordset($1::text::jsonb) input(at timestamptz, composite integer)
-  `, [JSON.stringify(ticks.map(tick => ({ at: new Date(tick.at), composite: tick.compositeCents })))]);
+    insert into sirax_brvm_simulation.ticks (at, session_date, composite_cents${managed ? ',universe_version' : ''})
+    select input.at, (input.at at time zone 'UTC')::date, input.composite${managed ? ',input.version' : ''}
+    from jsonb_to_recordset($1::text::jsonb) input(at timestamptz, composite integer, version integer)
+  `, [JSON.stringify(ticks.map(tick => ({ at: new Date(tick.at), composite: tick.compositeCents, version: tick.universeVersion ?? 1 })))]);
   await db.query(`
     insert into sirax_brvm_simulation.quotes (at, symbol, price, liquidity)
     select input.at, input.symbol, input.price, input.liquidity
@@ -44,7 +44,7 @@ async function saveTicks(db: Query, ticks: SimulationTick[]) {
 
 type EngineConfig = NonNullable<Parameters<typeof generateTick>[2]>;
 
-export function simulationStore(db: Database, config: EngineConfig = simulationConfig, ordersEnabled = false, portfolioEnabled = false, separateWorkerRole = true) {
+export function simulationStore(db: Database, config: EngineConfig = simulationConfig, ordersEnabled = false, portfolioEnabled = false, separateWorkerRole = true, managedUniverse = false) {
   async function initialize(now: number) {
     await db.transaction(async tx => {
       await tx.query('select pg_advisory_xact_lock(4984854,1)');
@@ -69,7 +69,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
           state = point.state;
           ticks.push(point.tick);
         }
-        await saveTicks(tx, ticks);
+        await saveTicks(tx, ticks, managedUniverse);
       }
       const close = sessions[sessions.length - 1] + 6 * 60 * 60_000;
       await tx.query('insert into sirax_brvm_simulation.clock (id,at,state,config) values (1,$1,$2::text::jsonb,$3::text::jsonb)', [new Date(close), JSON.stringify(state), JSON.stringify(config)]);
@@ -89,7 +89,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
       let minutes = slot_minutes ?? 5;
       let volatility = settings?.volatility ?? config.volatilityBps;
       let applied = false;
-      const ticks: SimulationTick[] = [];
+      const ticks: (SimulationTick & { universeVersion?: number })[] = [];
       const slots: { at: number; minutes: number }[] = [];
       if (settings?.resume_pending && !accelerated) {
         const today = sessionDate(now);
@@ -124,13 +124,17 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
         cursor = next;
         slots.push({ at:cursor, minutes });
         if (marketOpen(cursor)) {
+          if (managedUniverse && state.date !== sessionDate(cursor)) {
+            const { rows } = await tx.query<{symbol:string}>('select symbol from sirax_brvm_simulation.universe_at($1)', [new Date(cursor)]);
+            state = reconcileSimulationUniverse(state, rows.map(row => row.symbol), config.seed);
+          }
           const result = generateTick(state, cursor, { ...config,volatilityBps:volatility },360/minutes);
           state = result.state;
-          ticks.push(result.tick);
+          ticks.push({ ...result.tick, universeVersion: state.universeVersion });
         }
       }
       if (cursor !== previous) {
-        await saveTicks(tx, ticks);
+        await saveTicks(tx, ticks, managedUniverse);
         if (portfolioEnabled) {
           for (const slot of slots.filter(slot => marketOpen(slot.at) && slot.minutes!==5)) {
             await tx.query('update sirax_brvm_simulation.ticks set expected_slots=$2 where at=$1',
@@ -162,6 +166,9 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
   async function read(symbol?: string) {
     return db.transaction(async tx => {
       const clock = (await tx.query<Clock>('select * from sirax_brvm_simulation.clock')).rows[0];
+      const universe = managedUniverse ? new Map((await tx.query<{symbol:string;name:string}>(
+        'select * from sirax_brvm_simulation.universe_at($1)', [new Date(clock.at)]
+      )).rows.map(row => [row.symbol,row.name])) : undefined;
       const paused = portfolioEnabled && (await tx.query<{ paused:boolean }>(
         'select paused or resume_pending as paused from sirax_brvm_simulation.engine_settings where id=1')).rows[0].paused;
       const at = new Date(clock.at).getTime();
@@ -186,19 +193,21 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
         select to_char(session_date,'YYYY-MM-DD') as date,
           (array_agg(composite_cents order by at desc))[1]::float8 / 100 as close
         from sirax_brvm_simulation.ticks where ($1::boolean=false or session_date<$2)
+          ${managedUniverse ? 'and universe_version=$3' : ''}
         group by session_date having count(*)=${portfolioEnabled ? 'max(expected_slots)' : '$3'} order by session_date desc limit 120
-      `, [open, sessionDate(at), ...portfolioEnabled ? [] : [tickCount]])).rows.reverse();
+      `, [open, sessionDate(at), ...(managedUniverse ? [clock.state.universeVersion ?? 1] : portfolioEnabled ? [] : [tickCount])])).rows.reverse();
       const consumed = ordersEnabled && open ? new Map((await tx.query<{ symbol: string; used: number }>(
         'select symbol, used::integer from sirax_brvm_simulation.consumption where at=$1', [new Date(at)]
       )).rows.map(row => [row.symbol, row.used])) : new Map<string, number>();
       return {
         kind: 'simulation' as const, now: new Date(at).toISOString(), open, paused,
-        composite: clock.state.compositeCents / 100, compositeHistory,
+        composite: clock.state.compositeCents / 100, compositeHistory, universeVersion: clock.state.universeVersion ?? 1,
         historyThrough: sessionDate(open ? marketOpenOn(at - 86_400_000, -1) : at),
         quotesAt: new Date((await tx.query<{ at: string }>('select at from sirax_brvm_simulation.ticks order by at desc limit 1')).rows[0].at).toISOString(),
         equities: aggregate.map(row => ({
-          ...row, name: marketCompanies.find(company => company.symbol === row.symbol)?.name ?? row.symbol,
-          availableLiquidity: ordersEnabled ? (open ? row.liquidity - (consumed.get(row.symbol) ?? 0) : 0) : undefined,
+          ...row, name: universe?.get(row.symbol) ?? marketCompanies.find(company => company.symbol === row.symbol)?.name ?? row.symbol,
+          tradable: universe?.has(row.symbol) ?? true,
+          availableLiquidity: ordersEnabled ? (open && (universe?.has(row.symbol) ?? true) ? row.liquidity - (consumed.get(row.symbol) ?? 0) : 0) : undefined,
           change: row.close - clock.state.previousClose[row.symbol],
           changePercent: (row.close / clock.state.previousClose[row.symbol] - 1) * 100
         })),

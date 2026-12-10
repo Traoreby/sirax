@@ -92,3 +92,6 @@ node scripts/brvm-simulation/verify-orders-native.mjs --integration
 La recette utilise le tag officiel Supabase Auth `v2.199.0` et un PostgreSQL temporaire en boucle locale. Sur Windows, le binaire de recette a été compilé en retirant de la copie locale du lanceur GoTrue l’option réseau Unix `SO_REUSEPORT`. Le service initialise lui-même son schéma Auth dans la base temporaire. Les utilisateurs, leurs sessions et le facteur TOTP sont créés par Supabase Auth. Le registre BRVM est initialisé par sa procédure auditée à partir de la session AAL2 de l’opérateur de recette.
 
 Les inscriptions utilisent la confirmation automatique de GoTrue dans ce mode. Les jetons sont émis et renouvelés par GoTrue. Le navigateur passe par le formulaire SIRAX, y compris pour le TOTP. Les contrôles couvrent le refus d’un compte ordinaire, d’une session AAL1 et d’une session opérateur révoquée. La recette ne couvre ni le SMTP ni la passerelle Supabase hébergée. Les comptes, secrets de test et bases ne correspondent à aucun environnement de Production.
+## Univers multi-émetteurs en recette
+
+La recette intégrée applique le candidat de catalogue et le candidat 006, après les candidats de simulation 001 à 005. Le [guide du catalogue](../brvm-data-pilot/CATALOGUE-RECETTE.md) décrit la publication, les droits, l’activation à l’ouverture et le retrait de titres.

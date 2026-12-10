@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SimulationTransport } from '../../simulationServices';
+import { SimulationInstruments } from './instruments';
 import { url } from '../../../content';
 import { companyProfile } from '../../../config/marketCompanies';
 import { historyComplete } from '../../../core/marketSimulation';
@@ -163,7 +164,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
           .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{data.marks.map(mark=><tr key={mark.symbol}>
           <th scope="row"><a href={url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)}>
-            {companyProfile(mark.symbol)?.name ?? mark.symbol} · {mark.symbol}</a></th>
+            {[companyProfile(mark.symbol)?.name, mark.symbol].filter(Boolean).join(' · ')}</a></th>
           <td>{number.format(BigInt(mark.quantity))}</td>
           <td>{new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(mark.pru))} XOF</td>
           <td>{money(mark.cost)}</td><td>{money(mark.price)}{mark.quoteAt && <small>{stamp(lang,mark.quoteAt)}</small>}</td>
@@ -252,6 +253,7 @@ export function SimulationAdmin({lang,transport=fetch,home}:{lang:Locale;transpo
         </form>}
         {notice && <p role="status">{notice}</p>}
       </section>
+      {home && <SimulationInstruments lang={lang} transport={transport} editable={engine.canConfigure} />}
       <section className="wallet-card"><h2>{t('Journal du moteur','Engine log')}</h2>
         {engine.events?.length ? <ul>{engine.events.map(event=><li key={event.id}>{stamp(lang,event.sim_at)} · {verbs[event.action as keyof typeof verbs]} · {event.reason}</li>)}</ul>
           : <p>{t('Aucun événement.','No events.')}</p>}

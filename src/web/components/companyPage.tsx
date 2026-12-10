@@ -5,7 +5,8 @@ import type { CompanyProfile } from '../../config/marketCompanies';
 import { sonatelContent } from '../../config/sonatelContent';
 import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
-import type { MarketServices, MarketSnapshot } from '../../core/market';
+import { catalogueSectors, catalogueSegments, catalogueStatuses, marketSymbol } from '../../core/market';
+import type { CatalogueIssuer, MarketServices, MarketSnapshot } from '../../core/market';
 import { companyLoginPath, rememberSonatelAnchor, sonatelAnchor, sonatelSectionIds } from '../companyRoute';
 import { Button, ButtonLink, Icon } from './shared';
 import { CompanyFinancials } from './companyFinancials';
@@ -69,7 +70,7 @@ const sonatelSectionLabels = {
   'company-financials': 'finances', 'company-documents': 'documents'
 } as const;
 
-type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile };
+type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile | CatalogueIssuer };
 
 export function CompanyPage({ lang, account, wallet, market }: LocaleProps & {
   account?: AccountServices; wallet?: WalletServices; market?: MarketServices;
@@ -79,28 +80,31 @@ export function CompanyPage({ lang, account, wallet, market }: LocaleProps & {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
-  const profile = state.status === 'ready' && state.profile?.symbol === 'SNTS' ? state.profile : undefined;
+  const profile = state.status === 'ready' ? state.profile : undefined;
   const marketPath = url(lang, 'market');
 
   useEffect(() => {
     if (!account) return;
-    const requested = companyProfile(new URLSearchParams(window.location.search).get('symbol'));
+    const requested = marketSymbol(new URLSearchParams(window.location.search).get('symbol'));
     let active = true;
     const unsubscribe = wallet?.onAccountChanged(() => {
       active = false;
       setState({ status: 'loading' });
       setRevision(value => value + 1);
     });
-    account.signedIn().then(signedIn => {
+    account.signedIn().then(async signedIn => {
       if (!active) return;
-      if (signedIn) setState({ status: 'ready', profile: requested });
-      else {
-        rememberSonatelAnchor(requested?.symbol === 'SNTS' ? window.location.hash : '');
-        window.location.replace(companyLoginPath(lang, requested?.symbol));
+      if (!signedIn) {
+        rememberSonatelAnchor(requested ? window.location.hash : '');
+        window.location.replace(companyLoginPath(lang, requested));
+        return;
       }
+      const profile = requested === 'SNTS' ? companyProfile(requested)
+        : requested ? await market?.company?.(requested) ?? undefined : undefined;
+      if (active) setState({ status: 'ready', profile });
     }).catch(() => { if (active) setState({ status: 'error' }); });
     return () => { active = false; unsubscribe?.(); };
-  }, [account, wallet, lang, revision]);
+  }, [account, wallet, lang, market, revision]);
 
   async function signOut() {
     if (!account || busy) return;
@@ -135,13 +139,13 @@ export function CompanyPage({ lang, account, wallet, market }: LocaleProps & {
         }}>{m.retry}</Button>
       </Notice>}
       {state.status === 'ready' && !profile && <Notice tone="warning">{m.missing}</Notice>}
-      {profile && <SonatelSections lang={lang} profile={profile} marketPath={marketPath} market={market} />}
+      {profile && <CompanySections key={profile.symbol} lang={lang} profile={profile} marketPath={marketPath} market={market} />}
     </div>
   </WalletLayout>;
 }
 
-function SonatelSections({ lang, profile, marketPath, market }: LocaleProps & {
-  profile: CompanyProfile; marketPath: string; market?: MarketServices;
+function CompanySections({ lang, profile, marketPath, market }: LocaleProps & {
+  profile: CompanyProfile | CatalogueIssuer; marketPath: string; market?: MarketServices;
 }) {
   const m = messages[lang];
   const [anchor, setAnchor] = useState(() => sonatelAnchor(typeof window === 'undefined' ? '' : window.location.hash));
@@ -161,6 +165,8 @@ function SonatelSections({ lang, profile, marketPath, market }: LocaleProps & {
     else document.getElementById('company-sections')?.scrollIntoView({ block: 'nearest' });
   }, [anchor]);
 
+  const catalogue = 'id' in profile ? profile : undefined;
+  const sonatel = 'sources' in profile ? profile : undefined;
   const activeSection = anchor === '#company-history' ? '#company-quotes' : anchor || '#company-overview';
   return <>
     <nav className="company-shortcuts" id="company-sections" aria-label={m.navigation}>
@@ -168,15 +174,55 @@ function SonatelSections({ lang, profile, marketPath, market }: LocaleProps & {
         aria-current={activeSection === '#' + id ? 'location' : undefined}>{m[sonatelSectionLabels[id]]}</a>)}
     </nav>
     <div className="sonatel-grid">
-      {activeSection === '#company-overview' && <SonatelOverview lang={lang} profile={profile} />}
-      {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} market={market} />}
+      {activeSection === '#company-overview' && (sonatel ? <SonatelOverview lang={lang} profile={sonatel} />
+        : catalogue && <CatalogueOverview lang={lang} issuer={catalogue} />)}
+      {activeSection === '#company-quotes' && (sonatel ? <SonatelMarket lang={lang} profile={sonatel} market={market} />
+        : catalogue && <CatalogueMarket lang={lang} issuer={catalogue} />)}
       {activeSection === '#company-financials' && <CompanyFinancials key={profile.symbol} lang={lang} symbol={profile.symbol} />}
-      {activeSection === '#company-documents' && <CompanyDocuments key={profile.symbol} lang={lang} symbol={profile.symbol} company={profile.name} archive={profile.sources.reports} />}
+      {activeSection === '#company-documents' && <CompanyDocuments key={profile.symbol} lang={lang} symbol={profile.symbol} company={profile.name} archive={sonatel?.sources.reports} loadArchive={catalogue ? market?.companyArchive : undefined} />}
     </div>
     <div className="wallet-card company-footer">
       <a className="market-company-link" href={marketPath + '#market-catalogue-title'}>{m.other}</a>
     </div>
   </>;
+}
+
+function CatalogueOverview({ lang, issuer }: LocaleProps & { issuer: CatalogueIssuer }) {
+  const m = messages[lang];
+  const country = new Intl.DisplayNames(lang, { type: 'region' }).of(issuer.country);
+  const fr = lang === 'fr';
+  return <section className="wallet-card company-card sonatel-overview" aria-labelledby="company-overview">
+    <h2 id="company-overview" tabIndex={-1}>{m.presentation}</h2>
+    <dl className="sonatel-company-facts">
+      <div><dt>{m.ticker}</dt><dd>{issuer.symbol}</dd></div>
+      <div><dt>{m.origin}</dt><dd>{country}</dd></div>
+      <div><dt>{m.sector}</dt><dd>{catalogueSectors[issuer.sector][lang]}</dd></div>
+      <div><dt>{fr ? 'Compartiment' : 'Segment'}</dt><dd>{catalogueSegments[issuer.segment][lang]}</dd></div>
+      <div><dt>{fr ? 'Statut de cotation' : 'Listing status'}</dt><dd>{catalogueStatuses[issuer.status][lang]}
+        {issuer.statusSince && <> · <ReferenceDate lang={lang} date={issuer.statusSince} /></>}</dd></div>
+      <div><dt>{m.listing}</dt><dd>{issuer.listingDate ? <ReferenceDate lang={lang} date={issuer.listingDate} /> : m.unavailable}</dd></div>
+    </dl>
+    <p>{issuer.overview?.[lang] ?? (fr ? 'Description vérifiée indisponible.' : 'Verified company description unavailable.')}</p>
+    <p><a href={issuer.source} className="market-company-link">{fr ? 'Référence BRVM' : 'BRVM reference'}</a>
+      {' · '}<ReferenceDate lang={lang} date={issuer.observedOn} /></p>
+    {issuer.detailSource && <p><a href={issuer.detailSource} className="market-company-link">{m.profileSource}</a></p>}
+    {issuer.website && <p><a href={issuer.website} className="market-company-link">{fr ? 'Site de la société' : 'Company website'}</a></p>}
+  </section>;
+}
+
+function CatalogueMarket({ lang, issuer }: LocaleProps & { issuer: CatalogueIssuer }) {
+  const m = messages[lang];
+  const fr = lang === 'fr';
+  return <section className="wallet-card company-card" aria-labelledby="company-quotes">
+    <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
+    <p role="status">{m.quotesUnavailable}{' · '}{m.quoteStatus}</p>
+    {issuer.status === 'suspended' && <p>{fr ? 'Cotation suspendue' : 'Listing suspended'}</p>}
+    {issuer.sessionStatus === 'not_quoted' && <p>{fr ? 'Non coté le' : 'Not quoted on'}{' '}
+      <ReferenceDate lang={lang} date={issuer.observedOn} /></p>}
+    {issuer.status === 'listed' && <p><a className="market-company-link"
+      href={url(lang, 'simulationCompany') + '?symbol=' + encodeURIComponent(issuer.symbol)}>
+      {fr ? 'Consulter la fiche dans le marché simulé' : 'Open the simulated market profile'}</a></p>}
+  </section>;
 }
 
 function SonatelOverview({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {

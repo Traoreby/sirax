@@ -1,0 +1,489 @@
+{
+  "observedOn": "2026-12-09",
+  "source": "https://www.brvm.org/sites/default/files/boc_20261209_2.pdf#page=3",
+  "records": [
+    {
+      "symbol": "ABJC",
+      "name": "Servair Abidjan",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "BBGC",
+      "name": "Bridge Bank Group Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2026-09-24",
+      "detailSource": "https://www.brvm.org/fr/mediacentre/actualites/bridge-bank-group-cote-divoire-fait-son-entree-la-brvm"
+    },
+    {
+      "symbol": "BICB",
+      "name": "Banque Internationale pour l’Industrie et le Commerce du Bénin",
+      "country": "BJ",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2025-04-28",
+      "website": "https://www.biic-bank.com/",
+      "websiteSource": "https://www.brvm.org/en/node/1207398",
+      "aliases": [
+        "BIIC Bénin"
+      ],
+      "detailSource": "https://www.brvm.org/en/node/1207398"
+    },
+    {
+      "symbol": "BICC",
+      "name": "Banque Internationale pour le Commerce et l’Industrie de la Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.bicici.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees",
+      "aliases": [
+        "BICI CI",
+        "BICICI"
+      ]
+    },
+    {
+      "symbol": "BNBC",
+      "name": "Bernabé Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "BOAB",
+      "name": "Bank of Africa Bénin",
+      "country": "BJ",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "BOABF",
+      "name": "Bank of Africa Burkina Faso",
+      "country": "BF",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.boaburkinafaso.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    },
+    {
+      "symbol": "BOAC",
+      "name": "Bank of Africa Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://boacoteivoire.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    },
+    {
+      "symbol": "BOAM",
+      "name": "Bank of Africa Mali",
+      "country": "ML",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2016-05-31",
+      "website": "https://www.boamali.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees",
+      "detailSource": "https://www.brvm.org/pt/node/46157"
+    },
+    {
+      "symbol": "BOAN",
+      "name": "Bank of Africa Niger",
+      "country": "NE",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "BOAS",
+      "name": "Bank of Africa Sénégal",
+      "country": "SN",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "CABC",
+      "name": "SICABLE Côte d’Ivoire",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "CBIBF",
+      "name": "Coris Bank International Burkina Faso",
+      "country": "BF",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2016-12-23",
+      "detailSource": "https://www.brvm.org/pt/node/46157"
+    },
+    {
+      "symbol": "CFAC",
+      "name": "CFAO Motors Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "CIEC",
+      "name": "Compagnie Ivoirienne d’Électricité",
+      "country": "CI",
+      "sector": "SPU",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "CIE CI"
+      ]
+    },
+    {
+      "symbol": "ECOC",
+      "name": "Ecobank Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "P",
+      "status": "listed",
+      "listingDate": "2017-12-12",
+      "detailSource": "https://brvm.org/fr/mediacentre/actualites/ecobank-cote-divoire-fait-son-entree-la-bourse-regionale-des-valeurs"
+    },
+    {
+      "symbol": "ETIT",
+      "name": "Ecobank Transnational Incorporated",
+      "country": "TG",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "Ecobank Togo",
+        "ETI"
+      ]
+    },
+    {
+      "symbol": "FTSC",
+      "name": "FILTISAC Côte d’Ivoire",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.filtisac.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    },
+    {
+      "symbol": "LNBB",
+      "name": "Loterie Nationale du Bénin",
+      "country": "BJ",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2024-12-13",
+      "detailSource": "https://www.brvm.org/sites/default/files/20241213_-_avis_ndeg322_brvmdg_-_resultat_de_premiere_cotation_-_lnb_bn.pdf"
+    },
+    {
+      "symbol": "NEIC",
+      "name": "NEI-CEDA Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "NSBC",
+      "name": "NSIA Banque Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2017-10-24",
+      "detailSource": "https://www.brvm.org/fr/nsia-banque-ci-cotee-la-brvm"
+    },
+    {
+      "symbol": "NTLC",
+      "name": "Nestlé Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "P",
+      "status": "listed"
+    },
+    {
+      "symbol": "ONTBF",
+      "name": "ONATEL Burkina Faso",
+      "country": "BF",
+      "sector": "TEL",
+      "segment": "P",
+      "status": "listed"
+    },
+    {
+      "symbol": "ORAC",
+      "name": "Orange Côte d’Ivoire",
+      "country": "CI",
+      "sector": "TEL",
+      "segment": "P",
+      "status": "listed",
+      "listingDate": "2022-12-30",
+      "detailSource": "https://www.brvm.org/fr/orange-ci-resultat-de-premiere-cotation"
+    },
+    {
+      "symbol": "ORGT",
+      "name": "Oragroup",
+      "country": "TG",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2019-04-16",
+      "detailSource": "https://brvm.org/fr/mediacentre/actualites/oragroup-desormais-cote-la-brvm-la-plus-importante-admission-jamais-realisee"
+    },
+    {
+      "symbol": "PALC",
+      "name": "PALM Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "P",
+      "status": "listed"
+    },
+    {
+      "symbol": "PRSC",
+      "name": "Tractafric Motors Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.tractafrictmc-ci.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    },
+    {
+      "symbol": "SAFC",
+      "name": "SAFCA Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "SCRC",
+      "name": "Sucrivoire",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "listed",
+      "listingDate": "2016-12-29",
+      "detailSource": "https://www.brvm.org/pt/node/46157"
+    },
+    {
+      "symbol": "SDCC",
+      "name": "Société de Distribution d’Eau de la Côte d’Ivoire",
+      "country": "CI",
+      "sector": "SPU",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "SODECI",
+        "SODE CI"
+      ]
+    },
+    {
+      "symbol": "SDSC",
+      "name": "Africa Global Logistics Côte d’Ivoire",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "AGL Côte d’Ivoire"
+      ]
+    },
+    {
+      "symbol": "SEMC",
+      "name": "Sonoco Metal Packaging SIEM",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "suspended",
+      "aliases": [
+        "Eviosys Packaging SIEM",
+        "SIEM CI"
+      ],
+      "statusSince": "2026-09-16",
+      "detailSource": "https://www.brvm.org/sites/default/files/20260916_-_avis_ndeg270_brvmdg_-_suspension_-_sonoco_metal_packaging_siem_ci.pdf"
+    },
+    {
+      "symbol": "SGBC",
+      "name": "Société Générale Côte d’Ivoire",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "P",
+      "status": "listed"
+    },
+    {
+      "symbol": "SHEC",
+      "name": "Vivo Energy Côte d’Ivoire",
+      "country": "CI",
+      "sector": "ENE",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "SIBC",
+      "name": "Société Ivoirienne de Banque",
+      "country": "CI",
+      "sector": "FIN",
+      "segment": "P",
+      "status": "listed",
+      "listingDate": "2016-10-27",
+      "detailSource": "https://www.brvm.org/pt/node/46157"
+    },
+    {
+      "symbol": "SICC",
+      "name": "Société Ivoirienne de Coco Râpé",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "suspended",
+      "aliases": [
+        "SICOR",
+        "SICOR CI"
+      ],
+      "statusSince": "2026-09-17",
+      "detailSource": "https://www.brvm.org/fr/marche/avis-et-publications/avis?page=3"
+    },
+    {
+      "symbol": "SIVC",
+      "name": "Erium Côte d’Ivoire",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "Air Liquide CI",
+        "Air Liquide Côte d’Ivoire"
+      ]
+    },
+    {
+      "symbol": "SLBC",
+      "name": "SOLIBRA Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "SMBC",
+      "name": "Société Multinationale de Bitumes",
+      "country": "CI",
+      "sector": "ENE",
+      "segment": "P",
+      "status": "listed",
+      "aliases": [
+        "SMB CI"
+      ]
+    },
+    {
+      "symbol": "SNTS",
+      "name": "Sonatel",
+      "country": "SN",
+      "sector": "TEL",
+      "segment": "P",
+      "status": "listed",
+      "listingDate": "1998-10-02",
+      "website": "https://sonatel.sn/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees",
+      "aliases": [
+        "Société Nationale des Télécommunications du Sénégal"
+      ],
+      "detailSource": "https://www.brvm.org/fr/emetteurs/societes-cotees/societe-nationale-de-telecommunication-du-senegal-sonatel"
+    },
+    {
+      "symbol": "SOGC",
+      "name": "Société des Caoutchoucs de Grand-Béréby",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.sogbci.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees",
+      "aliases": [
+        "SOGB CI"
+      ]
+    },
+    {
+      "symbol": "SPHC",
+      "name": "Société Africaine de Plantations d’Hévéas",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "P",
+      "status": "listed",
+      "aliases": [
+        "SAPH CI"
+      ]
+    },
+    {
+      "symbol": "STAC",
+      "name": "SETAO Côte d’Ivoire",
+      "country": "CI",
+      "sector": "IND",
+      "segment": "M",
+      "status": "listed"
+    },
+    {
+      "symbol": "STBC",
+      "name": "Société Ivoirienne des Tabacs",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "listed",
+      "aliases": [
+        "SITAB CI"
+      ]
+    },
+    {
+      "symbol": "TTLC",
+      "name": "TotalEnergies Marketing Côte d’Ivoire",
+      "country": "CI",
+      "sector": "ENE",
+      "segment": "P",
+      "status": "listed"
+    },
+    {
+      "symbol": "TTLS",
+      "name": "TotalEnergies Marketing Sénégal",
+      "country": "SN",
+      "sector": "ENE",
+      "segment": "P",
+      "status": "listed",
+      "website": "https://totalenergies.sn/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    },
+    {
+      "symbol": "UNLC",
+      "name": "Unilever Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CB",
+      "segment": "M",
+      "status": "listed",
+      "sessionStatus": "not_quoted"
+    },
+    {
+      "symbol": "UNXC",
+      "name": "Uniwax Côte d’Ivoire",
+      "country": "CI",
+      "sector": "CD",
+      "segment": "M",
+      "status": "listed",
+      "website": "https://www.uniwax.com/",
+      "websiteSource": "https://www.brvm.org/fr/emetteurs/societes-cotees"
+    }
+  ]
+}

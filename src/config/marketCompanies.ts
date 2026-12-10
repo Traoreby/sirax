@@ -1,4 +1,5 @@
-import type { MarketEquity } from '../core/market.ts';
+import { catalogueSectors } from '../core/market.ts';
+import type { CatalogueIssuer, MarketEquity } from '../core/market.ts';
 
 type LocalizedText = { fr: string; en: string };
 
@@ -46,10 +47,18 @@ export function companyProfile(symbol: string | null | undefined) {
   return marketCompanies.find(profile => profile.symbol === code);
 }
 
-export function companyCatalogue(equities: readonly MarketEquity[] | null | undefined): readonly MarketEquity[] {
-  const rows = equities ?? [];
+export function companyCatalogue(equities: readonly MarketEquity[] | null | undefined, issuers: readonly CatalogueIssuer[] = []): readonly MarketEquity[] {
+  const published = new Map(issuers.map(issuer => [issuer.symbol, issuer]));
+  const rows = (equities ?? []).filter(row => row.symbol === 'SNTS' || published.has(row.symbol));
   const listed = new Set(rows.map(row => row.symbol.toUpperCase()));
-  return [...rows, ...marketCompanies.filter(company => !listed.has(company.symbol)).map(company => ({
+  const merge = (issuer: CatalogueIssuer, quote: MarketEquity['quote']): MarketEquity => ({
+    symbol: issuer.symbol, name: issuer.name, issuer, sector: { id: issuer.sector, ...catalogueSectors[issuer.sector] },
+    quote: issuer.status === 'listed' && !(issuer.sessionStatus === 'not_quoted' && quote?.date === issuer.observedOn) ? quote : null
+  });
+  return [...rows.map(row => {
+    const issuer = published.get(row.symbol);
+    return issuer ? merge(issuer, row.quote) : row;
+  }), ...issuers.filter(issuer => !listed.has(issuer.symbol)).map(issuer => merge(issuer, null)), ...marketCompanies.filter(company => !listed.has(company.symbol) && !published.has(company.symbol)).map(company => ({
     symbol: company.symbol, name: company.name, sector: company.sector, quote: null
   }))];
 }

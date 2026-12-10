@@ -23,7 +23,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     let tab;
     for (let i=0; i<80; i++) {
       try {
-        tab = (await fetch('http://127.0.0.1:'+port+'/json/list').then(r => r.json())).find(item => item.type==='page');
+        tab = (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r => r.json())).find(item => item.type==='page');
         if (tab) break;
       } catch { /* Browser is starting. */ }
       await sleep(150);
@@ -31,8 +31,9 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     assert.ok(tab, 'Browser did not start');
     socket = new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((resolve,reject) => {
-      socket.addEventListener('open',resolve,{once:true});
-      socket.addEventListener('error',reject,{once:true});
+      const timer = setTimeout(() => reject(new Error('Edge CDP connection timed out')),10_000);
+      socket.addEventListener('open',() => { clearTimeout(timer); resolve(); },{once:true});
+      socket.addEventListener('error',error => { clearTimeout(timer); reject(error); },{once:true});
     });
     const calls = new Map();
     let sequence = 0;
@@ -41,19 +42,24 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       const callback = calls.get(message.id);
       if (!callback) return;
       calls.delete(message.id);
+      clearTimeout(callback.timer);
       if (message.error) callback.reject(new Error(message.error.message));
       else callback.resolve(message.result);
     });
     function cdp(method, params={}) {
       const id = ++sequence;
       return new Promise((resolve,reject) => {
-        calls.set(id,{resolve,reject});
+        const timer = setTimeout(() => {
+          calls.delete(id);
+          reject(new Error('Edge CDP timed out: '+method));
+        },10_000);
+        calls.set(id,{resolve,reject,timer});
         socket.send(JSON.stringify({id,method,params}));
       });
     }
     const evaluate = async expression => (await cdp('Runtime.evaluate',{expression, returnByValue:true})).result.value;
     async function wait(expression) {
-      for(let i=0; i<100; i++) {
+      for(let i=0; i<200; i++) {
         if (await evaluate(expression)) return;
         await sleep(130);
       }
@@ -105,7 +111,19 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await wait('!!document.querySelector("#market-heading")');
       await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='MARCHÉ SIMULÉ'?'Cotations indisponibles':'Quotes unavailable')+')');
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
+      const issuerLink = (layout.width<640 ? '.market-mobile-equities ' : '.market-table ')+'a[href$="symbol=BICB"]';
+      const selector = JSON.stringify(issuerLink);
+      await wait('!!document.querySelector('+selector+')');
+      if (layout.width<640) await evaluate('document.querySelector('+selector+').closest("details").open=true');
+      assert.ok(await evaluate('document.querySelector('+selector+').getBoundingClientRect().height>0'));
+      await click(issuerLink);
+      await wait('location.search==="?symbol=BICB" && !!document.getElementById("company-overview")');
+      await click('a[href="#company-quotes"]');
+      await wait('!!document.getElementById("company-quotes") && location.hash==="#company-quotes"');
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
+      assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
     }
+    console.log('Navigateur Edge : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
     await navigate('/fr/portefeuille/#history');
     await wait('document.body.innerText.includes("Historique des ordres et exécutions")');
     await navigate('/fr/portefeuille/#positions');
@@ -142,7 +160,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     socket?.close();
     if (browser.exitCode===null) {
       browser.kill();
-      await once(browser,'exit');
+      await Promise.race([once(browser,'exit'),sleep(5000)]);
     }
     await rm(scratch,{recursive:true,force:true,maxRetries:5,retryDelay:150}).catch(()=>{});
   }

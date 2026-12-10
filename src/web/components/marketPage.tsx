@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { copy } from '../../content';
 import type { Locale } from '../../content';
 import { companyCatalogue, companyProfile } from '../../config/marketCompanies';
-import { filterMarketEquities, marketIndices, marketMovers, marketPageSize } from '../../core/market';
-import type { MarketDirection, MarketEquity, MarketReference, MarketServices, MarketSnapshot } from '../../core/market';
+import { catalogueSegments, catalogueStatuses, filterMarketEquities, marketIndices, marketMovers, marketPageSize } from '../../core/market';
+import type { CatalogueIssuer, MarketDirection, MarketEquity, MarketReference, MarketServices, MarketSnapshot } from '../../core/market';
 import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
 import { accountPath } from '../accountFlow';
@@ -58,27 +58,31 @@ function Movers({ title, equities, message, format }: {
   </section>;
 }
 
-function Catalogue({ lang, snapshot, format, loading, sessionReady }: LocaleProps & {
-  snapshot?: MarketSnapshot; format: Format; loading: boolean; sessionReady: boolean;
+function Catalogue({ lang, snapshot, format, loading, sessionReady, issuers }: LocaleProps & {
+  snapshot?: MarketSnapshot; format: Format; loading: boolean; sessionReady: boolean; issuers: readonly CatalogueIssuer[];
 }) {
   const m = marketCopy[lang];
   const [query, setQuery] = useState('');
   const [sector, setSector] = useState('');
+  const [segment, setSegment] = useState('');
+  const [listingStatus, setListingStatus] = useState('');
+  const fr = lang === 'fr';
   const [direction, setDirection] = useState<MarketDirection>('');
   const [page, setPage] = useState(1);
-  const catalogue = sessionReady ? companyCatalogue(snapshot?.equities) : undefined;
+  const catalogue = sessionReady ? companyCatalogue(snapshot?.equities, issuers) : undefined;
   const equities = catalogue ?? noEquities;
   const changesAvailable = equities.some(equity => equity.quote?.date === snapshot?.reference.date && equity.quote?.changePercent != null);
   const sectors = [...new Map(equities.flatMap(equity => equity.sector ? [[equity.sector.id, equity.sector[lang]] as const] : []))]
     .sort((a, b) => a[1].localeCompare(b[1], lang));
-  const filtered = filterMarketEquities(equities, query, sector, direction, snapshot?.reference.date ?? '', lang);
+  const filtered = filterMarketEquities(equities.filter(equity => (!segment || equity.issuer?.segment === segment) &&
+    (!listingStatus || equity.issuer?.status === listingStatus)), query, sector, direction, snapshot?.reference.date ?? '', lang);
   const pages = Math.max(1, Math.ceil(filtered.length / marketPageSize));
   const current = Math.min(page, pages);
   const rows = filtered.slice((current - 1) * marketPageSize, current * marketPageSize);
   const message = loading ? m.loadingCatalogue : !catalogue ? m.unavailableCatalogue : equities.length ? m.noResults : m.emptyCatalogue;
 
   function profileLink(equity: MarketEquity) {
-    return companyProfile(equity.symbol)
+    return equity.issuer || companyProfile(equity.symbol)
       ? <a className="market-company-link" href={companyUrl(lang, equity.symbol)}
           aria-label={`${m.viewProfile} · ${equity.name}`}>{m.viewProfile}</a>
       : m.upcoming;
@@ -97,6 +101,16 @@ function Catalogue({ lang, snapshot, format, loading, sessionReady }: LocaleProp
         <option value="">{m.allSectors}</option>
         {sectors.map(([id, name]) => <option value={id} key={id}>{name}</option>)}
       </select></label>
+      <label>{fr ? 'Compartiment' : 'Segment'}<select className="field-control" value={segment} disabled={!issuers.length}
+        onChange={event => { setSegment(event.currentTarget.value); setPage(1); }}>
+        <option value="">{fr ? 'Tous les compartiments' : 'All segments'}</option>
+        {Object.entries(catalogueSegments).map(([id,label]) => <option key={id} value={id}>{label[lang]}</option>)}
+      </select></label>
+      <label>{fr ? 'Statut de cotation' : 'Listing status'}<select className="field-control" value={listingStatus} disabled={!issuers.length}
+        onChange={event => { setListingStatus(event.currentTarget.value); setPage(1); }}>
+        <option value="">{fr ? 'Tous les statuts' : 'All statuses'}</option>
+        {Object.entries(catalogueStatuses).map(([id,label]) => <option key={id} value={id}>{label[lang]}</option>)}
+      </select></label>
       <label>{m.variation}<select className="field-control" value={direction} disabled={!changesAvailable}
         onChange={event => { setDirection(event.currentTarget.value as MarketDirection); setPage(1); }}>
         <option value="">{m.allChanges}</option><option value="up">{m.up}</option>
@@ -107,7 +121,7 @@ function Catalogue({ lang, snapshot, format, loading, sessionReady }: LocaleProp
       <table><thead><tr>{[m.company, m.symbol, m.last, m.variation, m.volume, m.date, m.fiche]
         .map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
         <tbody>{rows.map(equity => <tr key={equity.symbol}>
-          <th scope="row">{equity.name}</th><td>{equity.symbol}</td>
+          <th scope="row">{equity.name}{equity.issuer && <small className="market-issuer-status">{catalogueSegments[equity.issuer.segment][lang]} · {catalogueStatuses[equity.issuer.status][lang]}</small>}</th><td>{equity.symbol}</td>
           <td>{format.currency(equity.quote?.price)}</td>
           <td data-direction={marketTone(equity.quote?.changePercent)}>{format.percent(equity.quote?.changePercent)}</td>
           <td>{format.number(equity.quote?.volume)}</td><td>{format.date(equity.quote)}</td><td>{profileLink(equity)}</td>
@@ -116,7 +130,8 @@ function Catalogue({ lang, snapshot, format, loading, sessionReady }: LocaleProp
     </div>
     {rows.length > 0 && <ul className="market-mobile-equities">{rows.map(equity => <li key={equity.symbol}>
       <details><summary>
-        <span><strong>{equity.name}</strong><small>{equity.symbol}</small></span>
+        <span><strong>{equity.name}</strong><small>{equity.symbol}</small>{equity.issuer &&
+          <small>{catalogueSegments[equity.issuer.segment][lang]} · {catalogueStatuses[equity.issuer.status][lang]}</small>}</span>
         <span>{format.currency(equity.quote?.price)}<small data-direction={marketTone(equity.quote?.changePercent)}>
           {format.percent(equity.quote?.changePercent)}</small></span><Icon name="chevron" />
       </summary><dl>
@@ -140,6 +155,8 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
   const m = marketCopy[lang];
   const [state, setState] = useState<MarketState>({ status: 'loading' });
   const [sessionReady, setSessionReady] = useState(false);
+  const [issuers, setIssuers] = useState<readonly CatalogueIssuer[]>([]);
+  const [catalogueError, setCatalogueError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -150,6 +167,8 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
     const unsubscribe = wallet?.onAccountChanged(() => {
       active = false;
       setSessionReady(false);
+      setIssuers([]);
+      setCatalogueError(false);
       setState({ status: 'loading' });
       setRevision(value => value + 1);
     });
@@ -159,6 +178,8 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         if (!active) return;
         if (!signedIn) { window.location.replace(login); return; }
         setSessionReady(true);
+        void market?.catalogue?.().then(entries => { if (active) setIssuers(entries); })
+          .catch(() => { if (active) setCatalogueError(true); });
         const snapshot = await market?.read();
         if (active) setState(snapshot ? { status: 'ready', snapshot } : { status: 'unavailable' });
       } catch {
@@ -239,7 +260,8 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         <Movers title={m.losers} equities={movers?.losers ?? noEquities}
           message={state.status === 'loading' ? '—' : movers?.down === 0 && movers.hasChanges ? m.noLosers : m.rankingUnavailable} format={format} />
       </div>
-      <Catalogue lang={lang} snapshot={snapshot} format={format} loading={state.status === 'loading'} sessionReady={sessionReady} />
+      {catalogueError && <Notice tone="error">{copy[lang].serviceError}</Notice>}
+      <Catalogue lang={lang} issuers={issuers} snapshot={snapshot} format={format} loading={state.status === 'loading'} sessionReady={sessionReady} />
     </div>
   </WalletLayout>;
 }

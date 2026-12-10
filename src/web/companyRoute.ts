@@ -1,6 +1,6 @@
 import { url } from '../content';
 import type { Locale } from '../content';
-import { companyProfile } from '../config/marketCompanies';
+import { marketSymbol } from '../core/market';
 import { accountPath } from './accountFlow';
 
 const companyFlowKey = 'sirax.company-flow';
@@ -28,15 +28,15 @@ export function consumeSonatelAnchor() {
 }
 
 export function companySearch(symbol?: string) {
-  const company = companyProfile(symbol);
-  return company ? '&symbol=' + encodeURIComponent(company.symbol) : '';
+  const code = marketSymbol(symbol);
+  return code ? '&symbol=' + encodeURIComponent(code) : '';
 }
 
 export function companyUrl(lang: Locale, symbol?: string, fragment = '') {
-  const company = companyProfile(symbol);
-  if (!company) return url(lang, 'market');
-  const anchor = company.symbol === 'SNTS' ? sonatelAnchor(fragment) : '';
-  return url(lang, 'company') + '?symbol=' + encodeURIComponent(company.symbol) + anchor;
+  const code = marketSymbol(symbol);
+  if (!code) return url(lang, 'market');
+  const anchor = sonatelAnchor(fragment);
+  return url(lang, 'company') + '?symbol=' + encodeURIComponent(code) + (anchor === '#company-history' && code !== 'SNTS' ? '#company-quotes' : anchor);
 }
 
 export function companyLoginPath(lang: Locale, symbol?: string) {
@@ -46,13 +46,13 @@ export function companyLoginPath(lang: Locale, symbol?: string) {
 
 export function restoreCompanySymbol(search: string) {
   const params = new URLSearchParams(search);
-  let symbol = companyProfile(params.get('symbol'))?.symbol;
+  let symbol = marketSymbol(params.get('symbol'));
   try {
     if (params.has('symbol')) {
       if (symbol) sessionStorage.setItem(companyFlowKey, symbol);
       else sessionStorage.removeItem(companyFlowKey);
     } else {
-      symbol = companyProfile(sessionStorage.getItem(companyFlowKey))?.symbol;
+      symbol = marketSymbol(sessionStorage.getItem(companyFlowKey));
     }
   } catch { /* Explicit company routes still work without session storage. */ }
   return symbol;

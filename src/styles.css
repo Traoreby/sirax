@@ -1333,3 +1333,5 @@ textarea.field-control { resize: vertical; }
 @media (max-width: 480px) {
   .sim-index-grid, .sim-ranking { grid-template-columns: 1fr; }
 }
+
+.market-issuer-status { display: block; font-weight: normal; }

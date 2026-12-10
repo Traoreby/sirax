@@ -30,8 +30,8 @@ export function Header({ lang, page, prefetch = false }: PageProps & { prefetch?
   const location = useNavigationLocation(page, pageGroup(page, groups), header);
   const params = location.search ? new URLSearchParams(location.search) : undefined;
   const flow = params?.get('flow');
-  const languageSearch = (page === 'login' || page === 'register') && isSimulationPage(flow)
-    ? accountSearch(flow) + (flow === 'simulationCompany' ? companySearch(params?.get('symbol') ?? undefined) : '') : '';
+  const languageSearch = (page === 'login' || page === 'register') && (isSimulationPage(flow) || flow === 'company')
+    ? accountSearch(flow) + (flow === 'simulationCompany' || flow === 'company' ? companySearch(params?.get('symbol') ?? undefined) : '') : '';
 
   const cancelClose = useCallback(() => {
     window.clearTimeout(closeTimer.current);

@@ -1,4 +1,4 @@
-import { companyProfile } from '../../../src/config/marketCompanies.ts';
+import { marketSymbol } from '../../../src/core/market.ts';
 import { input, RequestError, requestId, text } from '../../functions/_shared/requests.ts';
 
 type Identity = { user: string; session: string; aal: 'aal1' | 'aal2' };
@@ -20,7 +20,7 @@ function whole(value: unknown, max: number): string {
 }
 
 function candidateSymbol(value: unknown) {
-  const found = typeof value === 'string' ? companyProfile(value)?.symbol : undefined;
+  const found = typeof value === 'string' ? marketSymbol(value) : undefined;
   if (!found) invalid();
   return found;
 }
@@ -59,6 +59,13 @@ export function simulationCommand(deps: Dependencies) {
             (data.kind !== 'market' && data.kind !== 'limit')) invalid();
         return await query('place_order($1,$2,$3,$4,$5,$6,$7,$8)', [id, candidateSymbol(data.symbol),
           data.side, data.kind, whole(data.quantity, 10), data.kind === 'limit' ? whole(data.limit, 10) : null, deps.enforceWallClock !== false]);
+      }
+      if (resource === 'instruments') {
+        if (identity.aal !== 'aal2') throw new RequestError(403, 'mfa_required');
+        const action = write ? data.action : 'read';
+        if (action !== 'read' && action !== 'enable' && action !== 'disable') invalid();
+        return { body: await deps.admin('select sirax_brvm_simulation.admin_instruments($1,$2,$3,$4,$5) as result',
+          [user, identity.session, action, write ? candidateSymbol(data.symbol) : null, write ? text(data.reason, 240) : null]) };
       }
       if (resource === 'admin') {
         if (identity.aal !== 'aal2') throw new RequestError(403, 'mfa_required');

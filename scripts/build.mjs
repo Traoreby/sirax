@@ -6,7 +6,10 @@ import { build } from 'esbuild';
 
 const localSimulation = process.env.SIRAX_LOCAL_SIMULATION === '1';
 if (localSimulation && (process.env.CI || process.env.VERCEL)) throw new Error('Simulation recipe must run locally.');
-const dist = new URL(localSimulation ? '../.preview/sirax-integrated-site/' : '../dist/', import.meta.url);
+const recipeId = process.env.SIRAX_SIMULATION_RECIPE_ID ?? '';
+if (localSimulation && recipeId && !/^\d{1,5}$/.test(recipeId)) throw new Error('Invalid local simulation recipe identifier.');
+const localFolder = 'sirax-integrated-site' + (recipeId ? '-' + recipeId : '');
+const dist = new URL(localSimulation ? '../.preview/' + localFolder + '/' : '../dist/', import.meta.url);
 const src = new URL('../src/', import.meta.url);
 const serverBundle = new URL(localSimulation ? '../.preview/sirax-integrated-render.cjs' : '../node_modules/.cache/sirax/render.cjs', import.meta.url);
 const rawOrigin = process.env.SIRAX_SITE_URL;

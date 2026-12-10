@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { copy, url } from '../../../content';
-import { companyProfile } from '../../../config/marketCompanies';
+import { marketSymbol } from '../../../core/market';
 import type { WebServices } from '../../simulationServices';
 import { accountPath } from '../../accountFlow';
 import type { SimulationPageKey } from '../../accountFlow';
@@ -21,7 +21,7 @@ export function SimulationPage({ lang, page, services }: LocaleProps & { page: S
   const admin = page === 'simulationAdmin';
   useEffect(() => {
     const selected = page === 'simulationCompany'
-      ? companyProfile(new URLSearchParams(window.location.search).get('symbol'))?.symbol : undefined;
+      ? marketSymbol(new URLSearchParams(window.location.search).get('symbol')) : undefined;
     setSymbol(selected);
     let generation = 0;
     let disposed = false;

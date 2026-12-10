@@ -25,7 +25,7 @@ const currencies = transferCurrencies(corridors, tariffCorridors);
 function accountDestination(lang: LocaleProps['lang'], flow: AccountFlow, symbol?: string) {
   if (flow === 'simulationCompany') return symbol
     ? url(lang, flow) + companySearch(symbol).replace(/^&/, '?') : url(lang, 'simulation');
-  return flow === 'company' ? companyUrl(lang, symbol, symbol === 'SNTS' ? consumeSonatelAnchor() : '')
+  return flow === 'company' ? companyUrl(lang, symbol, consumeSonatelAnchor())
     : url(lang, flow === 'transfer' ? 'request' : flow);
 }
 

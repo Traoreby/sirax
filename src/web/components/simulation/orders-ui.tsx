@@ -20,6 +20,7 @@ const states: Record<Status, [string, string]> = {
 };
 const reasons: Record<string, [string, string]> = {
   session_closed: ['Séance clôturée', 'Session closed'], session_ended: ['Fin de séance', 'End of session'],
+  instrument_disabled: ['Instrument désactivé', 'Instrument disabled'],
   user_cancelled: ['Annulé par le client', 'Cancelled by user'], insufficient_cash: ['Espèces insuffisantes', 'Insufficient cash'],
   insufficient_units: ['Titres disponibles insuffisants', 'Insufficient available shares'],
   quote_unavailable: ['Cotation indisponible', 'Quote unavailable'], stale_quote: ['Cotation périmée', 'Stale quote'],

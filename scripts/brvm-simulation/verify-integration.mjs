@@ -12,7 +12,8 @@ const migrations = [
   'supabase/migrations/20261203000000_private_requests.sql',
   'supabase/migrations/20261205195024_virtual_wallet.sql',
   'supabase/migrations/20261207090000_brvm_admin.sql',
-  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration']
+  'supabase/brvm-data-pilot/002_issuer_catalogue.sql',
+  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration', '006_instrument_universe']
     .map(name => 'supabase/brvm-simulation/' + name + '.sql')
 ];
 
@@ -26,14 +27,28 @@ export async function verifyIntegration({ psql, repo, port }) {
   const native = Boolean(process.env.SIRAX_AUTH_BIN);
   const operator = randomUUID();
   const factor = randomUUID();
-  const accounts = ['a', 'b', 'operator'].map((name, i) => ({
+  const accounts = ['a', 'b', 'operator', 'editor', 'reviewer'].map((name, i) => ({
     id: i === 2 ? operator : randomUUID(), session: randomUUID(), name,
-    email: name + '@example.invalid', aal: i === 2 ? 'aal2' : 'aal1'
+    email: name + '@example.invalid', aal: i >= 2 ? 'aal2' : 'aal1',
+    factor: i === 2 ? factor : randomUUID()
   }));
-  const [a, b, admin] = accounts;
+  const [a, b, admin, editor, reviewer] = accounts;
+  const claims = session => JSON.parse(Buffer.from(session.access_token.split('.')[1], 'base64url'));
+  const literal = value => `convert_from(decode('${Buffer.from(JSON.stringify(value)).toString('hex')}','hex'),'UTF8')::jsonb`;
+  const asAuthenticated = async (session, query) => {
+    const result = await psql(`begin; set local role authenticated;
+      do $$ begin perform set_config('request.jwt.claims',${literal(claims(session))}::text,true); end $$;
+      ${query}; commit;`);
+    return JSON.parse(result);
+  };
+  const rpc = (session, name, ...args) => {
+    const values = args.map(value => typeof value==='number' ? String(value) :
+      typeof value==='string' ? `(${literal(value)} #>> '{}')` : literal(value));
+    return asAuthenticated(session,`select coalesce(public.sirax_brvm_catalogue_${name}(${values.join(',')})::text,'null')`);
+  };
   const jwtSecret = randomBytes(32);
   const tokens = new Map();
-  const staticRoot = join(repo, '.preview', 'sirax-integrated-site');
+  const staticRoot = join(repo, '.preview', 'sirax-integrated-site-' + port);
   const apiProbe = createServer();
   const api = await listen(apiProbe);
   await new Promise(done => apiProbe.close(done));
@@ -87,6 +102,21 @@ export async function verifyIntegration({ psql, repo, port }) {
         res.writeHead(response.status, {'Content-Type':'application/json'});
         return res.end(await response.text());
       }
+      if (req.method==='POST' && /^\/rest\/v1\/rpc\/sirax_brvm_catalogue_(list|company)$/.test(req.url ?? '')) {
+        const token = req.headers.authorization?.slice(7);
+        const session = token && (native
+          ? (await fetch(upstream+'/user',{headers:{Authorization:'Bearer '+token}})).ok && {access_token:token}
+          : tokens.get(token));
+        if (!session) return json(res,{error:'fixture_session_required'},401);
+        let raw='';
+        for await (const chunk of req) raw+=chunk;
+        const p = JSON.parse(raw);
+        const list = req.url.endsWith('_list');
+        const result = list
+          ? await rpc(session,'list',p.p_query ?? '',p.p_sector ?? '',p.p_segment ?? '',p.p_status ?? '',p.p_offset ?? 0,p.p_limit ?? 20)
+          : await rpc(session,'company',p.p_symbol,p.p_section ?? 'presentation');
+        return json(res,result);
+      }
       if (req.url?.startsWith('/rest/v1/')) return json(res, { code:'PGRST202',message:'Not present in recipe'}, 404);
       if (req.url === '/functions/v1/brvm-admin') return json(res, { error:'not_configured' }, 403);
       const path = new URL(req.url, origin).pathname;
@@ -115,6 +145,7 @@ export async function verifyIntegration({ psql, repo, port }) {
   const env = { ...process.env, SUPABASE_URL:origin, SUPABASE_ANON_KEY:'sb_publishable_loopback_fixture',
     SIRAX_LOCAL_SIMULATION_ORIGIN:origin, SIRAX_SIMULATION_API_PORT:new URL(api).port,
     SIRAX_SIMULATION_ACCELERATED:'1', SIRAX_LOCAL_SIMULATION:'1', SIRAX_SITE_URL:origin,
+    SIRAX_SIMULATION_RECIPE_ID:String(port),
     SIRAX_SUPABASE_URL:origin, SIRAX_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_loopback_fixture',
     SIRAX_SIMULATION_DATABASE_URL:'postgresql://sirax_fixture_api@127.0.0.1:' + port + '/sirax_sim_recipe_acceptance',
     SIRAX_SIMULATION_WORKER_DATABASE_URL:'postgresql://sirax_fixture_worker@127.0.0.1:' + port + '/sirax_sim_recipe_acceptance' };
@@ -162,17 +193,56 @@ export async function verifyIntegration({ psql, repo, port }) {
       for (const entry of accounts) {
         await psql(`insert into auth.users(id,email_confirmed_at) values ('${entry.id}',now());
           insert into auth.sessions(id,user_id,factor_id,aal) values ('${entry.session}','${entry.id}',
-            ${entry === admin ? "'" + factor + "'" : 'null'},'${entry.aal}');`);
+            ${entry.aal==='aal2' ? "'" + entry.factor + "'" : 'null'},'${entry.aal}');`);
+        if (entry.aal==='aal2') await psql(`insert into auth.mfa_factors values ('${entry.factor}','${entry.id}','verified','totp');`);
       }
-      await psql(`insert into auth.mfa_factors values ('${factor}','${operator}','verified','totp');
-        insert into sirax_brvm_admin.memberships(user_id,role_code,state,version) values ('${operator}','super_admin','active',1);`);
+      await psql(`insert into sirax_brvm_admin.memberships(user_id,role_code,state,version) values ('${operator}','super_admin','active',1);`);
       for (const entry of accounts) entry.auth = sessionFor(entry);
     }
+    await psql(`insert into sirax_brvm_admin.memberships(user_id,role_code,state,version)
+      values ('${editor.id}','editor','active',1),('${reviewer.id}','reviewer','active',1);`);
+    const command = (entry, action, payload) => rpc(entry.auth,'command',action,'Recette catalogue',payload);
+    const list = (p_query='', p_sector='', p_segment='', p_status='', p_offset=0, p_limit=50) =>
+      rpc(a.auth,'list',p_query,p_sector,p_segment,p_status,p_offset,p_limit);
+    const fixture = JSON.parse(await readFile(join(repo,'supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json'),'utf8'));
+    assert.equal((await list()).length,0);
+    await assert.rejects(command(a,'read',{}));
+    await assert.rejects(psql('set role authenticated; select * from sirax_brvm_catalogue.entries'),/permission denied/);
+    const right = await command(admin,'register_right',{source:fixture.source,reference:'Autorisation fictive · recette locale',expiresAt:'2099-12-31T00:00:00Z'});
+    const draft = {rightId:right.id,observedOn:fixture.observedOn,records:fixture.records};
+    await assert.rejects(command(editor,'draft',{...draft,records:[...draft.records,draft.records[0]]}));
+    const revision = await command(editor,'draft',draft);
+    await assert.rejects(command(admin,'publish',revision));
+    await assert.rejects(command(editor,'approve',revision));
+    await command(reviewer,'approve',revision);
+    await assert.rejects(command(reviewer,'publish',revision));
+    await command(admin,'publish',revision);
+    await assert.rejects(command(admin,'publish',revision));
+    const issuers = await list();
+    assert.equal(issuers.length,48);
+    assert.equal(new Set(issuers.map(entry=>entry.symbol)).size,48);
+    assert.equal(new Set(issuers.map(entry=>entry.sector)).size,7);
+    assert.equal((await list('','','P')).length,12);
+    assert.equal((await list('','','M')).length,36);
+    assert.deepEqual((await list('','','','suspended')).map(entry=>entry.symbol),['SEMC','SICC']);
+    assert.equal((await list('unilever'))[0].sessionStatus,'not_quoted');
+    assert.equal((await list('air liquide'))[0].symbol,'SIVC');
+    assert.equal((await list('ÉCOBANK','FIN','P'))[0].symbol,'ECOC');
+    assert.equal((await list('','','','',40,20)).length,8);
+    const profiles = await asAuthenticated(a.auth,`select jsonb_agg(
+      public.sirax_brvm_catalogue_company(issuer->>'symbol','presentation')->>'symbol' order by issuer->>'symbol')
+      from jsonb_array_elements(public.sirax_brvm_catalogue_list(p_limit=>50)) issuer`);
+    assert.deepEqual(profiles,issuers.map(issuer=>issuer.symbol));
+    assert.deepEqual(await rpc(a.auth,'company','BICB','financials'),{symbol:'BICB'});
+    assert.ok(!(await rpc(a.auth,'company','SNTS','market')).name);
+    assert.equal((await psql('select count(*) from sirax_brvm_catalogue.audit;')),'4');
+    console.log('Catalogue : 48 fiches, filtres, pagination, accès privé et publication par trois acteurs vérifiés.');
     const runtime = ['run','--node-modules-dir=none','--no-lock','--allow-net=127.0.0.1','--allow-env'];
     const worker = launch('deno', [...runtime, 'supabase/brvm-simulation/integration/worker.ts']);
     const gateway = launch('deno', [...runtime, 'supabase/brvm-simulation/integration/index.ts']);
     const build = launch(process.execPath, ['scripts/build.mjs']);
     const request = (session, resource, payload = {}, write = false, extras = {}, headers = {}) => fetch(api, {method:'POST',
+      signal:AbortSignal.timeout(15_000),
       headers:{'Content-Type':'application/json', ...(session && {Authorization:'Bearer '+session.access_token}), ...headers},
       body:JSON.stringify({ resource, write, payload, ...extras })});
     const get = async (...params) => {
@@ -246,11 +316,65 @@ export async function verifyIntegration({ psql, repo, port }) {
     console.log('Intégration HTTP et PostgreSQL natif : '+(native ? 'sessions Supabase Auth réelles' : 'double Auth')+
       ', CORS, marché, quotesAt ISO, achats/ventes/limite, commissions, portefeuille, TWR absent, isolation et administration vérifiés.');
 
-    if (build.process.exitCode === null) await once(build.process,'exit');
+    const instrument = (session, action, symbol) =>
+      request(session,'instruments',{action,symbol,reason:'Recette activation'},true);
+    const newOrder = {...buy,id:randomUUID(),symbol:'BICB',quantity:'1'};
+    assert.equal((await instrument(a.auth,'enable','BICB')).status,403);
+    assert.equal((await instrument(admin.auth,'enable','SEMC')).status,409);
+    assert.equal((await request(b.auth,'orders',newOrder,true)).status,409);
+    const scheduled = await instrument(admin.auth,'enable','BICB');
+    assert.equal(scheduled.status,200,await scheduled.clone().text());
+    const activation = await scheduled.json();
+    assert.equal((await request(b.auth,'orders',newOrder,true)).status,409);
+
+    const historicCutoff = await psql('select max(at) from sirax_brvm_simulation.ticks;');
+    const priorSonatel = () => psql(`select md5(string_agg(q::text,',' order by at)) from sirax_brvm_simulation.quotes q
+      where symbol='SNTS' and at<= '${historicCutoff}';`);
+    const beforeActivation = await priorSonatel();
+    const priorOrders = await get(a.auth,'orders');
+    const priorCash = await get(a.auth,'wallet');
+    // Move only the temporary test clock. The real worker generates the first new session tick.
+    await psql("update sirax_brvm_simulation.clock set at=(((at at time zone 'UTC')::date+time '15:00') at time zone 'UTC') where id=1;");
+    let newMarket;
+    for (let poll=0;poll<75;poll++) {
+      newMarket = await get(b.auth,'market',{},false,{symbol:'BICB'});
+      if (newMarket.equities.some(row=>row.symbol==='BICB' && row.tradable && row.availableLiquidity>0)) break;
+      await sleep(500);
+    }
+    const newQuote = newMarket.equities.find(row=>row.symbol==='BICB');
+    assert.ok(newQuote?.tradable && newQuote.availableLiquidity>0,worker.log);
+    assert.equal(newMarket.quotesAt.slice(0,10),activation.startsOn);
+    assert.equal(newMarket.universeVersion,2);
+    assert.equal(await priorSonatel(),beforeActivation);
+    assert.deepEqual(await get(a.auth,'orders'),priorOrders);
+    assert.deepEqual(await get(a.auth,'wallet'),priorCash);
+    const concurrent = await Promise.all([get(b.auth,'orders',newOrder,true),get(b.auth,'orders',newOrder,true)]);
+    assert.equal(concurrent[0].status,'filled');
+    assert.deepEqual(concurrent[0],concurrent[1]);
+    const newOrders = await get(b.auth,'orders');
+    assert.equal(newOrders.orders[0].executions.length,1);
+    const confirmedPrice = await psql(`select q.price from sirax_brvm_simulation.executions x
+      join sirax_brvm_simulation.quotes q on q.at=x.at and q.symbol='BICB' where x.order_id='${newOrder.id}';`);
+    assert.equal(newOrders.orders[0].executions[0].price,confirmedPrice);
+    const pendingNew = await get(b.auth,'orders',{...newOrder,id:randomUUID(),kind:'limit',limit:'1'},true);
+    assert.equal(pendingNew.status,'pending');
+    assert.ok(BigInt((await get(b.auth,'portfolio')).reserved)>0n);
+    const disabled = await instrument(admin.auth,'disable','BICB');
+    assert.equal(disabled.status,200,await disabled.clone().text());
+    assert.equal((await get(b.auth,'portfolio')).reserved,'0');
+    assert.equal((await request(b.auth,'orders',{...newOrder,id:randomUUID()},true)).status,409);
+    assert.deepEqual(await get(b.auth,'orders',newOrder,true),concurrent[0]);
+    assert.equal((await get(b.auth,'orders')).positions[0].quantity,'1');
+    assert.equal(await priorSonatel(),beforeActivation);
+    console.log('Univers simulé : activation à l’ouverture, version du Composite, historique Sonatel intact, idempotence concurrente et désactivation vérifiés.');
+
+    if (build.process.exitCode === null) {
+      await once(build.process,'exit',{signal:AbortSignal.timeout(60_000)});
+    }
     assert.equal(build.process.exitCode,0,build.log);
     for (const segment of ['fr/portefeuille/marche-simule/', 'fr/portefeuille/marche-simule/societe/', 'fr/portefeuille/marche-simule/admin/',
       'en/portfolio/simulated-market/', 'en/portfolio/simulated-market/company/', 'en/portfolio/simulated-market/admin/']) {
-      const response = await fetch(origin+'/'+segment);
+      const response = await fetch(origin+'/'+segment,{signal:AbortSignal.timeout(10_000)});
       assert.equal(response.status,200);
       assert.match(await response.text(),/noindex/);
     }
@@ -258,14 +382,24 @@ export async function verifyIntegration({ psql, repo, port }) {
       const { verifyBrowser } = await import('./verify-integration-browser.mjs');
       await verifyBrowser({origin,fixturePassword,email:a.email,adminEmail:admin.email,browserMfaCode:nativeMfa?.browserCode});
     }
+    await psql(`update sirax_brvm_catalogue.rights set expires_at=statement_timestamp() where id='${right.id}';`);
+    assert.deepEqual(await list(),[]);
+    await command(admin,'revoke_right',right);
+    assert.deepEqual(await list(),[]);
+    assert.equal(await rpc(a.auth,'company','BICB','presentation'),null);
+    assert.ok((await get(b.auth,'market')).equities.some(row=>row.symbol==='SNTS'));
+    console.log('Catalogue : expiration et révocation des droits vérifiées, Sonatel reste accessible dans le simulateur.');
     if (nativeMfa) {
       await nativeMfa.revokeAdmin();
       const denied = await request(admin.auth,'admin');
       assert.ok([401,403].includes(denied.status),'Une session opérateur révoquée doit être refusée');
       console.log('Session opérateur révoquée par Supabase Auth : accès administratif immédiatement refusé.');
     }
+  } catch (error) {
+    console.error(error);
+    throw error;
   } finally {
     for (const child of children) if (child.exitCode === null) child.kill();
-    await new Promise(done => auth.close(done));
+    await new Promise(done => { auth.close(done); auth.closeAllConnections(); });
   }
 }

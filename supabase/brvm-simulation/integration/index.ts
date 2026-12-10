@@ -15,7 +15,7 @@ const auth = createClient(authOrigin.origin, environment('SUPABASE_ANON_KEY'), {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 });
 const db = connectLocal(environment('SIRAX_SIMULATION_DATABASE_URL'));
-const reader = simulationStore(db.as('sirax_sim_market_reader', true), undefined, true, true);
+const reader = simulationStore(db.as('sirax_sim_market_reader', true), undefined, true, true, false, true);
 const gateway = db.as('sirax_sim_orders_gateway');
 const administration = db.as('sirax_brvm_admin_edge');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

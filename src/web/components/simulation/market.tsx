@@ -128,6 +128,10 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
           <p className="market-history-meta">{t('Titres couverts par la simulation', 'Instruments covered by the simulation')} · {snapshot.equities.length}</p>
         </article>)}
       </section>
+      {snapshot.universeVersion > 1 && <p className="muted">{t(
+        'Le graphique couvre la composition actuelle du Composite simulé.',
+        'The chart covers the current composition of the simulated Composite.'
+      )}</p>}
       <Charts lang={lang} points={snapshot.compositeHistory} unit="points" through={snapshot.historyThrough} />
     </>}
     {snapshot && quote && <>
@@ -147,7 +151,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
     </>}
     {snapshot && symbol && !quote && <p>{unavailable}</p>}
     {portfolioEnabled && <SimulationPortfolio lang={lang} scope={orderScope} transport={transport} />}
-    {snapshot && ordersEnabled && (!embedded || quote) && <SimulationOrders lang={lang} symbol={quote?.symbol ?? ''} open={snapshot.open && !snapshot.paused && !failed} scope={orderScope} transport={transport} />}
+    {snapshot && ordersEnabled && (!embedded || quote) && <SimulationOrders lang={lang} symbol={quote?.symbol ?? ''} open={snapshot.open && !snapshot.paused && !failed && (quote?.tradable ?? true)} scope={orderScope} transport={transport} />}
     {!portfolioEnabled && !embedded && <p className="sim-footnote">{t('Performance historique du portefeuille : indisponible.',
       'Historical portfolio performance: unavailable.')}</p>}
   </div>;

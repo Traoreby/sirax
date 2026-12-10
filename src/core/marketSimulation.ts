@@ -58,6 +58,8 @@ export interface SimulationState {
   previousClose: Record<string, number>;
   compositeCents: number;
   previousCompositeCents: number;
+  universeVersion?: number;
+  inactivePrices?: Record<string, number>;
 }
 
 export function startSimulation(symbols: readonly string[]): SimulationState {
@@ -67,6 +69,27 @@ export function startSimulation(symbols: readonly string[]): SimulationState {
     previousClose: {},
     compositeCents: 10_000,
     previousCompositeCents: 10_000
+  };
+}
+
+export function reconcileSimulationUniverse(state: SimulationState, symbols: readonly string[], seed: string): SimulationState {
+  const existing = new Map(state.quotes.map(quote => [quote.symbol, quote]));
+  if (symbols.length === existing.size && symbols.every(symbol => existing.has(symbol))) return state;
+  if (!symbols.length || !symbols.includes('SNTS')) throw new Error('Sonatel must remain in the simulation.');
+  const active = new Set(symbols);
+  const inactivePrices = { ...state.inactivePrices };
+  for (const quote of state.quotes) {
+    if (!active.has(quote.symbol)) inactivePrices[quote.symbol] = quote.price;
+  }
+  const quotes = symbols.map(symbol => existing.get(symbol) ?? {
+    symbol, price: inactivePrices[symbol] ?? (1000 + Math.floor(unit(seed + '|initial|' + symbol) * 7000)), liquidity: 0
+  });
+  for (const symbol of symbols) delete inactivePrices[symbol];
+  return {
+    ...state,
+    universeVersion: (state.universeVersion ?? 1) + 1,
+    inactivePrices,
+    quotes
   };
 }
 
@@ -106,7 +129,7 @@ export function generateTick(state: SimulationState, at: number,
   const compositeCents = Math.max(1, Math.round(previousCompositeCents * average));
   return {
     tick: { at, quotes, compositeCents },
-    state: { date, quotes, previousClose, compositeCents, previousCompositeCents }
+    state: { ...state, date, quotes, previousClose, compositeCents, previousCompositeCents }
   };
 }
 

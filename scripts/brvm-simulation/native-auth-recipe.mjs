@@ -120,11 +120,20 @@ export async function createNativeAuthAccounts({ origin, fixturePassword, accoun
   assert.equal(await psql(`select sirax_brvm_admin.valid_session('${admin.id}','${claims.session_id}');`),'t');
   await psql(`select sirax_brvm_admin.operate_membership('initialize','${admin.id}','${claims.session_id}','recette-auth-native','Recette AAL2 locale');`);
   assert.equal(await psql(`select count(*) from sirax_brvm_admin.audit_events where action='initialize';`),'1');
+  for (const actor of accounts.slice(3)) {
+    const client = clients.get(actor);
+    const enrolled = requireData(await client.auth.mfa.enroll({factorType:'totp'}),'Enrôlement TOTP catalogue');
+    requireData(await client.auth.mfa.challengeAndVerify({factorId:enrolled.id,code:totp(enrolled.totp.secret)}),'TOTP catalogue');
+    actor.auth = requireData(await client.auth.getSession(),'Session catalogue').session;
+    const { claims } = requireData(await client.auth.getClaims(actor.auth.access_token),'Identité catalogue');
+    assert.equal(claims.aal,'aal2');
+    assert.equal(await psql(`select sirax_brvm_admin.valid_session('${actor.id}','${claims.session_id}');`),'t');
+  }
   const loginAgain = requireData(await adminAuth.auth.signInWithPassword({email:admin.email,password:fixturePassword}),'Reconnexion opérateur AAL1');
   const fresh = requireData(await adminAuth.auth.mfa.getAuthenticatorAssuranceLevel(),'Niveau avant MFA');
   assert.equal(fresh.currentLevel,'aal1');
   assert.equal(fresh.nextLevel,'aal2');
-  console.log('Auth natif : trois inscriptions, connexion, refus du mauvais mot de passe, rotation de refresh token, enrôlement TOTP, refus du code incorrect et bootstrap AAL2 journalisé.');
+  console.log('Auth natif : '+accounts.length+' inscriptions, connexion, rotation de session, vérification TOTP et bootstrap AAL2 journalisé.');
   return {
     aal1:loginAgain.session,
     async revokeAdmin() {
