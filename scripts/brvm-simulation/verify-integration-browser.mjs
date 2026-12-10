@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-export async function verifyBrowser({ origin, fixturePassword, email, adminEmail }) {
+export async function verifyBrowser({ origin, fixturePassword, email, adminEmail, browserMfaCode }) {
   const scratch = await mkdtemp(join(tmpdir(), 'sirax-integrated-browser-'));
   const probe = createServer();
   probe.listen(0, '127.0.0.1');
@@ -116,10 +116,25 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('document.body.innerText.includes("Return unavailable")');
     await navigate('/fr/portefeuille/marche-simule/admin/');
     await wait('document.body.innerText.includes("Accès refusé")');
+    if (browserMfaCode) {
+      await cdp('Storage.clearDataForOrigin',{origin,storageTypes:'all'});
+      await navigate('/fr/portefeuille/marche-simule/');
+      await wait(pathEquals('/fr/connexion/')+' && new URLSearchParams(location.search).get("flow")==="simulation"');
+      await signIn(email);
+      await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sim-table")');
+    }
     await cdp('Storage.clearDataForOrigin',{origin,storageTypes:'all'});
     await navigate('/en/portfolio/simulated-market/admin/');
     await wait(pathEquals('/en/sign-in/')+' && location.search.includes("simulationAdmin")');
     await signIn(adminEmail);
+    if (browserMfaCode) {
+      await wait('!!document.querySelector("input[autocomplete=one-time-code]")');
+      assert.ok(await evaluate(pathEquals('/en/sign-in/')));
+      const code = await browserMfaCode();
+      await evaluate('(()=>{const input=document.querySelector("input[autocomplete=one-time-code]");'+
+        'Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,'+JSON.stringify(code)+');'+
+        'input.dispatchEvent(new Event("input",{bubbles:true}));input.form.requestSubmit();})()');
+    }
     await wait(pathEquals('/en/portfolio/simulated-market/admin/')+' && document.body.innerText.includes("Engine log")');
     assert.ok(await evaluate('!!document.querySelector(".sim-order-form input[name=reason]")'));
     console.log('Navigateur Edge : connexion via formulaire SIRAX, retour bilingue, menu à 1440/768/390 px, ordre, historique, positions, performance et accès administrateur vérifiés.');

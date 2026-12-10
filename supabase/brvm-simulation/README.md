@@ -75,3 +75,20 @@ Le rôle de lecture des cours ne peut pas écrire. Les mutations du portefeuille
 Pour un contrôle avec un service Auth de recette natif, raccorder au même PostgreSQL isolé un service compatible Supabase Auth exposé sur la boucle locale, avec un proxy pour les chemins `/auth/v1/` et `/functions/v1/brvm-simulation`. Utiliser un compte dédié, et un facteur TOTP réel pour la recette administrateur. La passerelle attend `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SIRAX_LOCAL_SIMULATION_ORIGIN` et `SIRAX_SIMULATION_DATABASE_URL`. Le worker reçoit une URL de connexion distincte via `SIRAX_SIMULATION_WORKER_DATABASE_URL`. Accorder aux deux logins uniquement les rôles serveur listés dans le test natif. Les connexions sont limitées à `127.0.0.1` et à une base nommée `sirax_sim_recipe_…`. L’horloge accélérée exige `SIRAX_SIMULATION_ACCELERATED=1` côté passerelle et worker. Sans cette option, le worker vérifie l’horloge normale toutes les 15 secondes.
 
 Construire l’application avec `SIRAX_LOCAL_SIMULATION=1`, `SIRAX_SITE_URL` et `SIRAX_SUPABASE_URL` en boucle locale, et renseigner `SIRAX_SUPABASE_PUBLISHABLE_KEY`. Servir ensuite le répertoire du build sur l’origine configurée et suivre **Connexion → Mon portefeuille → Marché simulé → Sonatel**. L’intégration impose ce mode local. L’usage d’un fournisseur officiel, l’installation distante et le basculement des éventuels clients du point d’entrée historique de financement nécessitent une validation séparée.
+
+
+### Variante avec le service Supabase Auth natif
+
+Renseigner `SIRAX_AUTH_BIN` avec le chemin absolu du binaire GoTrue et relancer la même commande `--integration`. Sans cette variable, la recette conserve le double Auth de vérification rapide.
+
+```powershell
+$env:SIRAX_AUTH_BIN = (Resolve-Path '.preview/auth-native/supabase-auth.exe').Path
+$env:SIRAX_PG_BIN = (Resolve-Path '.preview/native-postgres/pgsql/bin').Path
+$env:DENO_DIR = Join-Path (Get-Location) '.preview/deno-integration'
+$env:SIRAX_BROWSER_BIN = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+node scripts/brvm-simulation/verify-orders-native.mjs --integration
+```
+
+La recette utilise le tag officiel Supabase Auth `v2.199.0` et un PostgreSQL temporaire en boucle locale. Sur Windows, le binaire de recette a été compilé en retirant de la copie locale du lanceur GoTrue l’option réseau Unix `SO_REUSEPORT`. Le service initialise lui-même son schéma Auth dans la base temporaire. Les utilisateurs, leurs sessions et le facteur TOTP sont créés par Supabase Auth. Le registre BRVM est initialisé par sa procédure auditée à partir de la session AAL2 de l’opérateur de recette.
+
+Les inscriptions utilisent la confirmation automatique de GoTrue dans ce mode. Les jetons sont émis et renouvelés par GoTrue. Le navigateur passe par le formulaire SIRAX, y compris pour le TOTP. Les contrôles couvrent le refus d’un compte ordinaire, d’une session AAL1 et d’une session opérateur révoquée. La recette ne couvre ni le SMTP ni la passerelle Supabase hébergée. Les comptes, secrets de test et bases ne correspondent à aucun environnement de Production.
