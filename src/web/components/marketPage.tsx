@@ -103,7 +103,7 @@ function Catalogue({ lang, snapshot, format, loading, sessionReady, issuers }: L
       </select></label>
       <label>{fr ? 'Compartiment' : 'Segment'}<select className="field-control" value={segment} disabled={!issuers.length}
         onChange={event => { setSegment(event.currentTarget.value); setPage(1); }}>
-        <option value="">{fr ? 'Tous les compartiments' : 'All segments'}</option>
+        <option value="">{fr ? 'Tous' : 'All segments'}</option>
         {Object.entries(catalogueSegments).map(([id,label]) => <option key={id} value={id}>{label[lang]}</option>)}
       </select></label>
       <label>{fr ? 'Statut de cotation' : 'Listing status'}<select className="field-control" value={listingStatus} disabled={!issuers.length}

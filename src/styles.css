@@ -539,11 +539,25 @@
 .finance-chart-grid { stroke: var(--line-warm); }
 .finance-chart-line { fill: none; stroke: currentColor; stroke-width: 2; }
 .company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+@media (max-width: 900px) {
+  .market-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .market-search { grid-column: 1 / -1; }
+}
+@media (min-width: 571px) and (max-width: 900px) {
+  .market-table table { table-layout: fixed; }
+  .market-table :is(th, td) { padding: 10px 8px; font-size: .85rem; overflow-wrap: anywhere; }
+  .market-table thead th { padding-inline: 4px; }
+  .market-table thead th:nth-child(1) { width: 30%; }
+  .market-table thead th:nth-child(2),
+  .market-table thead th:nth-child(3),
+  .market-table thead th:nth-child(4) { width: 10%; }
+  .market-table thead th:nth-child(5) { width: 11%; }
+  .market-table thead th:nth-child(6) { width: 16%; }
+  .market-table thead th:nth-child(7) { width: 13%; }
+}
 @media (max-width: 760px) {
   .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-rankings { grid-template-columns: minmax(0, 1fr); }
-  .market-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .market-search { grid-column: 1 / -1; }
 }
 @media (max-width: 570px) {
   .company-heading { column-gap: 10px; }

@@ -17,13 +17,14 @@ const migrations = [
     .map(name => 'supabase/brvm-simulation/' + name + '.sql')
 ];
 
-async function listen(server) {
-  server.listen(0, '127.0.0.1');
+async function listen(server, port = 0) {
+  server.listen(port, '127.0.0.1');
   await once(server, 'listening');
   return 'http://127.0.0.1:' + server.address().port;
 }
 
 export async function verifyIntegration({ psql, repo, port }) {
+  const cataloguePreview = process.argv.includes('--catalogue-preview');
   const native = Boolean(process.env.SIRAX_AUTH_BIN);
   const operator = randomUUID();
   const factor = randomUUID();
@@ -128,8 +129,8 @@ export async function verifyIntegration({ psql, repo, port }) {
       res.end(bytes);
     } catch { json(res, {error:'fixture_unavailable'}, 503); }
   });
-  const origin = await listen(auth);
-  const fixturePassword = randomBytes(16).toString('hex');
+  const origin = await listen(auth, cataloguePreview ? 4186 : 0);
+  const fixturePassword = cataloguePreview ? 'Sirax-Recette-BRVM-2026!' : randomBytes(16).toString('hex');
   function sessionFor(entry, aal = entry.aal, exp = Math.floor(Date.now()/1000)+3600) {
     const encode = object => Buffer.from(JSON.stringify(object)).toString('base64url');
     const user = { id:entry.id, email:entry.email, aud:'authenticated', role:'authenticated', app_metadata:{},
@@ -237,10 +238,17 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.ok(!(await rpc(a.auth,'company','SNTS','market')).name);
     assert.equal((await psql('select count(*) from sirax_brvm_catalogue.audit;')),'4');
     console.log('Catalogue : 48 fiches, filtres, pagination, accès privé et publication par trois acteurs vérifiés.');
+    const build = launch(process.execPath, ['scripts/build.mjs']);
+    if (cataloguePreview) {
+      if (build.process.exitCode === null) await once(build.process,'exit',{signal:AbortSignal.timeout(90_000)});
+      assert.equal(build.process.exitCode,0,build.log);
+      console.log('Prévisualisation du catalogue prête sur '+origin);
+      await once(auth,'close');
+      return;
+    }
     const runtime = ['run','--node-modules-dir=none','--no-lock','--allow-net=127.0.0.1','--allow-env'];
     const worker = launch('deno', [...runtime, 'supabase/brvm-simulation/integration/worker.ts']);
     const gateway = launch('deno', [...runtime, 'supabase/brvm-simulation/integration/index.ts']);
-    const build = launch(process.execPath, ['scripts/build.mjs']);
     const request = (session, resource, payload = {}, write = false, extras = {}, headers = {}) => fetch(api, {method:'POST',
       signal:AbortSignal.timeout(15_000),
       headers:{'Content-Type':'application/json', ...(session && {Authorization:'Bearer '+session.access_token}), ...headers},
