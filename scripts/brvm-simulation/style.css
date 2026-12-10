@@ -1,0 +1,32 @@
+.sim-market, .sim-login { padding-block: 26px 48px; }
+.sim-market > * + * { margin-top: 18px; }
+.sim-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.sim-header a:first-child { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: .18em; }
+.sim-label, .sim-clock-notice { background: #f9ebc8; color: #513915; font-weight: 700; padding: 10px 16px; }
+.sim-label { border-radius: 10px; }
+.sim-clock-notice { background: #124237; color: #fff5de; text-align: center; }
+.sim-index-grid, .sim-quote-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sim-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sim-ticker { flex-wrap: wrap; }
+.sim-number { font-size: clamp(1.3rem, 3vw, 2rem); }
+.sim-table { width: 100%; min-width: 640px; border-collapse: collapse; text-align: left; }
+.sim-table th, .sim-table td { padding: 13px 10px; border-bottom: 1px solid var(--line-warm); }
+.sim-quote-grid dt { font-size: .875rem; }
+.sim-quote-grid dd { margin: 4px 0 0; font-weight: 700; }
+.sim-up { color: #176548; }
+.sim-down { color: #9e2e2e; }
+.sim-footnote { font-size: .9rem; }
+.sim-orders details { border-bottom: 1px solid var(--line-warm); padding-block: 9px; }
+.sim-orders summary { cursor: pointer; }
+.sim-order-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 16px; }
+.sim-order-form label { display: grid; gap: 6px; }
+.sim-orders button, .sim-order-form input, .sim-order-form select { padding: 7px 10px; border-radius: 8px; }
+.sim-orders button { background: #124237; color: #fff5de; border: 0; }
+.sim-orders button:disabled { opacity: .55; }
+.sim-login button { background: #124237; color: #fff5de; border: 0; border-radius: 9px; padding: 12px 16px; cursor: pointer; }
+@media (max-width: 780px) {
+  .sim-index-grid, .sim-quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .sim-index-grid, .sim-ranking { grid-template-columns: 1fr; }
+}

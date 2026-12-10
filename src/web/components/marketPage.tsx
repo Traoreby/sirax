@@ -184,7 +184,8 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
 
   const snapshot = sessionReady && state.status === 'ready' ? state.snapshot : undefined;
   const format = marketFormat(lang);
-  const movers = snapshot?.equities ? marketMovers(snapshot.equities, snapshot.reference.date) : null;
+  const movers = snapshot?.equities && snapshot.coverage !== 'pilot'
+    ? marketMovers(snapshot.equities, snapshot.reference.date) : null;
   const metrics = [
     [m.coverage, format.number(snapshot?.equities?.length)],
     [m.volume, snapshot?.volume == null ? '—' : format.number(snapshot.volume) + ' ' + m.volumeUnit],
@@ -205,6 +206,9 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         <span>{m.reference} · {format.date(snapshot?.reference, true)}</span>
         <span>{m.source} · {snapshot ? <a href={snapshot.source.url}>{snapshot.source.name}</a> : m.unknownSource}</span>
       </div>
+      {snapshot?.coverage === 'pilot' && <p className="market-catalogue-note">
+        {lang === 'fr' ? 'Couverture pilote · Sonatel et BRVM Composite' : 'Pilot coverage · Sonatel and BRVM Composite'}
+      </p>}
       {state.status === 'error' && <Notice tone="error">{m.error}{' '}
         <Button kind="quiet" icon={false} onClick={() => {
           setState({ status: 'loading' });

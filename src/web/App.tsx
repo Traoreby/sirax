@@ -47,7 +47,7 @@ function PageContent({ lang, page, services }: PageProps & { services: PublicSer
     case 'simulator': return <Simulator lang={lang} records={corridors} tariffs={tariffCorridors} services={services} />;
     case 'wallet': return <Portfolio lang={lang} account={services.account} wallet={services.wallet} />;
     case 'market': return <MarketPage lang={lang} account={services.account} wallet={services.wallet} market={services.market} />;
-    case 'company': return <CompanyPage lang={lang} account={services.account} wallet={services.wallet} />;
+    case 'company': return <CompanyPage lang={lang} account={services.account} wallet={services.wallet} market={services.market} />;
     case 'news': return <News lang={lang} />;
     case 'contact':
     case 'consult': return <InquiryForm lang={lang} consult={page === 'consult'} services={services} />;

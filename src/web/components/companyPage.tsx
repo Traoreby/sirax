@@ -5,6 +5,7 @@ import type { CompanyProfile } from '../../config/marketCompanies';
 import { sonatelContent } from '../../config/sonatelContent';
 import type { AccountServices } from '../../core/services';
 import type { WalletServices } from '../../core/wallet';
+import type { MarketServices, MarketSnapshot } from '../../core/market';
 import { companyLoginPath, rememberSonatelAnchor, sonatelAnchor, sonatelSectionIds } from '../companyRoute';
 import { Button, ButtonLink, Icon } from './shared';
 import { CompanyFinancials } from './companyFinancials';
@@ -70,7 +71,9 @@ const sonatelSectionLabels = {
 
 type CompanyState = { status: 'loading' | 'error' } | { status: 'ready'; profile?: CompanyProfile };
 
-export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?: AccountServices; wallet?: WalletServices }) {
+export function CompanyPage({ lang, account, wallet, market }: LocaleProps & {
+  account?: AccountServices; wallet?: WalletServices; market?: MarketServices;
+}) {
   const m = messages[lang];
   const [state, setState] = useState<CompanyState>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
@@ -132,12 +135,14 @@ export function CompanyPage({ lang, account, wallet }: LocaleProps & { account?:
         }}>{m.retry}</Button>
       </Notice>}
       {state.status === 'ready' && !profile && <Notice tone="warning">{m.missing}</Notice>}
-      {profile && <SonatelSections lang={lang} profile={profile} marketPath={marketPath} />}
+      {profile && <SonatelSections lang={lang} profile={profile} marketPath={marketPath} market={market} />}
     </div>
   </WalletLayout>;
 }
 
-function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile: CompanyProfile; marketPath: string }) {
+function SonatelSections({ lang, profile, marketPath, market }: LocaleProps & {
+  profile: CompanyProfile; marketPath: string; market?: MarketServices;
+}) {
   const m = messages[lang];
   const [anchor, setAnchor] = useState(() => sonatelAnchor(typeof window === 'undefined' ? '' : window.location.hash));
 
@@ -164,7 +169,7 @@ function SonatelSections({ lang, profile, marketPath }: LocaleProps & { profile:
     </nav>
     <div className="sonatel-grid">
       {activeSection === '#company-overview' && <SonatelOverview lang={lang} profile={profile} />}
-      {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} />}
+      {activeSection === '#company-quotes' && <SonatelMarket lang={lang} profile={profile} market={market} />}
       {activeSection === '#company-financials' && <CompanyFinancials key={profile.symbol} lang={lang} symbol={profile.symbol} />}
       {activeSection === '#company-documents' && <CompanyDocuments key={profile.symbol} lang={lang} symbol={profile.symbol} company={profile.name} archive={profile.sources.reports} />}
     </div>
@@ -197,10 +202,26 @@ function SonatelOverview({ lang, profile }: LocaleProps & { profile: CompanyProf
   </section>;
 }
 
-function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {
+function SonatelMarket({ lang, profile, market }: LocaleProps & { profile: CompanyProfile; market?: MarketServices }) {
   const m = messages[lang];
+  const [snapshot, setSnapshot] = useState<MarketSnapshot | null>();
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (market) void market.read().then(data => {
+      if (current) setSnapshot(data);
+    }).catch(() => { if (current) setLoadError(true); });
+    return () => { current = false; };
+  }, [market]);
+  const quote = snapshot?.equities?.find(equity => equity.symbol === profile.symbol)?.quote;
+  const loading = Boolean(market) && snapshot === undefined && !loadError;
+  const formatXof = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
+  const formatPercent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 4, signDisplay: 'exceptZero' });
+  const closing = lang === 'fr' ? 'Clôture officielle' : 'Official close';
   return <>
-    <p className="wallet-ticker company-quote-status"><Icon name="globe" /><strong>{m.quotesUnavailable}</strong></p>
+    <p className="wallet-ticker company-quote-status" role="status"><Icon name="globe" />
+      <strong>{quote ? closing : loading ? (lang === 'fr' ? 'Chargement des cotations…' : 'Loading quotes…') : m.quotesUnavailable}</strong>
+    </p>
     <section className="wallet-card company-card sonatel-market-summary" aria-labelledby="company-quotes">
       <h2 id="company-quotes" tabIndex={-1}>{m.quotes}</h2>
       <dl className="sonatel-market-identity">
@@ -209,14 +230,19 @@ function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfil
         <div><dt>{m.currency}</dt><dd>XOF</dd></div>
         <div><dt>{m.listing}</dt><dd><ReferenceDate lang={lang} date={profile.listingDate} /></dd></div>
       </dl>
-      <p className="sonatel-market-note">{m.quoteStatus}</p>
+      {loadError && <Notice tone="error">{copy[lang].serviceError}</Notice>}
+      {quote && snapshot ? <a className="market-company-link" href={snapshot.source.url}>{snapshot.source.name}</a>
+        : !loading && !loadError && <p className="sonatel-market-note">{m.quoteStatus}</p>}
       <dl className="sonatel-market-headlines">
-        <div><dt>{m.lastClose}</dt><dd>{m.unavailable}</dd></div>
-        <div><dt>{m.dailyChange}</dt><dd>{m.unavailable}</dd><dd className="sonatel-market-unit">{m.dailyChangeUnit}</dd></div>
+        <div><dt>{m.lastClose}</dt><dd>{quote?.price == null ? m.unavailable : formatXof.format(quote.price)}</dd></div>
+        <div><dt>{m.dailyChange}</dt><dd>{quote?.changePercent == null ? m.unavailable : formatPercent.format(quote.changePercent / 100)}</dd></div>
       </dl>
       <dl className="company-quote-list sonatel-market-reference">
-        <div><dt>{m.quoteTimestamp}</dt><dd>{m.unavailable}</dd></div>
-        <div><dt>{m.session}</dt><dd>{m.unavailable}</dd></div>
+        <div><dt>{m.quoteTimestamp}</dt><dd>{quote ? <><ReferenceDate lang={lang} date={quote.date} />
+          {snapshot?.reference.timestamp && ' · ' + new Intl.DateTimeFormat(lang, {
+            timeStyle: 'short', timeZone: 'UTC'
+          }).format(new Date(snapshot.reference.timestamp)) + ' UTC'}</> : m.unavailable}</dd></div>
+        <div><dt>{m.session}</dt><dd>{quote && snapshot?.session === 'closed' ? closing : m.unavailable}</dd></div>
       </dl>
       <a className="market-company-link" href={profile.sources.listing}>{m.profileSource}</a>
       <div className="sonatel-market-simulations">
@@ -224,7 +250,7 @@ function SonatelMarket({ lang, profile }: LocaleProps & { profile: CompanyProfil
         <p>{m.simulationsUnavailable}</p>
       </div>
     </section>
-    <SonatelMarketDetails lang={lang} symbol={profile.symbol} />
+    <SonatelMarketDetails lang={lang} symbol={profile.symbol} volume={quote?.volume} />
   </>;
 }
 
@@ -233,7 +259,7 @@ function ReferenceDate({ lang, date }: LocaleProps & { date: string }) {
   return <time dateTime={date}>{formatter.format(new Date(date + 'T00:00:00Z'))}</time>;
 }
 
-function SonatelMarketDetails({ lang, symbol }: LocaleProps & { symbol: string }) {
+function SonatelMarketDetails({ lang, symbol, volume }: LocaleProps & { symbol: string; volume?: number | null }) {
   const m = messages[lang];
   const { split, dividendEvent } = sonatelContent;
   const indicators = [m.previousClose, m.opening, m.high, m.low, m.volume, m.tradedValue];
@@ -244,7 +270,7 @@ function SonatelMarketDetails({ lang, symbol }: LocaleProps & { symbol: string }
       <thead><tr><th scope="col">{m.metric}</th><th scope="col">{m.value}</th></tr></thead>
       <tbody>{indicators.map((label, index) => <tr key={label}>
         <th scope="row">{label}<span>{m.quoteDescriptions[index]}</span></th>
-        <td>{m.unavailable}</td>
+        <td>{label === m.volume && volume != null ? new Intl.NumberFormat(lang).format(volume) : m.unavailable}</td>
       </tr>)}</tbody>
     </table>
     <CompanyMarketHistory lang={lang} symbol={symbol} splits={[split]} />

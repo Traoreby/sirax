@@ -14,6 +14,7 @@ export interface MarketEquity {
 }
 
 export interface MarketSnapshot {
+  coverage?: 'pilot';
   source: { name: string; url: string };
   reference: MarketReference;
   session: 'open' | 'closed' | 'suspended' | null;

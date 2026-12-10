@@ -4,6 +4,7 @@ import { approvedMarketHistory } from '../../config/marketHistory';
 import { historyRanges, historyStatistics, historyWindow, prepareMarketHistory } from '../../core/marketHistory';
 import type { HistoryPoint, HistoryRange, ShareSplit } from '../../core/marketHistory';
 import type { LocaleProps } from './types';
+import { historyComplete } from '../../core/marketSimulation';
 
 const labels = {
   fr: {
@@ -72,8 +73,12 @@ export function CompanyMarketHistory({ lang, symbol, splits }: LocaleProps & { s
   </>;
 }
 
-function MarketPlots({ lang, points }: LocaleProps & { points: readonly HistoryPoint[] }) {
+export function MarketPlots({ lang, points, simulationUnit }: LocaleProps & {
+  points: readonly HistoryPoint[]; simulationUnit?: 'XOF' | 'points';
+}) {
   const m = labels[lang];
+  const unit = simulationUnit ?? 'XOF';
+  const closeLabel = simulationUnit === 'points' ? (lang === 'fr' ? 'Composite simulé' : 'Simulated Composite') : m.close;
   const [index, setIndex] = useState(points.length - 1);
   const point = points[index];
   const chart = useRef<HTMLDivElement>(null);
@@ -106,6 +111,12 @@ function MarketPlots({ lang, points }: LocaleProps & { points: readonly HistoryP
   const y = (value: number, min: number, max: number) => bottom - (value - min) / (max - min) * (bottom - top);
   const x = (entry: HistoryPoint) => left + (Date.parse(entry.date) - firstTime) / timeSpan * (right - left);
   const ticks = width >= 440 && points.length > 2 ? [0, Math.floor(points.length / 2), points.length - 1] : [0, points.length - 1];
+  const segments: HistoryPoint[][] = [[]];
+  for (const entry of points) {
+    const last = segments[segments.length - 1];
+    if (simulationUnit && last.length && !historyComplete([last[last.length - 1].date, entry.date], 2)) segments.push([entry]);
+    else last.push(entry);
+  }
 
   function pick(event: PointerEvent<SVGSVGElement>) {
     const matrix = event.currentTarget.getScreenCTM();
@@ -121,7 +132,7 @@ function MarketPlots({ lang, points }: LocaleProps & { points: readonly HistoryP
     const isPrice = kind === 'close';
     const min = isPrice ? priceMin : 0;
     const max = isPrice ? priceMax : volumeMax;
-    const caption = isPrice ? `${m.close} · XOF` : `${m.volume} · ${m.shares}`;
+    const caption = isPrice ? `${closeLabel} · ${unit}` : `${m.volume} · ${m.shares}`;
     const barWidth = Math.max(0.8, Math.min(12, (right - left) / points.length * 0.65));
     return <figure className="market-history-plot">
       <figcaption>{caption}</figcaption>
@@ -130,7 +141,9 @@ function MarketPlots({ lang, points }: LocaleProps & { points: readonly HistoryP
           <line x1={left - 4} x2={right + 4} y1={y(value, min, max)} y2={y(value, min, max)} className="market-history-gridline" />
           <text x={left - 9} y={y(value, min, max) + 4} textAnchor="end">{axisNumber.format(value)}</text>
         </g>)}
-        {isPrice ? <polyline className="market-history-line" points={points.map(entry => `${x(entry)},${y(entry.close, min, max)}`).join(' ')} />
+        {isPrice ? segments.map(segment => segment.length > 1
+          ? <polyline key={segment[0].date} className="market-history-line" points={segment.map(entry => `${x(entry)},${y(entry.close, min, max)}`).join(' ')} />
+          : <circle key={segment[0].date} cx={x(segment[0])} cy={y(segment[0].close, min, max)} r="3" />)
           : points.map(entry => entry.volume === undefined ? null : <rect key={entry.date} x={x(entry) - barWidth / 2} y={y(entry.volume, min, max)}
             width={barWidth} height={bottom - y(entry.volume, min, max)} className="market-history-bar" />)}
         <line x1={x(point)} x2={x(point)} y1={top} y2={bottom} className="market-history-cursor" />
@@ -145,14 +158,16 @@ function MarketPlots({ lang, points }: LocaleProps & { points: readonly HistoryP
   const selectedDate = formatDate.format(new Date(point.date));
   return <div ref={chart} className="market-history-plots">
     {plot('close')}
-    {hasVolume ? <>{plot('volume')}<p className="market-history-meta">{m.volumeCoverage}</p></> : <p className="market-history-meta">{m.volumeMissing}</p>}
-    <p className="market-history-readout"><strong>{selectedDate}</strong> · {m.close} {number.format(point.close)} XOF
+    {hasVolume ? <>{plot('volume')}<p className="market-history-meta">{simulationUnit
+      ? lang === 'fr' ? 'Somme des quantités simulées par créneau.' : 'Total simulated quantities across time slots.'
+      : m.volumeCoverage}</p></> : !simulationUnit && <p className="market-history-meta">{m.volumeMissing}</p>}
+    <p className="market-history-readout"><strong>{selectedDate}</strong> · {closeLabel} {number.format(point.close)} {unit}
       {point.publishedClose !== undefined && <> · {m.published} {number.format(point.publishedClose)} XOF</>}
-      {' · '}{m.volume} {point.volume === undefined ? m.unavailable : `${number.format(point.volume)} ${m.shares}`}
+      {simulationUnit !== 'points' && <> · {m.volume} {point.volume === undefined ? m.unavailable : `${number.format(point.volume)} ${m.shares}`}</>}
     </p>
     <label className="market-history-session">
       {m.point}<input type="range" min="0" max={points.length - 1} value={index}
-        aria-valuetext={`${selectedDate} · ${number.format(point.close)} XOF`} onChange={event => setIndex(Number(event.currentTarget.value))} />
+        aria-valuetext={`${selectedDate} · ${number.format(point.close)} ${unit}`} onChange={event => setIndex(Number(event.currentTarget.value))} />
     </label>
   </div>;
 }

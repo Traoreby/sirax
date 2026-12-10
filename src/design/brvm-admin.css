@@ -174,6 +174,8 @@ body { margin: 0; }
 }
 .admin-command-form .admin-button { justify-self: start; }
 .admin-command-form code { overflow-wrap: anywhere; }
+.admin-command-form .admin-pilot-confirm { grid-template-columns: auto 1fr; align-items: start; gap: 10px; }
+.admin-command-form .admin-pilot-confirm input { width: 18px; min-height: 18px; padding: 0; }
 
 @media (max-width: 960px) {
   .admin-shell { grid-template-columns: 222px minmax(0, 1fr); }

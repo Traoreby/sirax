@@ -3,6 +3,7 @@ import type { AuthError, Session } from '@supabase/supabase-js';
 import { publicSupabase } from '../config/publicSupabase';
 import type { AccountSecurityServices, PublicServices, TransferReceipt } from '../core/services';
 import type { WalletSnapshot } from '../core/wallet';
+import type { MarketSnapshot } from '../core/market';
 import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
 import { AccountError, PublicServiceError } from './serviceErrors';
@@ -285,6 +286,14 @@ export function createSupabaseServices(preview: PublicServices, prefetchWallet =
 
   return {
     ...preview,
+    market: {
+      async read() {
+        const { data, error } = await client.rpc('sirax_brvm_pilot_close');
+        if (error?.code === 'PGRST202') return null;
+        if (error) throw error;
+        return data as MarketSnapshot | null;
+      }
+    },
     inquiryAvailable: true,
     wallet: {
       onAccountChanged(callback) {
