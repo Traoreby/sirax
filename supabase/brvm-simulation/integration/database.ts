@@ -1,7 +1,7 @@
 import postgres from 'npm:postgres@3.4.8';
 import type { Database, Query } from './store.ts';
 
-type Role = 'sirax_sim_market_reader' | 'sirax_sim_orders_gateway' | 'sirax_sim_orders_worker' | 'sirax_brvm_admin_edge';
+type Role = 'sirax_sim_market_reader' | 'sirax_sim_orders_gateway' | 'sirax_sim_orders_worker' | 'sirax_brvm_admin_edge' | 'sirax_sim_admin_gateway';
 
 export function connectLocal(recipeUrl: string) {
   const target = new URL(recipeUrl);
@@ -9,7 +9,25 @@ export function connectLocal(recipeUrl: string) {
     !/^\/sirax_sim_recipe_[a-z0-9_]+$/.test(target.pathname) || !target.port || target.search || target.hash) {
     throw new Error('The simulation requires an isolated loopback database.');
   }
-  const sql = postgres(recipeUrl, { max: 5, prepare: false, connect_timeout: 5 });
+  return connect(recipeUrl, false);
+}
+
+export function connectHosted(url: string, login: string) {
+  const target = new URL(url);
+  const direct = target.hostname === 'db.ntonjvdvgrmqbzlcrlqy.supabase.co' &&
+    decodeURIComponent(target.username) === login && target.port === '5432';
+  const pooled = /^[a-z0-9-]+\.pooler\.supabase\.com$/.test(target.hostname) &&
+    decodeURIComponent(target.username) === login + '.ntonjvdvgrmqbzlcrlqy' && target.port === '6543';
+  if (!['postgresql:', 'postgres:'].includes(target.protocol) || (!direct && !pooled) ||
+      target.pathname !== '/postgres' || !target.password || target.search || target.hash) {
+    throw new Error('Invalid hosted simulation database configuration.');
+  }
+  return connect(url, true);
+}
+
+function connect(url: string, hosted: boolean) {
+  const sql = postgres(url, { max: hosted ? 1 : 5, prepare: false, connect_timeout: 5,
+    idle_timeout: 10, ssl: hosted ? { rejectUnauthorized: true } : false, onnotice: () => {} });
   type Connection = typeof sql | postgres.TransactionSql;
   const adapter = (connection: Connection): Query => ({
     async query<T>(statement: string, params: unknown[] = []) {

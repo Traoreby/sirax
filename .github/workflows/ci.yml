@@ -23,5 +23,17 @@ jobs:
           node-version: '24.15.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      - run: npm run typecheck
       - run: npm test
+      - run: node scripts/ci/simulation-migrations.mjs
+      - name: Installer Deno épinglé pour les vérifications
+        run: npm install --global deno@2.9.2
+      - name: Migrations du simulateur sur PostgreSQL natif
+        run: |
+          export SIRAX_PG_BIN="$(pg_config --bindir)"
+          test -x "$SIRAX_PG_BIN/initdb"
+          node scripts/brvm-simulation/verify-orders-native.mjs --hosted-sql
+          node scripts/brvm-simulation/verify-orders-native.mjs --portfolio
+      - name: Vérifier le typage Edge
+        run: deno check --node-modules-dir=none --frozen supabase/functions/brvm-simulation/index.ts supabase/functions/brvm-simulation-tick/index.ts
+      - run: npm run build

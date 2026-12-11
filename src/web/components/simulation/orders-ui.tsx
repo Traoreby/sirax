@@ -1,10 +1,11 @@
+import { canPollSimulation, simulationPollMs } from '../../simulationServices';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SimulationTransport } from '../../simulationServices';
 
 type Status = 'pending' | 'partial' | 'filled' | 'cancelled' | 'rejected';
 type Order = {
-  id: string; priority: string; symbol: string; side: 'buy' | 'sell'; kind: 'market' | 'limit';
+  id: string; priority: string; symbol: string; side: 'buy' | 'sell'; kind: 'market' | 'limit'; accepted_at: string;
   quantity: number; filled: number; limit_price: string | null; status: Status; terminal_reason: string | null;
   fee: string; turnover: string;
   executions: { at: string; quantity: number; price: string; fee: string; cash_delta: string; cost_released: string }[];
@@ -13,6 +14,10 @@ type Order = {
 type Snapshot = { balance: string; reserved: string; orders: Order[];
   positions: { symbol: string; quantity: string; available: string; cost: string; pru: string }[] };
 type Request = { id: string; action: 'place' | 'cancel'; symbol?: string; side?: string; kind?: string; quantity?: string; limit?: string };
+type Estimate = {
+  at: string; reference: string | null; price: string | null; turnover: string | null;
+  fee: string | null; net: string | null; cash: string; available: string; liquidity: string | null; reason: string | null;
+};
 
 const states: Record<Status, [string, string]> = {
   pending: ['En attente', 'Pending'], partial: ['Partiellement exécuté', 'Partially filled'],
@@ -21,6 +26,7 @@ const states: Record<Status, [string, string]> = {
 const reasons: Record<string, [string, string]> = {
   session_closed: ['Séance clôturée', 'Session closed'], session_ended: ['Fin de séance', 'End of session'],
   instrument_disabled: ['Instrument désactivé', 'Instrument disabled'],
+  engine_paused: ['Simulation suspendue', 'Simulation paused'],
   user_cancelled: ['Annulé par le client', 'Cancelled by user'], insufficient_cash: ['Espèces insuffisantes', 'Insufficient cash'],
   insufficient_units: ['Titres disponibles insuffisants', 'Insufficient available shares'],
   quote_unavailable: ['Cotation indisponible', 'Quote unavailable'], stale_quote: ['Cotation périmée', 'Stale quote'],
@@ -28,7 +34,10 @@ const reasons: Record<string, [string, string]> = {
   liquidity_remainder: ['Reliquat annulé faute de liquidité', 'Unfilled remainder cancelled'],
 };
 
-export function SimulationOrders({ lang, symbol, open, scope, transport = fetch }: { lang: 'fr' | 'en'; symbol: string; open: boolean; scope: string; transport?: SimulationTransport }) {
+export function SimulationOrders({ lang, symbol, open, scope, transport = fetch, reviewRequired = false, walletPath }: {
+  lang: 'fr' | 'en'; symbol: string; open: boolean; scope: string; transport?: SimulationTransport;
+  reviewRequired?: boolean; walletPath?: string;
+}) {
   const column = lang === 'fr' ? 0 : 1;
   const t = (fr: string, en: string) => column ? en : fr;
   const formatter = new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-GB');
@@ -39,17 +48,21 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
   const [older, setOlder] = useState<Order[]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [kind, setKind] = useState('market');
+  const [review, setReview] = useState<{ request: Request; estimate: Estimate }>();
+  const initialSide = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('side') === 'sell' ? 'sell' : 'buy';
   const pendingKey = 'sirax.simulation.pending.' + scope;
   const [action, setAction] = useState<Request | undefined>(() => {
     try { return JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { return undefined; }
   });
   const [sending, setSending] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [walletMissing, setWalletMissing] = useState(false);
   const [notice, setNotice] = useState('');
   const busy = useRef(false);
 
   async function load(signal?: AbortSignal) {
     const response = await transport('/api/simulation/orders', { signal });
+    if (!signal?.aborted) setWalletMissing(response.status===404);
     if (!response.ok) throw new Error('unavailable');
     return response.json() as Promise<Snapshot>;
   }
@@ -59,6 +72,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
     let next: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
+        if (!canPollSimulation()) return;
         const data = await load(controller.signal);
         if (!controller.signal.aborted) {
           setSnapshot(data);
@@ -67,17 +81,18 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
       } catch {
         if (!controller.signal.aborted) setLoadFailed(true);
       } finally {
-        if (!controller.signal.aborted) next = setTimeout(refresh, 2500);
+        if (!controller.signal.aborted) next = setTimeout(refresh, simulationPollMs);
       }
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(next); };
-  }, []);
+  }, [transport, scope]);
 
   async function send(pending: Request) {
     if (busy.current) return;
     busy.current = true;
     setSending(true);
+    setReview(undefined);
     setAction(pending);
     try { sessionStorage.setItem(pendingKey, JSON.stringify(pending)); } catch { /* The in-memory request remains available. */ }
     setNotice('');
@@ -86,10 +101,11 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(pending)
       });
       if (!response.ok) {
-        if (response.status < 500) {
+        if ([400,403,404,409,422].includes(response.status)) {
+          const result = await response.json().catch(() => ({})) as { error?: string };
           setAction(undefined);
           try { sessionStorage.removeItem(pendingKey); } catch { /* Storage may be disabled. */ }
-          setNotice(t('Ordre refusé ou demande invalide.', 'Order refused or invalid request.'));
+          setNotice((result.error && reasons[result.error]?.[column]) || t('Ordre refusé ou demande invalide.', 'Order refused or invalid request.'));
           return;
         }
         throw new Error('unavailable');
@@ -110,13 +126,30 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
     }
   }
 
-  function place(event: FormEvent<HTMLFormElement>) {
+  async function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (action) return;
+    if (!open || action || busy.current || review) return;
     const data = new FormData(event.currentTarget);
-    void send({ id: crypto.randomUUID(), action:'place', symbol, kind,
+    const request: Request = { id: crypto.randomUUID(), action:'place', symbol, kind,
       side:String(data.get('side')), quantity:String(data.get('quantity')),
-      limit:kind === 'limit' ? String(data.get('limit')) : undefined });
+      limit:kind === 'limit' ? String(data.get('limit')) : undefined };
+    if (!reviewRequired) { await send(request); return; }
+    busy.current = true;
+    setSending(true);
+    setNotice('');
+    try {
+      const response = await transport('/api/simulation/orders', {
+        method: 'POST', headers: { 'Content-Type':'application/json' },
+        body: JSON.stringify({ ...request, action:'estimate' })
+      });
+      if (!response.ok) throw new Error();
+      setReview({ request, estimate: await response.json() as Estimate });
+    } catch {
+      setNotice(t('Estimation indisponible. Vérifiez la connexion et réessayez.', 'Estimate unavailable. Check your connection and try again.'));
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
   }
 
   async function previous() {
@@ -139,11 +172,14 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
   const orders = snapshot ? [...new Map([...snapshot.orders, ...older.filter(row => !snapshot.orders.some(order => order.id === row.id))]
     .map(row => [row.id,row])).values()] : [];
 
-  return <section className="wallet-card sim-orders">
+  const estimate = review?.estimate;
+  const amount = (value: string | null) => value === null ? t('Indisponible','Unavailable') : money(value);
+  return <section className="wallet-card sim-orders" id="simulation-orders">
     {!symbol && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
     <h2>{t('Ordres virtuels', 'Virtual orders')}</h2>
-    {loadFailed && <p role="alert">{t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}</p>}
+    {loadFailed && <p role="alert">{walletMissing ? t('Créez d’abord votre portefeuille virtuel.', 'Create your virtual portfolio first.')
+      : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}{walletMissing && walletPath && <> <a href={walletPath}>{t('Ouvrir mon portefeuille', 'Open My portfolio')}</a></>}</p>}
     {!snapshot ? (!loadFailed && <p>{t('Chargement…', 'Loading…')}</p>) : <>
       <dl className="sim-quote-grid">
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>
@@ -151,16 +187,43 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
         <div><dt>{t('Disponibles', 'Available')}</dt><dd>{money(BigInt(snapshot.balance)-BigInt(snapshot.reserved))}</dd></div>
       </dl>
       {symbol && <form className="sim-order-form" onSubmit={place}>
-        <label>{t('Sens', 'Side')}<select name="side"><option value="buy">{t('Acheter', 'Buy')}</option>
+        <label>{t('Sens', 'Side')}<select name="side" defaultValue={initialSide} disabled={sending || !!review}><option value="buy">{t('Acheter', 'Buy')}</option>
           <option value="sell">{t('Vendre', 'Sell')}</option></select></label>
-        <label>{t('Type', 'Type')}<select value={kind} onChange={event => setKind(event.currentTarget.value)}>
+        <label>{t('Type', 'Type')}<select value={kind} disabled={sending || !!review} onChange={event => setKind(event.currentTarget.value)}>
           <option value="market">{t('Au marché', 'Market')}</option><option value="limit">{t('À cours limité', 'Limit')}</option></select></label>
-        <label>{t('Quantité', 'Quantity')}<input name="quantity" type="number" min="1" max="1000000000" step="1" required /></label>
-        {kind === 'limit' && <label>{t('Limite XOF', 'Limit XOF')}<input name="limit" type="number" min="1" max="1000000000" step="1" required /></label>}
-        <button disabled={!open || sending || !!action}>{t('Placer l’ordre virtuel', 'Place virtual order')}</button>
+        <label>{t('Quantité', 'Quantity')}<input name="quantity" type="number" min="1" max="1000000000" step="1" disabled={sending || !!review} required /></label>
+        {kind === 'limit' && <label>{t('Limite XOF', 'Limit XOF')}<input name="limit" type="number" min="1" max="1000000000" step="1" disabled={sending || !!review} required /></label>}
+        <button disabled={!open || loadFailed || sending || !!action || !!review}>{reviewRequired ? t('Vérifier l’ordre', 'Review order') : t('Placer l’ordre virtuel', 'Place virtual order')}</button>
       </form>}
-      {symbol && !open && <p>{t('Placement indisponible hors séance.', 'Orders cannot be placed outside the session.')}</p>}
+      {symbol && !open && <p>{t('Le placement est momentanément indisponible.', 'Order placement is temporarily unavailable.')}</p>}
+      {review && estimate && <section className="sim-order-review" aria-labelledby="sim-order-review-heading">
+        <h3 id="sim-order-review-heading">{t('Vérification de l’ordre virtuel', 'Virtual order review')}</h3>
+        <p>{review.request.side === 'sell' ? t('Vente', 'Sell') : t('Achat', 'Buy')} · {review.request.quantity} × {symbol}</p>
+        <dl className="sim-quote-grid">
+          <div><dt>{t('Cours simulé', 'Simulated price')}</dt><dd>{amount(estimate.reference)}</dd></div>
+          <div><dt>{review.request.kind === 'limit' ? t('Prix limite', 'Limit price') : t('Prix indicatif', 'Indicative price')}</dt><dd>{amount(estimate.price)}</dd></div>
+          <div><dt>{t('Montant brut', 'Gross amount')}</dt><dd>{amount(estimate.turnover)}</dd></div>
+          <div><dt>{t('Commission estimée', 'Estimated fee')}</dt><dd>{amount(estimate.fee)}</dd></div>
+          <div><dt>{review.request.side === 'sell' ? t('Crédit estimé', 'Estimated proceeds') : t('Débit estimé', 'Estimated debit')}</dt><dd>{amount(estimate.net)}</dd></div>
+          <div><dt>{t('Espèces disponibles', 'Available cash')}</dt><dd>{money(estimate.cash)}</dd></div>
+          <div><dt>{t('Titres disponibles', 'Available shares')}</dt><dd>{formatter.format(BigInt(estimate.available))}</dd></div>
+          <div><dt>{t('Liquidité du créneau', 'Slot liquidity')}</dt><dd>{estimate.liquidity ?? t('Indisponible','Unavailable')}</dd></div>
+        </dl>
+        <p>{date(estimate.at)} · {t('Estimation pour la quantité demandée. La liquidité et le prix peuvent changer avant l’exécution.',
+          'Estimate for the requested quantity. Liquidity and price may change before execution.')}</p>
+        {estimate.reason && <p role="alert">{reasons[estimate.reason]?.[column] ?? t('Ordre indisponible.', 'Order unavailable.')}</p>}
+        <div className="company-shortcuts">
+          <button type="button" className="button outline" onClick={() => setReview(undefined)}>{t('Modifier', 'Edit')}</button>
+          <button type="button" className="button primary" disabled={!open || !!estimate.reason || sending}
+            onClick={() => void send(review.request)}>{t('Confirmer l’ordre virtuel', 'Confirm virtual order')}</button>
+        </div>
+      </section>}
       {notice && <p role="status">{notice}</p>}
+      {walletPath && <nav className="company-shortcuts" aria-label={t('Suivi du portefeuille', 'Portfolio tracking')}>
+        <a href={walletPath+'#positions'}>{t('Voir mes positions', 'View my positions')}</a>
+        <a href={walletPath+'#history'}>{t('Voir mes ordres', 'View my orders')}</a>
+        <a href={walletPath+'#performance'}>{t('Voir ma performance', 'View my performance')}</a>
+      </nav>}
       {action && !sending && <button type="button" onClick={() => void send(action)}>{t('Réessayer', 'Retry')}</button>}
       <h3>{t('Positions', 'Positions')}</h3>
       {snapshot.positions.length ? <ul>{snapshot.positions.map(position => <li key={position.symbol}>
@@ -172,6 +235,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch 
         <summary>{order.symbol} · {order.side === 'buy' ? t('Achat', 'Buy') : t('Vente', 'Sell')} · {states[order.status][column]}
           {' · '}{order.filled}/{order.quantity} {t('exécuté(s)', 'filled')}</summary>
         {order.terminal_reason && reasons[order.terminal_reason] && <p>{reasons[order.terminal_reason][column]}</p>}
+        {order.accepted_at && <p>{date(order.accepted_at)} · {t('Référence', 'Reference')} <code>{order.id}</code></p>}
         <p>{order.kind === 'market' ? t('Au marché', 'Market') : t('Limite', 'Limit') + ' · ' + money(order.limit_price!)}
           {' · '}{t('Commissions', 'Fees')} {money(order.fee)}</p>
         {order.executions.length > 0 && <ul>{order.executions.map(execution => <li key={execution.at}>

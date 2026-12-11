@@ -13,7 +13,7 @@ const migrations = [
   'supabase/migrations/20261205195024_virtual_wallet.sql',
   'supabase/migrations/20261207090000_brvm_admin.sql',
   'supabase/brvm-data-pilot/002_issuer_catalogue.sql',
-  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration', '006_instrument_universe']
+  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration', '006_instrument_universe', '007_order_review']
     .map(name => 'supabase/brvm-simulation/' + name + '.sql')
 ];
 
@@ -25,6 +25,7 @@ async function listen(server, port = 0) {
 
 export async function verifyIntegration({ psql, repo, port }) {
   const cataloguePreview = process.argv.includes('--catalogue-preview');
+  const simulationPreview = process.argv.includes('--simulation-preview');
   const native = Boolean(process.env.SIRAX_AUTH_BIN);
   const operator = randomUUID();
   const factor = randomUUID();
@@ -129,8 +130,8 @@ export async function verifyIntegration({ psql, repo, port }) {
       res.end(bytes);
     } catch { json(res, {error:'fixture_unavailable'}, 503); }
   });
-  const origin = await listen(auth, cataloguePreview ? 4186 : 0);
-  const fixturePassword = cataloguePreview ? 'Sirax-Recette-BRVM-2026!' : randomBytes(16).toString('hex');
+  const origin = await listen(auth, simulationPreview ? 4187 : cataloguePreview ? 4186 : 0);
+  const fixturePassword = cataloguePreview || simulationPreview ? 'Sirax-Recette-BRVM-2026!' : randomBytes(16).toString('hex');
   function sessionFor(entry, aal = entry.aal, exp = Math.floor(Date.now()/1000)+3600) {
     const encode = object => Buffer.from(JSON.stringify(object)).toString('base64url');
     const user = { id:entry.id, email:entry.email, aud:'authenticated', role:'authenticated', app_metadata:{},
@@ -178,6 +179,8 @@ export async function verifyIntegration({ psql, repo, port }) {
 
     for (const role of ['anon', 'authenticated', 'service_role']) {
       await assert.rejects(psql(`set role ${role}; select * from sirax_brvm_simulation.quotes;`), /permission denied/);
+      assert.equal(await psql(`select has_function_privilege('${role}',
+        'sirax_brvm_simulation.estimate_order(uuid,text,text,text,bigint,numeric,boolean)', 'EXECUTE');`),'f');
     }
     await assert.rejects(psql(`set role sirax_sim_orders_worker; select * from sirax_private.virtual_wallets;`), /permission denied/);
     assert.equal(await psql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
@@ -258,12 +261,27 @@ export async function verifyIntegration({ psql, repo, port }) {
       assert.equal(response.status,200,await response.clone().text());
       return response.json();
     };
+    async function activateOtherInstruments() {
+      const symbols = issuers.filter(row=>row.status==='listed' && !['SNTS','BICB'].includes(row.symbol)).map(row=>row.symbol);
+      assert.ok(symbols.every(symbol=>/^[A-Z0-9]+$/.test(symbol)));
+      const session = claims(admin.auth).session_id;
+      assert.match(session,/^[0-9a-f-]{36}$/i);
+      return psql(`begin; set local role sirax_brvm_admin_edge;
+        select sirax_brvm_simulation.admin_instruments('${admin.id}','${session}','enable',s.symbol,'Recette du catalogue complet')
+        from unnest(array[${symbols.map(symbol=>"'"+symbol+"'").join(',')}]) s(symbol); commit;`);
+    }
+    async function moveToNextOpen() {
+      await psql("update sirax_brvm_simulation.clock set at=(((at at time zone 'UTC')::date+time '15:00') at time zone 'UTC') where id=1;");
+    }
     let market;
     for (let tries = 0; tries < 100; tries++) {
       if (worker.process.exitCode !== null || gateway.process.exitCode !== null) throw Error(worker.log + gateway.log);
       try {
         const response = await request(a.auth, 'market', {}, false, {symbol:'SNTS'});
-        if (response.ok) { market = await response.json(); if (market.open) break; }
+        if (response.ok) {
+          market = await response.json();
+          if (market.open && market.equities.some(row=>row.symbol==='SNTS' && row.availableLiquidity>2)) break;
+        }
       } catch { /* Services are starting. */ }
       await sleep(250);
     }
@@ -284,20 +302,53 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.equal((await request(a.auth,'admin',{action:'pause',reason:'Permission check'},true)).status,403);
     assert.equal((await request((nativeMfa?.aal1 ?? sessionFor(admin,'aal1')),'admin')).status,401);
     assert.equal((await get(admin.auth,'admin')).canConfigure,true);
+    if (simulationPreview) {
+      await get(admin.auth,'instruments',{action:'enable',symbol:'BICB',reason:'Recette du catalogue complet'},true);
+      await activateOtherInstruments();
+      await moveToNextOpen();
+      for (let poll=0;poll<75;poll++) {
+        market = await get(a.auth,'market');
+        if (market.equities.filter(row=>row.tradable).length===46) break;
+        await sleep(500);
+      }
+      assert.equal(market.equities.filter(row=>row.tradable).length,46);
+      if (build.process.exitCode === null) await once(build.process,'exit',{signal:AbortSignal.timeout(90_000)});
+      assert.equal(build.process.exitCode,0,build.log);
+      console.log('Prévisualisation du Marché simulé prête sur '+origin+' · 46 titres actifs');
+      await once(auth,'close');
+      return;
+    }
 
     for (const entry of [a,b]) {
       const response = await get(entry.auth,'wallet',{action:'create',id:randomUUID(),amount:'1000000'},true);
       assert.equal(response.wallet.initialCapital,'1000000');
     }
+    const deposit = {action:'deposit',id:randomUUID(),amount:'10000'};
+    await get(a.auth,'wallet',deposit,true);
+    await get(a.auth,'wallet',deposit,true);
     const buy = {action:'place',id:randomUUID(),symbol:'SNTS',side:'buy',kind:'market',quantity:'2'};
+    const estimate = (session, ticket) => get(session,'orders',{...ticket,action:'estimate'},true);
+    const boughtEstimate = await estimate(a.auth,buy);
+    assert.equal(boughtEstimate.reason,null);
+    assert.equal(BigInt(boughtEstimate.turnover),2n*BigInt(boughtEstimate.reference));
+    assert.equal(BigInt(boughtEstimate.fee),(BigInt(boughtEstimate.turnover)+499n)/500n);
+    assert.equal(BigInt(boughtEstimate.net),BigInt(boughtEstimate.turnover)+BigInt(boughtEstimate.fee));
+    assert.deepEqual((await get(a.auth,'orders')).orders,[]);
+    assert.equal((await estimate(b.auth,{...buy,side:'sell'})).reason,'insufficient_units');
+    assert.equal((await estimate(b.auth,{...buy,quantity:'1000000000'})).reason,'insufficient_cash');
     const filled = await get(a.auth,'orders',buy,true);
     assert.equal(filled.status,'filled');
     assert.deepEqual(await get(a.auth,'orders',buy,true),filled);
     const ordered = await get(a.auth,'orders');
     assert.equal(ordered.orders[0].executions.length,1);
-    assert.equal(Number(ordered.orders[0].executions[0].price),quote.close);
+    const chargedPrice = await psql(`select q.price from sirax_brvm_simulation.executions x
+      join sirax_brvm_simulation.quotes q on q.at=x.at and q.symbol=x.symbol where x.order_id='${buy.id}';`);
+    assert.equal(ordered.orders[0].executions[0].price,chargedPrice);
     assert.equal(ordered.positions[0].quantity,'2');
-    assert.ok(Number(ordered.positions[0].pru) >= quote.close);
+    assert.ok(Number(ordered.positions[0].pru) >= Number(chargedPrice));
+    const limitEstimate = await estimate(a.auth,{...buy,kind:'limit',limit:'1'});
+    assert.equal(limitEstimate.price,'1');
+    assert.equal(limitEstimate.net,'3');
     const limit = await get(a.auth,'orders',{...buy,id:randomUUID(),kind:'limit',limit:'1'},true);
     assert.equal(limit.status,'pending');
     const before = await get(a.auth,'portfolio');
@@ -306,9 +357,6 @@ export async function verifyIntegration({ psql, repo, port }) {
     await get(a.auth,'orders',{action:'cancel',id:limit.id},true);
     const sold = await get(a.auth,'orders',{...buy,id:randomUUID(),side:'sell',quantity:'1'},true);
     assert.equal(sold.status,'filled');
-    const deposit = {action:'deposit',id:randomUUID(),amount:'10000'};
-    await get(a.auth,'wallet',deposit,true);
-    await get(a.auth,'wallet',deposit,true);
     const report = await get(a.auth,'portfolio');
     assert.equal(report.deposits,'10000');
     assert.equal(report.returnPercent,null);
@@ -334,6 +382,7 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.equal(scheduled.status,200,await scheduled.clone().text());
     const activation = await scheduled.json();
     assert.equal((await request(b.auth,'orders',newOrder,true)).status,409);
+    await activateOtherInstruments();
 
     const historicCutoff = await psql('select max(at) from sirax_brvm_simulation.ticks;');
     const priorSonatel = () => psql(`select md5(string_agg(q::text,',' order by at)) from sirax_brvm_simulation.quotes q
@@ -342,7 +391,7 @@ export async function verifyIntegration({ psql, repo, port }) {
     const priorOrders = await get(a.auth,'orders');
     const priorCash = await get(a.auth,'wallet');
     // Move only the temporary test clock. The real worker generates the first new session tick.
-    await psql("update sirax_brvm_simulation.clock set at=(((at at time zone 'UTC')::date+time '15:00') at time zone 'UTC') where id=1;");
+    await moveToNextOpen();
     let newMarket;
     for (let poll=0;poll<75;poll++) {
       newMarket = await get(b.auth,'market',{},false,{symbol:'BICB'});
@@ -351,6 +400,8 @@ export async function verifyIntegration({ psql, repo, port }) {
     }
     const newQuote = newMarket.equities.find(row=>row.symbol==='BICB');
     assert.ok(newQuote?.tradable && newQuote.availableLiquidity>0,worker.log);
+    assert.deepEqual(newMarket.equities.filter(row=>row.tradable).map(row=>row.symbol).sort(),
+      issuers.filter(row=>row.status==='listed').map(row=>row.symbol).sort());
     assert.equal(newMarket.quotesAt.slice(0,10),activation.startsOn);
     assert.equal(newMarket.universeVersion,2);
     assert.equal(await priorSonatel(),beforeActivation);
@@ -397,6 +448,11 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.equal(await rpc(a.auth,'company','BICB','presentation'),null);
     assert.ok((await get(b.auth,'market')).equities.some(row=>row.symbol==='SNTS'));
     console.log('Catalogue : expiration et révocation des droits vérifiées, Sonatel reste accessible dans le simulateur.');
+    const retailSession = claims(b.auth).session_id;
+    assert.match(retailSession,/^[0-9a-f-]{36}$/i);
+    await psql(`delete from auth.sessions where id='${retailSession}' and user_id='${b.id}';`);
+    assert.equal((await request(b.auth,'orders')).status,401);
+    console.log('Session client révoquée : accès aux ordres refusé malgré le jeton précédemment émis.');
     if (nativeMfa) {
       await nativeMfa.revokeAdmin();
       const denied = await request(admin.auth,'admin');

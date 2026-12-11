@@ -187,7 +187,7 @@ function CompanySections({ lang, profile, marketPath, market }: LocaleProps & {
   </>;
 }
 
-function CatalogueOverview({ lang, issuer }: LocaleProps & { issuer: CatalogueIssuer }) {
+export function CatalogueOverview({ lang, issuer }: LocaleProps & { issuer: CatalogueIssuer }) {
   const m = messages[lang];
   const country = new Intl.DisplayNames(lang, { type: 'region' }).of(issuer.country);
   const fr = lang === 'fr';
@@ -225,7 +225,7 @@ function CatalogueMarket({ lang, issuer }: LocaleProps & { issuer: CatalogueIssu
   </section>;
 }
 
-function SonatelOverview({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {
+export function SonatelOverview({ lang, profile }: LocaleProps & { profile: CompanyProfile }) {
   const m = messages[lang];
   return <section className="wallet-card company-card sonatel-overview" aria-labelledby="company-overview">
     <h2 id="company-overview" tabIndex={-1}>{m.presentation}</h2>

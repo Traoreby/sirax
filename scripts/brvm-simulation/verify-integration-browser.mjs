@@ -1,44 +1,47 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export async function verifyBrowser({ origin, fixturePassword, email, adminEmail, browserMfaCode }) {
   const scratch = await mkdtemp(join(tmpdir(), 'sirax-integrated-browser-'));
-  const probe = createServer();
-  probe.listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const { port } = probe.address();
-  await new Promise(done => probe.close(done));
   const browser = spawn(process.env.SIRAX_BROWSER_BIN, [
     '--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--no-proxy-server',
-    '--remote-debugging-port='+port,'--user-data-dir='+scratch,'about:blank'
+    '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+scratch,'about:blank'
   ], { windowsHide:true, stdio:'ignore' });
+  const calls = new Map();
+  let sequence = 0;
   let socket;
-  try {
-    let tab;
-    for (let i=0; i<80; i++) {
-      try {
-        tab = (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r => r.json())).find(item => item.type==='page');
-        if (tab) break;
-      } catch { /* Browser is starting. */ }
-      await sleep(150);
-    }
-    assert.ok(tab, 'Browser did not start');
-    socket = new WebSocket(tab.webSocketDebuggerUrl);
-    await new Promise((resolve,reject) => {
-      const timer = setTimeout(() => reject(new Error('Edge CDP connection timed out')),10_000);
-      socket.addEventListener('open',() => { clearTimeout(timer); resolve(); },{once:true});
-      socket.addEventListener('error',error => { clearTimeout(timer); reject(error); },{once:true});
+  function send(method, params={}, sessionId) {
+    const id = ++sequence;
+    return new Promise((resolve,reject) => {
+      const timer = setTimeout(() => {
+        calls.delete(id);
+        reject(new Error('Chromium CDP timed out: '+method));
+      },20_000);
+      calls.set(id,{resolve,reject,timer});
+      socket.send(JSON.stringify({id,method,params,sessionId}));
     });
-    const calls = new Map();
-    let sequence = 0;
-    socket.addEventListener('message', ({data}) => {
-      const message = JSON.parse(data);
+  }
+  try {
+    let address;
+    for (let attempt=0; attempt<100 && browser.exitCode===null; attempt++) {
+      const endpoint = await readFile(join(scratch,'DevToolsActivePort'),'utf8').catch(()=>null);
+      const match = endpoint?.match(/^(\d+)\r?\n(\/devtools\/browser\/[a-z0-9-]+)\s*$/i);
+      if (match) {
+        address = 'ws://127.0.0.1:'+match[1]+match[2];
+        break;
+      }
+      await sleep(100);
+    }
+    assert.ok(address,'Chromium did not expose its local DevTools endpoint.');
+    socket = new WebSocket(address);
+    await once(socket,'open',{signal:AbortSignal.timeout(10000)});
+    socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
       const callback = calls.get(message.id);
       if (!callback) return;
       calls.delete(message.id);
@@ -46,17 +49,9 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       if (message.error) callback.reject(new Error(message.error.message));
       else callback.resolve(message.result);
     });
-    function cdp(method, params={}) {
-      const id = ++sequence;
-      return new Promise((resolve,reject) => {
-        const timer = setTimeout(() => {
-          calls.delete(id);
-          reject(new Error('Edge CDP timed out: '+method));
-        },10_000);
-        calls.set(id,{resolve,reject,timer});
-        socket.send(JSON.stringify({id,method,params}));
-      });
-    }
+    const {targetId}=await send('Target.createTarget',{url:'about:blank'});
+    const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
+    const cdp=(method,params)=>send(method,params,sessionId);
     const evaluate = async expression => (await cdp('Runtime.evaluate',{expression, returnByValue:true})).result.value;
     async function wait(expression) {
       for(let i=0; i<200; i++) {
@@ -68,6 +63,18 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     const navigate = path => cdp('Page.navigate',{url:origin+path});
     const click = selector => evaluate('document.querySelector('+JSON.stringify(selector)+')?.click()');
     const pathEquals = path => 'location.pathname==='+JSON.stringify(path);
+    async function setInput(selector,value) {
+      await evaluate('(()=>{const input=document.querySelector('+JSON.stringify(selector)+');'+
+        'Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,'+JSON.stringify(value)+');'+
+        'input.dispatchEvent(new Event("input",{bubbles:true}));})()');
+    }
+    async function confirmOrder() {
+      await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
+      await evaluate('document.querySelector(".sim-orders input[name=quantity]").value="1";document.querySelector(".sim-orders form").requestSubmit()');
+      await wait('!!document.querySelector(".sim-order-review button.primary:not([disabled])")');
+      assert.ok(await evaluate('document.querySelector(".sim-order-review").innerText.includes("XOF")'));
+      await click('.sim-order-review button.primary');
+    }
     await navigate('/fr/portefeuille/marche-simule/societe/?symbol=SNTS');
     await wait(pathEquals('/fr/connexion/')+' && location.search.includes("simulationCompany") && location.search.includes("SNTS")');
     await wait('!!document.querySelector(".languages a[lang=en][href*=simulationCompany]")');
@@ -85,16 +92,23 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait(pathEquals('/en/portfolio/simulated-market/company/')+' && location.search==="?symbol=SNTS" && document.body.innerText.includes("Last simulated quote")');
     await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
     assert.equal(await evaluate("!!document.querySelector('.sim-integration a[href$=\"/admin/\"]')"),false);
+    const sectionHeadings = ['company-overview','company-financials','company-documents'];
+    for (const [index, heading] of [[0,sectionHeadings[0]],[2,sectionHeadings[1]],[3,sectionHeadings[2]]]) {
+      await click('.sim-market nav.market-history-ranges button:nth-child('+(index+1)+')');
+      await wait('!!document.getElementById('+JSON.stringify(heading)+')');
+      assert.equal(await evaluate(JSON.stringify(sectionHeadings)+'.filter(id=>document.getElementById(id)).length'),1);
+    }
+    await click('.sim-market nav.market-history-ranges button:nth-child(2)');
 
-    await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
-    await evaluate('document.querySelector(".sim-orders input[name=quantity]").value="1";document.querySelector(".sim-orders form").requestSubmit()');
+    await confirmOrder();
     await wait('document.querySelector(".sim-orders")?.innerText.includes("2 share(s)")');
 
     const layouts = [
-      {width:1440, market:'/fr/portefeuille/marche-simule/', portfolio:'/fr/portefeuille/', official:'/fr/portefeuille/marche/', menu:'.wallet-desktop-nav', label:'MARCHÉ SIMULÉ'},
-      {width:768, market:'/en/portfolio/simulated-market/', portfolio:'/en/portfolio/', official:'/en/portfolio/market/', menu:'.wallet-tablet-nav', label:'SIMULATED MARKET'},
-      {width:390, market:'/fr/portefeuille/marche-simule/', portfolio:'/fr/portefeuille/', official:'/fr/portefeuille/marche/', menu:'.wallet-mobile-nav details', label:'MARCHÉ SIMULÉ'}
-    ];
+      {width:1440,menu:'.wallet-desktop-nav'}, {width:768,menu:'.wallet-tablet-nav'}, {width:390,menu:'.wallet-mobile-nav details'}
+    ].flatMap(layout=>[
+      {...layout,market:'/fr/portefeuille/marche-simule/',portfolio:'/fr/portefeuille/',official:'/fr/portefeuille/marche/',label:'MARCHÉ SIMULÉ'},
+      {...layout,market:'/en/portfolio/simulated-market/',portfolio:'/en/portfolio/',official:'/en/portfolio/market/',label:'SIMULATED MARKET'}
+    ]);
     for (const layout of layouts) {
       await cdp('Emulation.setDeviceMetricsOverride',{width:layout.width,height:900,deviceScaleFactor:1,mobile:false});
       await navigate(layout.portfolio);
@@ -105,7 +119,12 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await click(link);
       await wait(pathEquals(layout.market)+' && document.body.innerText.includes('+JSON.stringify(layout.label)+') && !!document.querySelector(".sim-table")');
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
-      await click('.sim-table a[href$="symbol=SNTS"]');
+      await wait('document.querySelector(".sim-catalogue [role=status]")?.textContent.includes("48")');
+      await setInput('.sim-catalogue input[type=search]','SNTS');
+      const listing = (layout.width<571 ? '.sim-catalogue .market-mobile-equities ' : '.sim-catalogue .market-table ')+'a[href$="symbol=SNTS"]';
+      await wait('!!document.querySelector('+JSON.stringify(listing)+')');
+      if (layout.width<571) await evaluate('document.querySelector('+JSON.stringify(listing)+').closest("details").open=true');
+      await click(listing);
       await wait('location.search==="?symbol=SNTS" && !!document.querySelector(".sim-orders input[name=quantity]")');
       await navigate(layout.official);
       await wait('!!document.querySelector("#market-heading")');
@@ -123,13 +142,19 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
     }
-    console.log('Navigateur Edge : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
+    console.log('Chromium : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
     await navigate('/fr/portefeuille/#history');
     await wait('document.body.innerText.includes("Historique des ordres et exécutions")');
     await navigate('/fr/portefeuille/#positions');
     await wait('document.body.innerText.includes("Espèces réservées") && !!document.querySelector(".portfolio-instruments a")');
     await click('.portfolio-instruments a');
     await wait('!!document.querySelector(".sim-portfolio tbody") && document.body.innerText.includes("PRU")');
+    const sellLink = '.sim-portfolio a[href*="symbol=SNTS&side=sell"]';
+    await wait('!!document.querySelector('+JSON.stringify(sellLink)+')');
+    await click(sellLink);
+    await wait('location.search.includes("side=sell") && document.querySelector(".sim-orders select[name=side]")?.value==="sell"');
+    await confirmOrder();
+    await wait('document.querySelector(".sim-orders")?.innerText.includes("1 titre(s)")');
     await navigate('/en/portfolio/#performance');
     await wait('document.body.innerText.includes("Return unavailable")');
     await navigate('/fr/portefeuille/marche-simule/admin/');
@@ -140,6 +165,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await wait(pathEquals('/fr/connexion/')+' && new URLSearchParams(location.search).get("flow")==="simulation"');
       await signIn(email);
       await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sim-table")');
+      await navigate('/fr/portefeuille/#history');
+      await wait('!!document.querySelector(".sim-orders details") && document.querySelector(".sim-orders details summary").textContent.includes("Vente")');
     }
     await cdp('Storage.clearDataForOrigin',{origin,storageTypes:'all'});
     await navigate('/en/portfolio/simulated-market/admin/');
@@ -155,11 +182,14 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     await wait(pathEquals('/en/portfolio/simulated-market/admin/')+' && document.body.innerText.includes("Engine log")');
     assert.ok(await evaluate('!!document.querySelector(".sim-order-form input[name=reason]")'));
-    console.log('Navigateur Edge : connexion via formulaire SIRAX, retour bilingue, menu à 1440/768/390 px, ordre, historique, positions, performance et accès administrateur vérifiés.');
+    console.log('Chromium : connexion, achat et vente confirmés, catalogue et fiches FR/EN à 1440/768/390 px, historique, positions, performance et accès administrateur vérifiés.');
   } finally {
+    if (browser.exitCode===null) {
+      if (socket?.readyState === WebSocket.OPEN) await send('Browser.close').catch(()=>browser.kill());
+      else browser.kill();
+    }
     socket?.close();
     if (browser.exitCode===null) {
-      browser.kill();
       await Promise.race([once(browser,'exit'),sleep(5000)]);
     }
     await rm(scratch,{recursive:true,force:true,maxRetries:5,retryDelay:150}).catch(()=>{});

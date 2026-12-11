@@ -1333,6 +1333,9 @@ textarea.field-control { resize: vertical; }
 .sim-footnote { font-size: .9rem; }
 .sim-orders details { border-bottom: 1px solid var(--line-warm); padding-block: 9px; }
 .sim-orders summary { cursor: pointer; }
+.sim-orders code { overflow-wrap: anywhere; }
+.sim-order-review { padding: 16px; margin-block: 16px; border: 1px solid var(--line-warm); border-radius: 12px; }
+.sim-catalogue .market-table th small { display: block; }
 .sim-order-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 16px; }
 .sim-order-form label { display: grid; gap: 6px; }
 .sim-orders button, .sim-order-form input, .sim-order-form select { padding: 7px 10px; border-radius: 8px; }

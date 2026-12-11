@@ -53,12 +53,13 @@ export function simulationCommand(deps: Dependencies) {
       }
       if (resource === 'orders') {
         if (!write) return await query('order_snapshot($1,$2)', [before == null ? null : whole(before, 18)]);
-        const id = requestId(data.id);
-        if (data.action === 'cancel') return await query('cancel_order($1,$2)', [id]);
-        if (data.action !== 'place' || (data.side !== 'buy' && data.side !== 'sell') ||
+        if (data.action === 'cancel') return await query('cancel_order($1,$2)', [requestId(data.id)]);
+        if ((data.action !== 'place' && data.action !== 'estimate') || (data.side !== 'buy' && data.side !== 'sell') ||
             (data.kind !== 'market' && data.kind !== 'limit')) invalid();
-        return await query('place_order($1,$2,$3,$4,$5,$6,$7,$8)', [id, candidateSymbol(data.symbol),
-          data.side, data.kind, whole(data.quantity, 10), data.kind === 'limit' ? whole(data.limit, 10) : null, deps.enforceWallClock !== false]);
+        const ticket = [candidateSymbol(data.symbol), data.side, data.kind, whole(data.quantity, 10),
+          data.kind === 'limit' ? whole(data.limit, 10) : null, deps.enforceWallClock !== false];
+        if (data.action === 'estimate') return await query('estimate_order($1,$2,$3,$4,$5,$6,$7)', ticket);
+        return await query('place_order($1,$2,$3,$4,$5,$6,$7,$8)', [requestId(data.id), ...ticket]);
       }
       if (resource === 'instruments') {
         if (identity.aal !== 'aal2') throw new RequestError(403, 'mfa_required');
@@ -83,7 +84,10 @@ export function simulationCommand(deps: Dependencies) {
       const code = typeof error === 'object' && error && 'code' in error ? error.code : '';
       if (code === 'PT403') throw new RequestError(403, 'forbidden');
       if (code === 'PT404') throw new RequestError(404, 'wallet_not_found');
-      if (code === 'PT409' || code === '23505') throw new RequestError(409, 'request_conflict');
+      if (code === 'PT409' || code === '23505') {
+        const message = error instanceof Error ? error.message : '';
+        throw new RequestError(409, ['instrument_disabled', 'engine_paused', 'stale_quote'].includes(message) ? message : 'request_conflict');
+      }
       if (code === '22023' || code === '23514') invalid();
       throw error;
     }

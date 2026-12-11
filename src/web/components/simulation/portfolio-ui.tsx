@@ -1,3 +1,4 @@
+import { canPollSimulation, simulationPollMs } from '../../simulationServices';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SimulationTransport } from '../../simulationServices';
@@ -86,6 +87,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
     let timer:ReturnType<typeof setTimeout>;
     async function load(){
       try{
+        if (!canPollSimulation()) return;
         const response=await transport(endpoint+'?period='+period,{signal:controller.signal});
         if(!response.ok) throw new Error();
         const report:Report=await response.json();
@@ -96,7 +98,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
       }catch{
         if(!controller.signal.aborted) { setData(undefined); onRead?.(undefined); }
       }finally{
-        if(!controller.signal.aborted) timer=setTimeout(load,2500);
+        if(!controller.signal.aborted) timer=setTimeout(load,simulationPollMs);
       }
     }
     void load();
@@ -164,7 +166,9 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
           .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{data.marks.map(mark=><tr key={mark.symbol}>
           <th scope="row"><a href={url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)}>
-            {[companyProfile(mark.symbol)?.name, mark.symbol].filter(Boolean).join(' · ')}</a></th>
+            {[companyProfile(mark.symbol)?.name, mark.symbol].filter(Boolean).join(' · ')}</a>
+            <small><a href={url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)+'&side=sell#simulation-orders'}>
+              {t('Vendre virtuellement', 'Sell virtually')}</a></small></th>
           <td>{number.format(BigInt(mark.quantity))}</td>
           <td>{new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(mark.pru))} XOF</td>
           <td>{money(mark.cost)}</td><td>{money(mark.price)}{mark.quoteAt && <small>{stamp(lang,mark.quoteAt)}</small>}</td>
@@ -204,12 +208,13 @@ export function SimulationAdmin({lang,transport=fetch,home}:{lang:Locale;transpo
     let timer:ReturnType<typeof setTimeout>;
     async function load(){
       try{
+        if (!canPollSimulation()) return;
         const response=await transport('/api/simulation/admin',{signal:ctl.signal});
         if(!response.ok)throw new Error();
         const value:Engine=await response.json();
         if(!ctl.signal.aborted)setEngine(value);
       }catch{if(!ctl.signal.aborted)setEngine(undefined);}
-      finally{if(!ctl.signal.aborted)timer=setTimeout(load,2500);}
+      finally{if(!ctl.signal.aborted)timer=setTimeout(load,simulationPollMs);}
     }
     void load();
     return()=>{ctl.abort();clearTimeout(timer);};

@@ -1,6 +1,7 @@
 import { marketCompanies } from '../../../src/config/marketCompanies.ts';
 import { generateTick, reconcileSimulationUniverse, marketOpen, marketOpenOn, nextMarketTime, sessionDate, simulationConfig, startSimulation, tickCount, tickMs } from '../../../src/core/marketSimulation.ts';
 import type { SimulationState, SimulationTick } from '../../../src/core/marketSimulation.ts';
+import type { CatalogueIssuer } from '../../../src/core/market.ts';
 
 export interface Query {
   query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -45,7 +46,7 @@ async function saveTicks(db: Query, ticks: (SimulationTick & { universeVersion?:
 type EngineConfig = NonNullable<Parameters<typeof generateTick>[2]>;
 
 export function simulationStore(db: Database, config: EngineConfig = simulationConfig, ordersEnabled = false, portfolioEnabled = false, separateWorkerRole = true, managedUniverse = false) {
-  async function initialize(now: number) {
+  async function initialize(now: number, hosted = false) {
     await db.transaction(async tx => {
       await tx.query('select pg_advisory_xact_lock(4984854,1)');
       const existing = (await tx.query<{ config: EngineConfig }>('select config from sirax_brvm_simulation.clock')).rows[0];
@@ -57,11 +58,15 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
       const day = 86_400_000;
       const sessions: number[] = [];
       let previous = marketOpenOn(now, 1);
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < (hosted ? 1 : 30); i++) {
         previous = marketOpenOn(previous - day, -1);
         sessions.unshift(previous);
       }
-      let state = startSimulation(marketCompanies.map(company => company.symbol));
+      const symbols = hosted ? (await tx.query<{symbol: string}>(
+        'select symbol from sirax_brvm_simulation.universe_at($1)', [new Date(sessions[0])]
+      )).rows.map(row => row.symbol) : marketCompanies.map(company => company.symbol);
+      if (!symbols.length) throw new Error('The simulation universe is empty.');
+      let state = startSimulation(symbols);
       for (const start of sessions) {
         const ticks: SimulationTick[] = [];
         for (let at = start; marketOpen(at); at += tickMs) {
@@ -76,7 +81,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
     });
   }
 
-  async function advance(now: number, accelerated: boolean) {
+  async function advance(now: number, accelerated: boolean, hosted = false) {
     return db.transaction(async tx => {
       const { at, state: lastState, slot_minutes } = (await tx.query<Clock>(
         'select * from sirax_brvm_simulation.clock where id = 1 for update'
@@ -113,7 +118,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
           cursor = Math.max(cursor,close<=now ? close : Date.parse(today+'T00:00:00Z'));
         }
       }
-      for (let count = 0; count < (accelerated ? 1 : 72); count++) {
+      for (let count = 0; count < (accelerated ? 1 : hosted ? 12 : 72); count++) {
         const next = nextMarketTime(cursor, minutes*60_000);
         if (!accelerated && next > now) break;
         if (settings?.next_minutes && !applied && marketOpen(next) && lastState.date !== sessionDate(next)) {
@@ -144,7 +149,10 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
         if (ordersEnabled) {
           if (separateWorkerRole) await tx.query('set local role sirax_sim_orders_worker');
           for (const slot of slots) {
-            await tx.query('select sirax_brvm_simulation.settle_slot($1)', [new Date(slot.at)]);
+            // Historical ticks may be rebuilt after a halt. Orders only match in the current slot.
+            if (!hosted || !marketOpen(slot.at) || now - slot.at < slot.minutes * 60_000) {
+              await tx.query('select sirax_brvm_simulation.settle_slot($1)', [new Date(slot.at)]);
+            }
             if (portfolioEnabled && new Date(slot.at).getUTCHours()===15 && new Date(slot.at).getUTCMinutes()===0) {
               await tx.query('select sirax_brvm_simulation.capture_close($1,$2)',[new Date(slot.at),slot.minutes]);
             }
@@ -163,7 +171,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
     });
   }
 
-  async function read(symbol?: string) {
+  async function read(symbol?: string, hosted = false) {
     return db.transaction(async tx => {
       const clock = (await tx.query<Clock>('select * from sirax_brvm_simulation.clock')).rows[0];
       const universe = managedUniverse ? new Map((await tx.query<{symbol:string;name:string}>(
@@ -199,6 +207,9 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
       const consumed = ordersEnabled && open ? new Map((await tx.query<{ symbol: string; used: number }>(
         'select symbol, used::integer from sirax_brvm_simulation.consumption where at=$1', [new Date(at)]
       )).rows.map(row => [row.symbol, row.used])) : new Map<string, number>();
+      const catalogue = hosted ? (await tx.query<{ data: CatalogueIssuer }>(
+        'select data from sirax_brvm_simulation.training_issuers() where $1::text is null or symbol=$1',
+        [symbol ?? null])).rows.map(row => row.data) : undefined;
       return {
         kind: 'simulation' as const, now: new Date(at).toISOString(), open, paused,
         composite: clock.state.compositeCents / 100, compositeHistory, universeVersion: clock.state.universeVersion ?? 1,
@@ -211,7 +222,7 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
           change: row.close - clock.state.previousClose[row.symbol],
           changePercent: (row.close / clock.state.previousClose[row.symbol] - 1) * 100
         })),
-        history
+        history, catalogue
       };
     });
   }

@@ -24,3 +24,5 @@ node_modules/
 /exports/
 /supabase/.branches/
 /supabase/.temp/
+
+.vercel/

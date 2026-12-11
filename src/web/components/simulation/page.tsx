@@ -65,7 +65,7 @@ export function SimulationPage({ lang, page, services }: LocaleProps & { page: S
       {state === 'ready' && simulation && !admin && (page !== 'simulationCompany' || symbol) ?
         <SimulationMarket lang={lang} symbol={symbol ?? ''} rootPath={url(lang, 'simulation')}
           companyPath={url(lang, 'simulationCompany')} otherPath={url(lang === 'fr' ? 'en' : 'fr', page)}
-          orderScope={scope} transport={simulation.request} portfolioEnabled={false} embedded /> : <>
+          orderScope={scope} transport={simulation.request} market={services.market} portfolioEnabled={false} embedded /> : <>
         <div className="wallet-heading"><h1 id="simulation-heading" tabIndex={-1}>{copy[lang][page]}</h1></div>
         {state === 'loading' ? <p role="status">{fr ? 'Vérification de la session…' : 'Checking your session…'}</p>
           : state === 'denied' ? <p role="alert">{fr ? 'Accès refusé. Une habilitation active et une session MFA sont requises.'

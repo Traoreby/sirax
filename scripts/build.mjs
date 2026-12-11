@@ -11,7 +11,7 @@ if (localSimulation && recipeId && !/^\d{1,5}$/.test(recipeId)) throw new Error(
 const localFolder = 'sirax-integrated-site' + (recipeId ? '-' + recipeId : '');
 const dist = new URL(localSimulation ? '../.preview/' + localFolder + '/' : '../dist/', import.meta.url);
 const src = new URL('../src/', import.meta.url);
-const serverBundle = new URL(localSimulation ? '../.preview/sirax-integrated-render.cjs' : '../node_modules/.cache/sirax/render.cjs', import.meta.url);
+const serverBundle = new URL(localSimulation ? '../.preview/' + localFolder + '-render.cjs' : '../node_modules/.cache/sirax/render.cjs', import.meta.url);
 const rawOrigin = process.env.SIRAX_SITE_URL;
 const siteUrl = rawOrigin ? new URL(rawOrigin) : null;
 if (siteUrl && (!['https:', 'http:'].includes(siteUrl.protocol) || siteUrl.href !== siteUrl.origin + '/')) {
@@ -22,6 +22,10 @@ const origin = siteUrl?.origin;
 const authUrl = process.env.SIRAX_SUPABASE_URL;
 const authKey = process.env.SIRAX_SUPABASE_PUBLISHABLE_KEY;
 let authOverride = null;
+const hostedSimulation = process.env.SIRAX_HOSTED_SIMULATION === '1';
+if (hostedSimulation && (localSimulation || authUrl || authKey || rawOrigin)) {
+  throw new Error('The hosted simulation requires the standard Production build configuration.');
+}
 if (authUrl || authKey) {
   const project = authUrl ? new URL(authUrl) : null;
   const loopback = localSimulation && siteUrl?.hostname === '127.0.0.1' &&
@@ -36,6 +40,7 @@ if (authUrl || authKey) {
 }
 
 if (localSimulation && !authOverride) throw new Error('Simulation recipe requires isolated Auth variables.');
+const hostedDefine = JSON.stringify(hostedSimulation);
 
 const source = name => fileURLToPath(new URL(name, src));
 const assets = fileURLToPath(new URL('assets/', dist));
@@ -50,7 +55,7 @@ const [, browser] = await Promise.all([
     platform: 'node',
     target: 'node22',
     format: 'cjs',
-    define: { __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride) }
+    define: { __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride), __SIRAX_HOSTED_SIMULATION__: hostedDefine }
   }),
   build({
     entryPoints: {
@@ -67,7 +72,8 @@ const [, browser] = await Promise.all([
     target: 'es2022',
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
-      __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride)
+      __SIRAX_SUPABASE_OVERRIDE__: JSON.stringify(authOverride),
+      __SIRAX_HOSTED_SIMULATION__: hostedDefine
     },
     legalComments: 'inline'
   })

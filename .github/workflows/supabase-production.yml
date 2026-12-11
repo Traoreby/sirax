@@ -73,10 +73,47 @@ jobs:
           fi
           echo 'deploy=true' >> "$GITHUB_OUTPUT"
 
+  production-build:
+    name: Construire la version Vercel avant la livraison Supabase
+    needs: eligibility
+    if: ${{ github.event_name == 'push' && needs.eligibility.outputs.deploy == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.15.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Construire le même artefact que celui qui sera publié
+        env:
+          SIRAX_HOSTED_SIMULATION: '1'
+        run: |
+          npm run build
+          node scripts/ci/simulation-vercel.mjs
+          node scripts/ci/simulation-edge.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sirax-vercel-production
+          path: .vercel/output/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sirax-simulation-edge
+          path: .preview/simulation-edge/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+
   migrations:
     name: Supabase Production — Migrations
-    needs: eligibility
-    if: ${{ needs.eligibility.outputs.deploy == 'true' && (github.event_name == 'push' || (needs.eligibility.outputs.bootstrap == 'true' && needs.eligibility.outputs.brvm_mode == 'aucune')) }}
+    needs: [eligibility, production-build]
+    if: ${{ !cancelled() && needs.eligibility.outputs.deploy == 'true' && ((github.event_name == 'push' && needs.production-build.result == 'success') || (github.event_name == 'workflow_dispatch' && needs.eligibility.outputs.bootstrap == 'true' && needs.eligibility.outputs.brvm_mode == 'aucune')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -102,6 +139,25 @@ jobs:
       - name: Installer la CLI Supabase vérifiée
         run: bash scripts/ci/install-supabase-cli.sh
 
+      - name: Vérifier les prérequis Simulation et Vercel avant toute mutation
+        if: github.event_name == 'push'
+        env:
+          SIRAX_SIMULATION_CATALOGUE_APPROVED: ${{ vars.SIRAX_SIMULATION_CATALOGUE_APPROVED }}
+          SIRAX_SIMULATION_POOLER_HOST: ${{ vars.SIRAX_SIMULATION_POOLER_HOST }}
+          SIRAX_SIMULATION_CLIENT_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_CLIENT_PG_PASSWORD }}
+          SIRAX_SIMULATION_READER_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_READER_PG_PASSWORD }}
+          SIRAX_SIMULATION_ADMIN_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_ADMIN_PG_PASSWORD }}
+          SIRAX_SIMULATION_WORKER_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_WORKER_PG_PASSWORD }}
+          SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
+          SIRAX_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SIRAX_SUPABASE_PUBLISHABLE_KEY }}
+          SIRAX_SIMULATION_SMOKE_EMAIL: ${{ secrets.SIRAX_SIMULATION_SMOKE_EMAIL }}
+          SIRAX_SIMULATION_SMOKE_PASSWORD: ${{ secrets.SIRAX_SIMULATION_SMOKE_PASSWORD }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ci/simulation-release.mjs preflight
+
       - name: Identifier les fonctions à déployer
         id: functions
         run: |
@@ -112,6 +168,7 @@ jobs:
             slug=${slug##*/}
             [[ "$slug" != _* ]] || continue
             [[ "$slug" != brvm-admin ]] || continue
+            if [[ "$GITHUB_EVENT_NAME" != push && "$slug" == brvm-simulation* ]]; then continue; fi
             if [[ ! "$slug" =~ ^[a-z][a-z0-9-]*$ || ! -f "$directory/index.ts" ]]; then
               echo '::error::Chaque fonction SIRAX doit avoir un nom valide et un fichier index.ts.'
               exit 1
@@ -203,7 +260,12 @@ jobs:
           MIGRATIONS_PENDING: ${{ steps.preflight.outputs.pending }}
           BOOTSTRAPPED: ${{ steps.preflight.outputs.bootstrapped }}
           BRVM_DEFERRED: ${{ steps.preflight.outputs.brvm_deferred }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]] ||
+              { echo '::error::Commit remplacé sur main avant application des migrations.'; exit 1; }
+          fi
           if [[ "$BOOTSTRAPPED" == true ]]; then
             state='Migration initiale appliquée et vérifiée'
           elif [[ "$MIGRATIONS_PENDING" == true ]]; then
@@ -221,6 +283,10 @@ jobs:
             state='Base déjà à jour, aucune migration appliquée par ce workflow'
           fi
           supabase migration list --linked
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           result=$(supabase db push --linked --dry-run 2>&1) || { printf '%s\n' "$result"; exit 1; }
           printf '%s\n' "$result"
           if ! grep -Fxq 'Remote database is up to date.' <<< "$result"; then
@@ -231,6 +297,12 @@ jobs:
             state="$state (périmètre historique uniquement, BRVM en attente)"
           fi
           printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier les migrations enregistrées et les privilèges effectifs
+        if: github.event_name == 'push'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ci/simulation-release.mjs verify-schema
 
   functions:
     name: Supabase Edge Functions — Déploiement et contrôle
@@ -252,6 +324,30 @@ jobs:
         run: bash scripts/ci/verify-supabase-target.sh
       - name: Installer la CLI Supabase vérifiée
         run: bash scripts/ci/install-supabase-cli.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: github.event_name == 'push'
+        with:
+          name: sirax-simulation-edge
+          path: .preview/simulation-edge/
+      - name: Préparer les deux points d’entrée Edge pour la CLI
+        if: github.event_name == 'push'
+        run: |
+          for function_name in brvm-simulation brvm-simulation-tick; do
+            test -s ".preview/simulation-edge/$function_name/index.ts"
+            cp ".preview/simulation-edge/$function_name/index.ts" "supabase/functions/$function_name/index.ts"
+          done
+      - name: Configurer les accès et secrets du simulateur
+        if: github.event_name == 'push'
+        env:
+          SIRAX_SIMULATION_CATALOGUE_APPROVED: ${{ vars.SIRAX_SIMULATION_CATALOGUE_APPROVED }}
+          SIRAX_SIMULATION_POOLER_HOST: ${{ vars.SIRAX_SIMULATION_POOLER_HOST }}
+          SIRAX_SIMULATION_CLIENT_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_CLIENT_PG_PASSWORD }}
+          SIRAX_SIMULATION_READER_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_READER_PG_PASSWORD }}
+          SIRAX_SIMULATION_ADMIN_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_ADMIN_PG_PASSWORD }}
+          SIRAX_SIMULATION_WORKER_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_WORKER_PG_PASSWORD }}
+          SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ci/simulation-release.mjs configure
       - name: Déployer et vérifier les Edge Functions
         id: release_functions
         env:
@@ -302,9 +398,66 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ needs.eligibility.outputs.brvm_mode == 'schema' && secrets.SUPABASE_DB_PASSWORD || '' }}
         run: bash scripts/ci/brvm-release.sh "$BRVM_EXECUTION_MODE"
 
+
+  simulation-release:
+    name: Marché simulé — Recette hébergée et publication Vercel
+    needs: [functions, migrations]
+    if: ${{ github.event_name == 'push' && needs.functions.result == 'success' && needs.migrations.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.15.0'
+          cache: npm
+      - name: Vérifier le backend avec le compte technique
+        env:
+          SIRAX_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SIRAX_SUPABASE_PUBLISHABLE_KEY }}
+          SIRAX_SIMULATION_SMOKE_EMAIL: ${{ secrets.SIRAX_SIMULATION_SMOKE_EMAIL }}
+          SIRAX_SIMULATION_SMOKE_PASSWORD: ${{ secrets.SIRAX_SIMULATION_SMOKE_PASSWORD }}
+          SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
+        run: node scripts/ci/simulation-release.mjs verify-backend
+      - name: Installer et contrôler le Cron Supabase
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
+        run: node scripts/ci/simulation-release.mjs schedule
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sirax-vercel-production
+          path: .vercel/output/
+      - name: Installer la CLI Vercel
+        run: npm install --global vercel@48.10.3
+      - name: Déployer sans déplacer le domaine
+        id: vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          url=$(vercel deploy --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+      - name: Vérifier puis promouvoir la version testée
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          DEPLOYMENT_URL: ${{ steps.vercel.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ci/simulation-release.mjs verify-site
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
+          vercel promote "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN"
+          DEPLOYMENT_URL=https://sirax-psi.vercel.app node scripts/ci/simulation-release.mjs verify-site
+
   report:
     name: Résultat CI, Supabase et lien Vercel
-    needs: [ci, eligibility, migrations, functions, brvm]
+    needs: [ci, eligibility, production-build, migrations, functions, brvm, simulation-release]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -320,6 +473,7 @@ jobs:
           FUNCTIONS_RESULT: ${{ needs.functions.result }}
           FUNCTIONS_STATE: ${{ needs.functions.outputs.function_state }}
           BRVM_RESULT: ${{ needs.brvm.result }}
+          VERCEL_RESULT: ${{ needs.simulation-release.result }}
           BRVM_MODE: ${{ needs.eligibility.outputs.brvm_mode }}
         run: |
           case "$CI_RESULT" in
@@ -350,5 +504,5 @@ jobs:
             printf -- '- Migrations Supabase : %s\n' "$migrations_label"
             printf -- '- Edge Functions : %s\n' "$functions_label"
             printf -- '- Livraison BRVM : mode %s, statut %s\n' "${BRVM_MODE:-non validé ou non demandé}" "$BRVM_RESULT"
-            printf -- '- Vercel : [statut indépendant sur le commit](%s/%s/commit/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf -- '- Marché simulé et publication Vercel : %s\n' "$VERCEL_RESULT"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -20,3 +20,11 @@ verify_jwt = true
 
 [functions.brvm-admin]
 verify_jwt = true
+
+# The simulator verifies signed claims and live session state in the handler.
+[functions.brvm-simulation]
+verify_jwt = false
+
+# Internal caller authenticated by the secret shared with Supabase Vault.
+[functions.brvm-simulation-tick]
+verify_jwt = false

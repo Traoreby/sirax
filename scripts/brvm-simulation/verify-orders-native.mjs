@@ -102,7 +102,12 @@ try {
     }
   }
   assert.ok(connected, 'Temporary PostgreSQL cluster did not start');
-  if (process.argv.includes('--integration')) {
+  if (process.argv.includes('--hosted-sql')) {
+    const { verifyHostedSql } = await import('./verify-hosted-sql.mjs');
+    await psql('create database sirax_sim_recipe_acceptance;');
+    psqlArgs[psqlArgs.length - 1] = 'sirax_sim_recipe_acceptance';
+    await verifyHostedSql({ psql, repo, port });
+  } else if (process.argv.includes('--integration')) {
     await psql('create database sirax_sim_recipe_acceptance;');
     psqlArgs[psqlArgs.length - 1] = 'sirax_sim_recipe_acceptance';
     const { verifyIntegration } = await import('./verify-integration.mjs');
