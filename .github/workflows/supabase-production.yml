@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 5
+    outputs:
+      vercel_scope: ${{ steps.vercel_access.outputs.scope }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -45,6 +47,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24.15.0'
+      - name: Vérifier les accès Vercel de production
+        id: vercel_access
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: node scripts/ci/verify-vercel-access.mjs
       - name: Vérifier la configuration et les prérequis Supabase
         env:
           SIRAX_SIMULATION_CATALOGUE_APPROVED: ${{ vars.SIRAX_SIMULATION_CATALOGUE_APPROVED }}
@@ -412,8 +421,8 @@ jobs:
 
   simulation-release:
     name: Marché simulé — Recette hébergée et publication Vercel
-    needs: [functions, migrations]
-    if: ${{ github.event_name == 'push' && needs.functions.result == 'success' && needs.migrations.result == 'success' }}
+    needs: [delivery-preflight, functions, migrations]
+    if: ${{ github.event_name == 'push' && needs.delivery-preflight.result == 'success' && needs.functions.result == 'success' && needs.migrations.result == 'success' }}
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 20
@@ -448,21 +457,23 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_SCOPE: ${{ needs.delivery-preflight.outputs.vercel_scope }}
         run: |
-          url=$(vercel deploy --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          url=$(vercel deploy --prebuilt --prod --skip-domain --yes --scope "${VERCEL_SCOPE:?Vercel scope required}" --token "$VERCEL_TOKEN")
           printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
       - name: Vérifier puis promouvoir la version testée
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_SCOPE: ${{ needs.delivery-preflight.outputs.vercel_scope }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           DEPLOYMENT_URL: ${{ steps.vercel.outputs.url }}
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/ci/simulation-release.mjs verify-site
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
-          vercel promote "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN"
+          vercel promote "$DEPLOYMENT_URL" --yes --scope "${VERCEL_SCOPE:?Vercel scope required}" --token "$VERCEL_TOKEN"
           DEPLOYMENT_URL=https://sirax-psi.vercel.app node scripts/ci/simulation-release.mjs verify-site
 
   report:

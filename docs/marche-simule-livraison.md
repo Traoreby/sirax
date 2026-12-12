@@ -20,6 +20,8 @@ Configurer dans l’environnement GitHub `production`, accessible uniquement à 
 
 Vérifier le forfait Vercel et l’éligibilité du projet avant le premier push. Confirmer que Vercel lit `vercel.json` à la racine du projet. Ce fichier désactive la publication Git directe de `main`. Conserver l’identifiant du déploiement précédent et disposer d’une sauvegarde vérifiée de PostgreSQL avant la fenêtre de livraison. Choisir une période de faible charge pour le changement de contraintes du journal.
 
+Le précontrôle Vercel lit l’équipe, le projet et le domaine avec `VERCEL_TOKEN` avant les migrations. Un HTTP 401 ou 403 indique de vérifier la date d’expiration, la portée sur l’équipe propriétaire et les droits d’accès au projet. Le déploiement et la promotion utilisent explicitement la portée vérifiée.
+
 ## Ce que fait le workflow
 
 1. Il compile TypeScript, exécute les tests frontend et PostgreSQL natifs, contrôle les Edge Functions et construit l’application.
