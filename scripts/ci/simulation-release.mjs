@@ -36,9 +36,7 @@ function validateReleaseConfig() {
     VERCEL_PROJECT_ID: /^prj_[a-zA-Z0-9]+$/,
     SIRAX_SUPABASE_PUBLISHABLE_KEY: /^sb_publishable_[-a-zA-Z0-9_]+$/,
     SIRAX_SIMULATION_POOLER_HOST: /^[a-z0-9-]+\.pooler\.supabase\.com$/,
-    SIRAX_SIMULATION_CATALOGUE_APPROVED: value => value === 'true',
-    SIRAX_SIMULATION_SMOKE_EMAIL: /^[^\s@]+@[^\s@]+$/,
-    SIRAX_SIMULATION_SMOKE_PASSWORD: null
+    SIRAX_SIMULATION_CATALOGUE_APPROVED: value => value === 'true'
   };
   const distinct = [...simulationPasswords, cronSecret];
   for (const name of distinct) rules[name] = /^[a-f0-9]{64}$/;
@@ -180,20 +178,27 @@ else if (mode === 'schedule') {
   `, false, 'Install simulation schedule');
 }
 else if (mode === 'verify-backend') {
+  if (required('SUPABASE_PROJECT_REF') !== target) throw Error('Incorrect project.');
   const cron = secret('SIRAX_SIMULATION_CRON_SECRET');
   const key = required('SIRAX_SUPABASE_PUBLISHABLE_KEY');
   const edge = apiOrigin + '/functions/v1/brvm-simulation';
   const post = (headers, value) => ({
     method:'POST', headers: {'content-type':'application/json', ...headers}, body: JSON.stringify(value)
   });
-  const auth = await request(apiOrigin + '/auth/v1/token?grant_type=password', post({apikey:key}, {
-    email:required('SIRAX_SIMULATION_SMOKE_EMAIL'), password:required('SIRAX_SIMULATION_SMOKE_PASSWORD')
-  }), 'Smoke account authentication');
-  if (!auth.access_token) throw Error('Smoke account token missing.');
-  const headers = { apikey:key, origin:site, authorization:'Bearer ' + auth.access_token };
-  const payload = {resource:'market', write:false, payload:{}};
-  const rejected = await fetch(edge, {...post({apikey:key,origin:site},payload),signal:AbortSignal.timeout(12000)});
-  if (rejected.status !== 401) throw Error('Anonymous access was not refused.');
+  const headers = { apikey:key, origin:site };
+  const probes = [
+    ['Market', edge, headers, {resource:'market',write:false,payload:{}} ],
+    ['Simulation administration', edge, headers, {resource:'admin',write:false,payload:{}} ],
+    ['Scheduler', edge + '-tick', {apikey:key}, {}],
+    ['Existing wallet', apiOrigin + '/functions/v1/virtual-wallet', headers, {action:'read'}]
+  ];
+  for (const [label,url,probeHeaders,payload] of probes) {
+    const rejected = await fetch(url, {...post(probeHeaders,payload),signal:AbortSignal.timeout(12000)});
+    if (rejected.status !== 401) throw Error(label + ' did not refuse unauthenticated access.');
+    if (label !== 'Existing wallet' && (await rejected.json()).error !== 'auth_required') {
+      throw Error(label + ' did not return the expected authorization response.');
+    }
+  }
   for (let step=0; step<7; step++) {
     const state = await request(edge + '-tick',post({'x-sirax-scheduler':cron},{}),'Run authenticated scheduler');
     if (state.kind !== 'simulation' || state.tradable !== 46 || !Number.isFinite(Date.parse(state.at))) {
@@ -201,19 +206,21 @@ else if (mode === 'verify-backend') {
     }
     if (state.paused || Date.now() - Date.parse(state.at) < 300000 || new Date(state.at).getUTCHours() === 15) break;
   }
-  const snapshot = await request(edge,post(headers,payload),'Read simulated market with Supabase Auth');
-  if (snapshot.kind !== 'simulation' || snapshot.catalogue?.length !== 48 || snapshot.equities?.length !== 46 ||
-      snapshot.catalogue.filter(row => row.status === 'suspended').map(row => row.symbol).sort().join(',') !== 'SEMC,SICC' ||
-      snapshot.equities.some(row => ['SEMC','SICC'].includes(row.symbol))) throw Error('Unexpected market catalogue.');
-  const legacyWallet = await fetch(apiOrigin + '/functions/v1/virtual-wallet', {
-    ...post(headers,{action:'read'}), signal:AbortSignal.timeout(12000)
-  });
-  const wallet = await legacyWallet.json();
-  if (!(legacyWallet.ok && wallet.wallet) && !(legacyWallet.status === 404 && wallet.error === 'wallet_not_found')) {
-    throw Error('The existing wallet API did not return a valid authenticated response.');
+  // The catalogue is deliberately private. Use a fixed SELECT through the
+  // existing management connection, with no Auth user or portfolio data.
+  const [state] = await query(`
+    select (select count(*)::int from sirax_brvm_simulation.training_issuers()) as issuers,
+      (select string_agg(symbol,',' order by symbol) from sirax_brvm_simulation.training_issuers()
+        where data->>'status'='suspended') as suspended,
+      count(*)::int as quotes,
+      count(*) filter (where symbol in ('SEMC','SICC'))::int as suspended_quotes
+    from sirax_brvm_simulation.quotes
+    where at=(select max(at) from sirax_brvm_simulation.ticks)
+  `, false, 'Verify the deployed simulation catalogue');
+  if (state?.issuers !== 48 || state.suspended !== 'SEMC,SICC' || state.quotes !== 46 || state.suspended_quotes !== 0) {
+    throw Error('Unexpected simulated catalogue or latest quotes.');
   }
-  const admin = await fetch(edge, {...post(headers,{...payload,resource:'admin'}),signal:AbortSignal.timeout(12000)});
-  if (admin.status !== 403) throw Error('Technical smoke account must be denied administrative access.');
+  console.log('Supabase checks passed. The connected user journey is verified manually.');
 }
 else if (mode === 'verify-site') {
   const base = new URL(required('DEPLOYMENT_URL'));

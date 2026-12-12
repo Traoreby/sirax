@@ -55,8 +55,6 @@ jobs:
           SIRAX_SIMULATION_WORKER_PG_PASSWORD: ${{ secrets.SIRAX_SIMULATION_WORKER_PG_PASSWORD }}
           SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
           SIRAX_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SIRAX_SUPABASE_PUBLISHABLE_KEY }}
-          SIRAX_SIMULATION_SMOKE_EMAIL: ${{ secrets.SIRAX_SIMULATION_SMOKE_EMAIL }}
-          SIRAX_SIMULATION_SMOKE_PASSWORD: ${{ secrets.SIRAX_SIMULATION_SMOKE_PASSWORD }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
@@ -427,11 +425,10 @@ jobs:
         with:
           node-version: '24.15.0'
           cache: npm
-      - name: Vérifier le backend avec le compte technique
+      - name: Vérifier Supabase sans compte utilisateur
         env:
           SIRAX_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SIRAX_SUPABASE_PUBLISHABLE_KEY }}
-          SIRAX_SIMULATION_SMOKE_EMAIL: ${{ secrets.SIRAX_SIMULATION_SMOKE_EMAIL }}
-          SIRAX_SIMULATION_SMOKE_PASSWORD: ${{ secrets.SIRAX_SIMULATION_SMOKE_PASSWORD }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SIRAX_SIMULATION_CRON_SECRET: ${{ secrets.SIRAX_SIMULATION_CRON_SECRET }}
         run: node scripts/ci/simulation-release.mjs verify-backend
       - name: Installer et contrôler le Cron Supabase
