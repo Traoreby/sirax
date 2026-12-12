@@ -88,9 +88,14 @@ const gateway = sql => `set local role sirax_sim_orders_gateway; ${sql}`;
 let server;
 try {
   await run('initdb',['--pgdata',cluster,'--auth=trust','--username=postgres','--encoding=UTF8','--no-locale']);
-  server = spawn(executable('postgres'),['-D',cluster,'-h','127.0.0.1','-p',String(port)],{windowsHide:true,stdio:'ignore'});
+  server = spawn(executable('postgres'),[
+    '-D',cluster,'-h','127.0.0.1','-p',String(port),'-k',''
+  ],{windowsHide:true,stdio:['ignore','ignore','pipe']});
+  let serverErrors = '', launchError, connectionError;
+  server.stderr.on('data', chunk => { serverErrors = (serverErrors + chunk).slice(-8192); });
+  server.on('error', error => { launchError = error; });
   let connected = false;
-  for(let i=0;i<40;i++) {
+  for(let i=0;i<40 && server.exitCode===null && server.signalCode===null && !launchError;i++) {
     try {
       const target = await psql('show data_directory;');
       assert.equal(resolve(target),resolve(cluster));
@@ -98,10 +103,16 @@ try {
       break;
     } catch (error) {
       if (error.code === 'ERR_ASSERTION') throw error;
+      connectionError = error;
       await delay(250);
     }
   }
-  assert.ok(connected, 'Temporary PostgreSQL cluster did not start');
+  if (!connected) {
+    throw new Error([
+      'Temporary PostgreSQL cluster did not start on 127.0.0.1:' + port,
+      launchError?.message, serverErrors.trim(), connectionError?.message
+    ].filter(Boolean).join('\n'));
+  }
   if (process.argv.includes('--hosted-sql')) {
     const { verifyHostedSql } = await import('./verify-hosted-sql.mjs');
     await psql('create database sirax_sim_recipe_acceptance;');
@@ -309,9 +320,9 @@ try {
   }
   }
 } finally {
-  if (server?.exitCode === null) {
+  if (server?.pid && server.exitCode === null && server.signalCode === null) {
     await run('pg_ctl',['-D',cluster,'stop','-m','fast','-w']).catch(()=>{server.kill();});
-    if (server.exitCode === null) await once(server,'exit');
+    if (server.exitCode === null && server.signalCode === null) await once(server,'exit');
   }
   if (resolve(scratch).startsWith(resolve(tmpdir())+sep)) await rm(scratch,{recursive:true,force:true});
 }

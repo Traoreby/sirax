@@ -22,7 +22,41 @@ function scram(password) {
 }
 
 const roles = ['client','reader','admin','worker'];
+const simulationPasswords = roles.map(role => 'SIRAX_SIMULATION_' + role.toUpperCase() + '_PG_PASSWORD');
+const cronSecret = 'SIRAX_SIMULATION_CRON_SECRET';
 const mode = process.argv[2];
+
+function validateReleaseConfig() {
+  const rules = {
+    SUPABASE_PROJECT_REF: value => value === target,
+    SUPABASE_ACCESS_TOKEN: null,
+    SUPABASE_DB_PASSWORD: null,
+    VERCEL_TOKEN: null,
+    VERCEL_ORG_ID: /^team_[a-zA-Z0-9]+$/,
+    VERCEL_PROJECT_ID: /^prj_[a-zA-Z0-9]+$/,
+    SIRAX_SUPABASE_PUBLISHABLE_KEY: /^sb_publishable_[-a-zA-Z0-9_]+$/,
+    SIRAX_SIMULATION_POOLER_HOST: /^[a-z0-9-]+\.pooler\.supabase\.com$/,
+    SIRAX_SIMULATION_CATALOGUE_APPROVED: value => value === 'true',
+    SIRAX_SIMULATION_SMOKE_EMAIL: /^[^\s@]+@[^\s@]+$/,
+    SIRAX_SIMULATION_SMOKE_PASSWORD: null
+  };
+  const distinct = [...simulationPasswords, cronSecret];
+  for (const name of distinct) rules[name] = /^[a-f0-9]{64}$/;
+
+  const issues = [];
+  const seen = new Map();
+  for (const [name, rule] of Object.entries(rules)) {
+    const value = process.env[name];
+    if (!value?.trim()) issues.push(name + ' absent');
+    else if (rule && !(typeof rule === 'function' ? rule(value) : rule.test(value))) {
+      issues.push(name + ' incorrectement configuré');
+    } else if (distinct.includes(name)) {
+      if (seen.has(value)) issues.push(name + ' et ' + seen.get(value) + ' doivent être distincts');
+      else seen.set(value, name);
+    }
+  }
+  if (issues.length) throw new Error('Configuration de livraison invalide\n' + issues.join('\n'));
+}
 
 async function request(url, options, label) {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(90_000) });
@@ -56,14 +90,12 @@ function credentials() {
 const query = (sql, read_only, label) => manage('/database/query', {query: sql, read_only}, label);
 const vaultHash = value => createHash('sha256').update(value).digest('hex');
 
-if (mode === 'preflight') {
+if (mode === 'validate-config') {
+  validateReleaseConfig();
+}
+else if (mode === 'preflight') {
+  validateReleaseConfig();
   const {cron} = credentials();
-  if (!/^sb_publishable_[-a-zA-Z0-9_]+$/.test(required('SIRAX_SUPABASE_PUBLISHABLE_KEY'))) throw Error('Publishable key required.');
-  required('SIRAX_SIMULATION_SMOKE_EMAIL');
-  required('SIRAX_SIMULATION_SMOKE_PASSWORD');
-  required('VERCEL_TOKEN');
-  required('VERCEL_ORG_ID');
-  required('VERCEL_PROJECT_ID');
   const [row] = await query(`
     select exists (select from pg_available_extensions where name='pg_cron')
       and exists (select from pg_available_extensions where name='pg_net')
