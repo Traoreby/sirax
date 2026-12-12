@@ -14,6 +14,7 @@ const fixture = {
   VERCEL_PROJECT_ID: 'prj_fixture',
   SIRAX_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
   SIRAX_SIMULATION_POOLER_HOST: 'fixture.pooler.supabase.com',
+  SIRAX_SIMULATION_POOLER_CA_PEM: '-----BEGIN CERTIFICATE-----\nZml4dHVyZQ==\n-----END CERTIFICATE-----',
   SIRAX_SIMULATION_CATALOGUE_APPROVED: 'true',
   SIRAX_SIMULATION_CLIENT_PG_PASSWORD: 'a'.repeat(64),
   SIRAX_SIMULATION_READER_PG_PASSWORD: 'b'.repeat(64),
@@ -86,7 +87,7 @@ function checkDatabaseConfiguration({ pending = [], failures = {}, successful = 
       assert.ok(args.includes('--allow-net=fixture.pooler.supabase.com,192.0.2.1:6543,[2001:db8::1]:6543'));
       assert.ok(args.includes('--cached-only'));
       assert.ok(args.every(arg => !arg.includes('postgresql://')));
-      assert.equal(options.input, expectedUrl(role));
+      assert.deepEqual(JSON.parse(options.input), {url: expectedUrl(role), ca: process.env.SIRAX_SIMULATION_POOLER_CA_PEM});
       assert.ok(Object.keys(options.env).every(name => !/^(SUPABASE_|SIRAX_|PG)/.test(name)));
       if (pending.includes(role)) assert.ok(initialized);
       const code = failures[role]?.shift();
@@ -162,7 +163,8 @@ test('configuration blocks secret updates on persistent or non-authentication er
     [['worker'], ['28P01', '28P01', '28P01'], 2, '28P01'],
     [['worker'], ['42501'], 0, '42501'],
     [['worker'], ['TIMEOUT'], 0, 'TIMEOUT'],
-    [[], ['TLS'], 0, 'TLS'],
+    [[], ['TLS/UNABLE_TO_VERIFY_LEAF_SIGNATURE'], 0, 'TLS/UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
+    [[], ['TLS/ERR_TLS_CERT_ALTNAME_INVALID'], 0, 'TLS/ERR_TLS_CERT_ALTNAME_INVALID'],
     [[], ['NET_PERMISSION'], 0, 'NET_PERMISSION'],
     [[], ['DENO_STARTUP'], 0, 'DENO_STARTUP']
   ]) {

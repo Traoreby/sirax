@@ -12,7 +12,7 @@ export function connectLocal(recipeUrl: string) {
   return connect(recipeUrl, false);
 }
 
-export function connectHosted(url: string, login: string) {
+export function connectHosted(url: string, login: string, rootCertificate?: string) {
   const target = new URL(url);
   const direct = target.hostname === 'db.ntonjvdvgrmqbzlcrlqy.supabase.co' &&
     decodeURIComponent(target.username) === login && target.port === '5432';
@@ -22,12 +22,16 @@ export function connectHosted(url: string, login: string) {
       target.pathname !== '/postgres' || !target.password || target.search || target.hash) {
     throw new Error('Invalid hosted simulation database configuration.');
   }
-  return connect(url, true);
+  return connect(url, true, rootCertificate ? verifiedDatabaseTls(target.hostname, rootCertificate) : undefined);
 }
 
-function connect(url: string, hosted: boolean) {
+export function verifiedDatabaseTls(hostname: string, rootCertificate: string) {
+  return { rejectUnauthorized: true, servername: hostname, ca: rootCertificate };
+}
+
+function connect(url: string, hosted: boolean, tls?: ReturnType<typeof verifiedDatabaseTls>) {
   const sql = postgres(url, { max: hosted ? 1 : 5, prepare: false, connect_timeout: 5,
-    idle_timeout: 10, ssl: hosted ? { rejectUnauthorized: true } : false, onnotice: () => {} });
+    idle_timeout: 10, ssl: hosted ? tls ?? { rejectUnauthorized: true } : false, onnotice: () => {} });
   type Connection = typeof sql | postgres.TransactionSql;
   const adapter = (connection: Connection): Query => ({
     async query<T>(statement: string, params: unknown[] = []) {

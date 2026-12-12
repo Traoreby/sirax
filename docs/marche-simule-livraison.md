@@ -6,6 +6,8 @@ La version publique reste statique sur le projet Vercel SIRAX. Les deux nouvelle
 
 Configurer dans l’environnement GitHub `production`, accessible uniquement à la branche protégée `main`.
 
+Dans les variables de cet environnement, définir `SIRAX_SIMULATION_POOLER_CA_PEM` avec le contenu intégral du certificat d’autorité PostgreSQL téléchargé depuis **Supabase → Database → Settings → SSL Configuration**. Conserver les lignes `BEGIN CERTIFICATE` et `END CERTIFICATE`. Ce certificat public permet à la sonde de vérifier la chaîne et le nom du pooler avant l’authentification PostgreSQL. [Documentation Supabase](https://supabase.com/docs/guides/platform/ssl-enforcement)
+
 | Nature | Nom | Valeur attendue |
 |---|---|---|
 | Secrets existants | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` | Jeton de livraison autorisé et accès du rôle de migration du projet SIRAX |

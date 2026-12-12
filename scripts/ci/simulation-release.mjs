@@ -32,6 +32,8 @@ const probeEnvironment = Object.fromEntries(Object.entries(process.env).filter((
   /^(PATH|HOME|USERPROFILE|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|DENO_DIR)$/i.test(name)));
 const simulationPasswords = roles.map(role => 'SIRAX_SIMULATION_' + role.toUpperCase() + '_PG_PASSWORD');
 const cronSecret = 'SIRAX_SIMULATION_CRON_SECRET';
+const poolerCa = 'SIRAX_SIMULATION_POOLER_CA_PEM';
+const caPattern = /^-----BEGIN CERTIFICATE-----\r?\n(?:[A-Za-z0-9+/=]+\r?\n)+-----END CERTIFICATE-----\s*$/;
 const mode = process.argv[2];
 
 function validateReleaseConfig() {
@@ -44,6 +46,7 @@ function validateReleaseConfig() {
     VERCEL_PROJECT_ID: /^prj_[a-zA-Z0-9]+$/,
     SIRAX_SUPABASE_PUBLISHABLE_KEY: /^sb_publishable_[-a-zA-Z0-9_]+$/,
     SIRAX_SIMULATION_POOLER_HOST: /^[a-z0-9-]+\.pooler\.supabase\.com$/,
+    [poolerCa]: caPattern,
     SIRAX_SIMULATION_CATALOGUE_APPROVED: value => value === 'true'
   };
   const distinct = [...simulationPasswords, cronSecret];
@@ -98,12 +101,12 @@ function credentials() {
 const query = (sql, read_only, label) => manage('/database/query', {query: sql, read_only}, label);
 const vaultHash = value => createHash('sha256').update(value).digest('hex');
 
-async function verifyPooler(role, network, url, initialized) {
+async function verifyPooler(role, network, url, ca, initialized) {
   const attempts = initialized ? 3 : 1;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const result = spawnSync('deno', [
       'run', '--node-modules-dir=none', '--frozen', '--cached-only', '--no-prompt', '--allow-env', network, probeScript, role
-    ], { input: url, env: probeEnvironment, encoding: 'utf8', timeout: 35_000 });
+    ], { input: JSON.stringify({url, ca}), env: probeEnvironment, encoding: 'utf8', timeout: 35_000 });
     const output = result.stdout?.trim();
     if (result.status === 0 && output === 'ok') {
       console.log('Connexion PostgreSQL vérifiée · ' + login(role));
@@ -111,7 +114,7 @@ async function verifyPooler(role, network, url, initialized) {
     }
     let code = 'DENO_STARTUP';
     if (result.error?.code === 'ETIMEDOUT') code = 'TIMEOUT';
-    else if (result.status === 1 && /^(?:[0-9A-Z]{5}|TIMEOUT|DNS|NET_PERMISSION|NETWORK|TLS|PROBE_INTERNAL)$/.test(output ?? '')) code = output;
+    else if (result.status === 1 && /^(?:[0-9A-Z]{5}|TIMEOUT|DNS|NET_PERMISSION|NETWORK|TLS\/[A-Z0-9_]{1,80}|PROBE_INTERNAL)$/.test(output ?? '')) code = output;
     else if (/NotCapable: Requires net access/.test(result.stderr ?? '')) code = 'NET_PERMISSION';
     if (code === '28P01' && attempt < attempts) {
       console.log(`Connexion PostgreSQL · ${login(role)} · ${code} · nouvelle tentative dans 15 s`);
@@ -162,6 +165,8 @@ else if (mode === 'verify-schema') {
 }
 else if (mode === 'configure') {
   const {host,passwords,cron} = credentials();
+  const ca = required(poolerCa);
+  if (!caPattern.test(ca)) throw Error(poolerCa + ' must contain the Supabase PostgreSQL CA in PEM format.');
   const logins = roles.map(role => `'${login(role)}'`).join(', ');
   const current = await query(`select rolname, rolcanlogin from pg_catalog.pg_roles where rolname in (${logins})`,
     true, 'Read simulation database logins');
@@ -176,7 +181,7 @@ else if (mode === 'configure') {
     [role, `postgresql://${login(role)}.${target}:${passwords[role]}@${host}:6543/postgres`]));
   const pending = roles.filter(role => !loginState.get(login(role)));
   for (const role of roles.filter(role => loginState.get(login(role)))) {
-    await verifyPooler(role, network, urls[role], false);
+    await verifyPooler(role, network, urls[role], ca, false);
   }
   if (pending.length) {
     // Recheck LOGIN under the release lock. A concurrent configuration may have initialized it already.
@@ -188,7 +193,7 @@ else if (mode === 'configure') {
       select pg_catalog.pg_advisory_xact_lock(4984854, 5);
       do $simulation_logins$ begin ${initialize} end; $simulation_logins$;
       commit;`, false, 'Initialize simulation database logins');
-    for (const role of pending) await verifyPooler(role, network, urls[role], true);
+    for (const role of pending) await verifyPooler(role, network, urls[role], ca, true);
   }
   const secrets = roles.map(role => ({
     name: 'SIRAX_SIMULATION_' + role.toUpperCase() + '_DATABASE_URL',
