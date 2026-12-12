@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -53,6 +54,119 @@ test('release configuration reports malformed and reused credentials by name onl
   for (const secret of [invalid, fixture.SIRAX_SIMULATION_WORKER_PG_PASSWORD, fixture.SUPABASE_ACCESS_TOKEN]) {
     assert.ok(!result.stdout.includes(secret) && !result.stderr.includes(secret));
   }
+});
+
+function checkDatabaseConfiguration({ pending = [], failures = {}, successful = true } = {}) {
+  const mock = `
+    import assert from 'node:assert/strict';
+    import child from 'node:child_process';
+    import timers from 'node:timers/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const roles = ['client', 'reader', 'admin', 'worker'];
+    const pending = ${JSON.stringify(pending)};
+    const failures = ${JSON.stringify(failures)};
+    const verified = new Set();
+    let read = false, initialized = false, edge = false, delays = 0;
+    const expectedUrl = role => {
+      const { SUPABASE_PROJECT_REF: project, SIRAX_SIMULATION_POOLER_HOST: host } = process.env;
+      const secret = process.env['SIRAX_SIMULATION_' + role.toUpperCase() + '_PG_PASSWORD'];
+      return 'postgresql://sirax_sim_hosted_' + role + '.' + project + ':' + secret + '@' + host + ':6543/postgres';
+    };
+    child.spawnSync = (command, args, options) => {
+      const role = args.at(-1);
+      assert.ok(read && roles.includes(role));
+      assert.equal(command, 'deno');
+      assert.ok(args.includes('--allow-net=fixture.pooler.supabase.com:6543'));
+      assert.ok(args.every(arg => !arg.includes('postgresql://')));
+      assert.equal(options.input, expectedUrl(role));
+      assert.ok(Object.keys(options.env).every(name => !/^(SUPABASE_|SIRAX_|PG)/.test(name)));
+      if (pending.includes(role)) assert.ok(initialized);
+      const code = failures[role]?.shift();
+      if (code) return { status: 1, stdout: code, stderr: options.input };
+      verified.add(role);
+      return { status: 0, stdout: 'ok' };
+    };
+    timers.setTimeout = async ms => { assert.equal(ms, 15000); delays++; };
+    syncBuiltinESMExports();
+    globalThis.fetch = async (url, options) => {
+      const {pathname} = new URL(url);
+      assert.equal(options.headers.authorization, 'Bearer fixture-api-token');
+      const data = JSON.parse(options.body);
+      if (pathname.endsWith('/database/query') && !read) {
+        read = true;
+        assert.equal(data.read_only, true);
+        assert.match(data.query, /pg_catalog.pg_roles/);
+        return Response.json(roles.map(role => ({ rolname: 'sirax_sim_hosted_' + role, rolcanlogin: !pending.includes(role) })));
+      }
+      if (pathname.endsWith('/database/query')) {
+        assert.ok(pending.length > 0 && !initialized);
+        assert.deepEqual([...verified], roles.filter(role => !pending.includes(role)));
+        assert.equal(data.read_only, false);
+        assert.match(data.query, /not rolcanlogin/);
+        assert.match(data.query, /pg_advisory_xact_lock/);
+        assert.deepEqual([...data.query.matchAll(/alter role sirax_sim_hosted_(\\w+) login password 'SCRAM-SHA-256/g)].map(match => match[1]), pending);
+        initialized = true;
+        return Response.json([]);
+      }
+      assert.ok(pathname.endsWith('/secrets'));
+      assert.equal(verified.size, roles.length);
+      assert.equal(initialized, pending.length > 0);
+      for (const [index, role] of roles.entries()) assert.deepEqual(data[index], {
+        name: 'SIRAX_SIMULATION_' + role.toUpperCase() + '_DATABASE_URL', value: expectedUrl(role)
+      });
+      edge = true;
+      return new Response(null, {status: 204});
+    };
+    process.on('beforeExit', () => {
+      assert.ok(read);
+      assert.equal(edge, ${successful});
+      if (${successful}) assert.equal(delays, ${pending.flatMap(role => failures[role] ?? []).filter(code => code === '28P01').length});
+    });
+  `;
+  const module = 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64');
+  const result = spawnSync(process.execPath, ['--import', module, script, 'configure'], {
+    env: fixture, encoding: 'utf8', timeout: 5000
+  });
+  assert.ifError(result.error);
+  for (const value of [fixture.SUPABASE_ACCESS_TOKEN, fixture.SIRAX_SIMULATION_WORKER_PG_PASSWORD, fixture.SIRAX_SIMULATION_CRON_SECRET, 'postgresql://', 'SCRAM-SHA-256']) {
+    assert.ok(!(result.stdout + result.stderr).includes(value));
+  }
+  return result;
+}
+
+test('configuration verifies existing logins without rewriting their passwords', () => {
+  const result = checkDatabaseConfiguration();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /vérifiée · sirax_sim_hosted_worker/);
+});
+
+test('configuration only initializes NOLOGIN roles and retries a transient pooler rejection', () => {
+  const result = checkDatabaseConfiguration({pending: ['worker'], failures: {worker: ['28P01', '28P01']}});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.match(/nouvelle tentative/g)?.length, 2);
+});
+
+test('configuration blocks secret updates on persistent or non-authentication errors', () => {
+  for (const [pending, failures, retries, code] of [
+    [[], ['28P01'], 0, '28P01'],
+    [['worker'], ['28P01', '28P01', '28P01'], 2, '28P01'],
+    [['worker'], ['42501'], 0, '42501'],
+    [['worker'], ['TIMEOUT'], 0, 'TIMEOUT']
+  ]) {
+    const result = checkDatabaseConfiguration({ pending, failures: {worker: failures}, successful: false });
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(result.stderr.includes('sirax_sim_hosted_worker · ' + code));
+    assert.equal((result.stdout.match(/nouvelle tentative/g) ?? []).length, retries);
+  }
+});
+
+test('production workflow gates Edge and Vercel delivery on the required checks', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/supabase-production.yml', import.meta.url), 'utf8');
+  const edge = workflow.slice(workflow.indexOf('\n  functions:'), workflow.indexOf('\n  brvm:'));
+  assert.match(edge, /Installer Deno[\s\S]+simulation-release\.mjs configure[\s\S]+supabase functions deploy/);
+  const release = workflow.slice(workflow.indexOf('\n  simulation-release:'));
+  assert.match(release, /needs\.functions\.result == 'success'/);
+  assert.match(release, /simulation-release\.mjs verify-backend[\s\S]+vercel deploy[\s\S]+vercel promote/);
 });
 
 function checkBackend({anonymousStatus = 401, quotes = 46} = {}) {

@@ -35,5 +35,5 @@ jobs:
           node scripts/brvm-simulation/verify-orders-native.mjs --hosted-sql
           node scripts/brvm-simulation/verify-orders-native.mjs --portfolio
       - name: Vérifier le typage Edge
-        run: deno check --node-modules-dir=none --frozen supabase/functions/brvm-simulation/index.ts supabase/functions/brvm-simulation-tick/index.ts
+        run: deno check --node-modules-dir=none --frozen supabase/functions/brvm-simulation/index.ts supabase/functions/brvm-simulation-tick/index.ts scripts/ci/simulation-probe.ts
       - run: npm run build

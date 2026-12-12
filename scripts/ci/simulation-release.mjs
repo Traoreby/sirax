@@ -1,4 +1,7 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 const target = 'ntonjvdvgrmqbzlcrlqy';
 const api = 'https://api.supabase.com/v1/projects/' + target;
 const apiOrigin = 'https://' + target + '.supabase.co';
@@ -22,6 +25,10 @@ function scram(password) {
 }
 
 const roles = ['client','reader','admin','worker'];
+const login = role => 'sirax_sim_hosted_' + role;
+const probeScript = fileURLToPath(new URL('./simulation-probe.ts', import.meta.url));
+const probeEnvironment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  /^(PATH|HOME|USERPROFILE|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|DENO_DIR)$/i.test(name)));
 const simulationPasswords = roles.map(role => 'SIRAX_SIMULATION_' + role.toUpperCase() + '_PG_PASSWORD');
 const cronSecret = 'SIRAX_SIMULATION_CRON_SECRET';
 const mode = process.argv[2];
@@ -60,7 +67,9 @@ async function request(url, options, label) {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(90_000) });
   if (!response.ok) throw Error(label + ' HTTP ' + response.status);
   const body = await response.text();
-  return body ? JSON.parse(body) : null;
+  if (!body) return null;
+  try { return JSON.parse(body); }
+  catch { throw Error(label + ' returned invalid JSON.'); }
 }
 
 function manage(path, data, label) {
@@ -87,6 +96,28 @@ function credentials() {
 
 const query = (sql, read_only, label) => manage('/database/query', {query: sql, read_only}, label);
 const vaultHash = value => createHash('sha256').update(value).digest('hex');
+
+async function verifyPooler(role, host, url, initialized) {
+  const attempts = initialized ? 3 : 1;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const result = spawnSync('deno', [
+      'run', '--node-modules-dir=none', '--frozen', '--no-prompt', '--allow-env', `--allow-net=${host}:6543`, probeScript, role
+    ], { input: url, env: probeEnvironment, encoding: 'utf8', timeout: 35_000 });
+    const output = result.stdout?.trim();
+    if (result.status === 0 && output === 'ok') {
+      console.log('Connexion PostgreSQL vérifiée · ' + login(role));
+      return;
+    }
+    const code = result.error?.code === 'ETIMEDOUT' ? 'TIMEOUT' :
+      result.status === 1 && /^(?:[0-9A-Z]{5}|TIMEOUT)$/.test(output ?? '') ? output : 'PROBE_FAILED';
+    if (code === '28P01' && attempt < attempts) {
+      console.log(`Connexion PostgreSQL · ${login(role)} · ${code} · nouvelle tentative dans 15 s`);
+      await delay(15_000);
+      continue;
+    }
+    throw Error(`Connexion PostgreSQL refusée · ${login(role)} · ${code}. Livraison bloquée.`);
+  }
+}
 
 if (mode === 'validate-config') {
   validateReleaseConfig();
@@ -128,14 +159,36 @@ else if (mode === 'verify-schema') {
 }
 else if (mode === 'configure') {
   const {host,passwords,cron} = credentials();
+  const logins = roles.map(role => `'${login(role)}'`).join(', ');
+  const current = await query(`select rolname, rolcanlogin from pg_catalog.pg_roles where rolname in (${logins})`,
+    true, 'Read simulation database logins');
+  const loginState = new Map(current.map(row => [row.rolname, row.rolcanlogin]));
+  if (roles.some(role => typeof loginState.get(login(role)) !== 'boolean')) {
+    throw Error('Simulation database roles are missing or their LOGIN status is unavailable.');
+  }
+  const urls = Object.fromEntries(roles.map(role =>
+    [role, `postgresql://${login(role)}.${target}:${passwords[role]}@${host}:6543/postgres`]));
+  const pending = roles.filter(role => !loginState.get(login(role)));
+  for (const role of roles.filter(role => loginState.get(login(role)))) {
+    await verifyPooler(role, host, urls[role], false);
+  }
+  if (pending.length) {
+    // Recheck LOGIN under the release lock. A concurrent configuration may have initialized it already.
+    const initialize = pending.map(role => `
+      if exists (select from pg_catalog.pg_roles where rolname = '${login(role)}' and not rolcanlogin) then
+        alter role ${login(role)} login password '${scram(passwords[role])}';
+      end if;`).join('\n');
+    await query(`begin;
+      select pg_catalog.pg_advisory_xact_lock(4984854, 5);
+      do $simulation_logins$ begin ${initialize} end; $simulation_logins$;
+      commit;`, false, 'Initialize simulation database logins');
+    for (const role of pending) await verifyPooler(role, host, urls[role], true);
+  }
   const secrets = roles.map(role => ({
     name: 'SIRAX_SIMULATION_' + role.toUpperCase() + '_DATABASE_URL',
-    value: 'postgresql://sirax_sim_hosted_' + role + '.' + target + ':' + passwords[role] + '@' + host + ':6543/postgres'
+    value: urls[role]
   }));
   secrets.push({name: 'SIRAX_SIMULATION_CRON_SECRET', value: cron});
-  await query('begin;\n' + roles.map(role =>
-    "alter role sirax_sim_hosted_" + role + " login password '" + scram(passwords[role]) + "';").join('\n') + '\ncommit;',
-    false, 'Configure simulation database logins');
   await manage('/secrets', secrets, 'Configure simulation Edge secrets');
 }
 else if (mode === 'schedule') {

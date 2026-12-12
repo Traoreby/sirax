@@ -356,7 +356,10 @@ jobs:
             test -s ".preview/simulation-edge/$function_name/index.ts"
             cp ".preview/simulation-edge/$function_name/index.ts" "supabase/functions/$function_name/index.ts"
           done
-      - name: Configurer les accès et secrets du simulateur
+      - name: Installer Deno pour vérifier les connexions PostgreSQL du simulateur
+        if: github.event_name == 'push'
+        run: npm install --global deno@2.9.2
+      - name: Vérifier les connexions PostgreSQL puis synchroniser les secrets Edge
         if: github.event_name == 'push'
         env:
           SIRAX_SIMULATION_CATALOGUE_APPROVED: ${{ vars.SIRAX_SIMULATION_CATALOGUE_APPROVED }}
