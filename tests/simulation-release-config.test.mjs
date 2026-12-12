@@ -191,6 +191,76 @@ test('production workflow gates Edge and Vercel delivery on the required checks'
   assert.match(release, /simulation-release\.mjs verify-backend[\s\S]+vercel deploy[\s\S]+vercel promote/);
 });
 
+function checkSite(scenario) {
+  const mock = `
+    import assert from 'node:assert/strict';
+    import {createHash} from 'node:crypto';
+    const scenario = ${JSON.stringify(scenario)};
+    const origin = new URL(process.env.DEPLOYMENT_URL).origin;
+    const deployed = new Map();
+    const files = ['/simulation-release.json', ...[
+      '/fr/portefeuille/marche-simule/', '/en/portfolio/simulated-market/'
+    ].flatMap(prefix => ['', prefix.startsWith('/fr') ? 'societe/' : 'company/', 'admin/'].map(suffix => prefix + suffix + 'index.html'))];
+    let reads = 0;
+    const marker = JSON.stringify({sha: scenario === 'wrong-sha' ? 'old' : process.env.GITHUB_SHA, simulation:true});
+    const privatePage = '<meta name="robots" content="noindex,nofollow">';
+    const entries = files.map((path, i) => {
+      const uid = createHash('sha1').update(path).digest('hex');
+      deployed.set(uid, Buffer.from(i ? privatePage : marker).toString('base64'));
+      return {name: path.slice(1), uid};
+    });
+    globalThis.fetch = async (url, options) => {
+      const {origin: requestOrigin, pathname, searchParams, hostname} = new URL(url);
+      if (requestOrigin === origin) {
+        assert.equal(options.redirect, 'manual');
+        assert.equal(options.headers?.authorization, undefined);
+        if (['public', 'public-html'].includes(scenario)) return new Response(pathname === files[0] ? scenario === 'public' ? marker : '<html>Login</html>' : privatePage);
+        return new Response(null, {status: 302, headers: {location: scenario === 'wrong-redirect' ? 'https://example.com/sso-api' : 'https://vercel.com/sso-api'}});
+      }
+      assert.equal(requestOrigin, 'https://api.vercel.com');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.authorization, 'Bearer fixture-vercel-token');
+      assert.equal(searchParams.get('teamId'), 'team_fixture');
+      if (pathname.startsWith('/v13/')) return Response.json({id:'dpl_fixture',url:new URL(origin).hostname,project:{id:scenario === 'wrong-project' ? 'prj_other' : 'prj_fixture'},target:'production',readyState:'READY'});
+      if (pathname.startsWith('/v6/')) {
+        const children = scenario === 'missing-file' ? entries.slice(0, -1) : entries;
+        return Response.json([{name:'src',children:[{name:'.vercel',children:[{name:'output',children:[{name:'static',children}]}]}]}]);
+      }
+      assert.match(pathname, /^\\/v8\\/deployments\\/dpl_fixture\\/files\\//);
+      reads++;
+      return Response.json({data: deployed.get(pathname.split('/').at(-1))});
+    };
+    process.on('beforeExit', () => { if (!process.exitCode && scenario === 'protected') assert.equal(reads, 7); });
+  `;
+  const module = 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64');
+  const result = spawnSync(process.execPath, ['--import', module, script, 'verify-site'], {
+    env: {...fixture, GITHUB_SHA: '1'.repeat(40), DEPLOYMENT_URL: scenario.startsWith('public') ? 'https://sirax-psi.vercel.app' : 'https://sirax-fixture.vercel.app'},
+    encoding:'utf8', timeout:5000
+  });
+  assert.ifError(result.error);
+  assert.doesNotMatch(result.stdout + result.stderr, /fixture-vercel-token/);
+  return result;
+}
+
+test('verifies public HTTP and checks the actual deployed files when Vercel SSO protects the candidate', () => {
+  for (const scenario of ['public', 'protected']) {
+    const result = checkSite(scenario);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+test('Vercel promotion verification rejects unrelated redirects, projects, artifacts and non-JSON public markers', () => {
+  for (const [scenario, expected] of [
+    ['wrong-redirect', /HTTP 302/], ['wrong-project', /Unexpected Vercel candidate/],
+    ['wrong-sha', /Unexpected deployed build identity/], ['missing-file', /Deployed file unavailable/],
+    ['public-html', /invalid JSON/]
+  ]) {
+    const result = checkSite(scenario);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, expected);
+  }
+});
+
 function checkBackend({anonymousStatus = 401, quotes = 46} = {}) {
   const mock = `
     import assert from 'node:assert/strict';

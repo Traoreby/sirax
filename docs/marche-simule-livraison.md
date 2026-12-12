@@ -14,7 +14,8 @@ Dans les variables de cet environnement, définir `SIRAX_SIMULATION_POOLER_CA_PE
 | Secrets nouveaux | `SIRAX_SIMULATION_CLIENT_PG_PASSWORD`, `SIRAX_SIMULATION_READER_PG_PASSWORD`, `SIRAX_SIMULATION_ADMIN_PG_PASSWORD`, `SIRAX_SIMULATION_WORKER_PG_PASSWORD` | Quatre valeurs aléatoires distinctes de 64 caractères hexadécimaux minuscules |
 | Secret nouveau | `SIRAX_SIMULATION_CRON_SECRET` | Une cinquième valeur distincte de 64 caractères hexadécimaux minuscules. Enregistrer la même valeur dans Supabase Vault sous `sirax_simulation_cron`. |
 | Secret nouveau | `VERCEL_TOKEN` | Jeton de livraison pour l’équipe Vercel qui détient le domaine SIRAX |
-| Secret facultatif | `VERCEL_AUTOMATION_BYPASS_SECRET` | Requis si la protection du déploiement temporaire le demande et que la fonctionnalité est déjà disponible dans le forfait |
+
+Si l’URL candidate redirige vers Vercel SSO, la CI utilise le jeton Vercel existant pour vérifier par l’API les fichiers réellement déployés. Après promotion, elle contrôle les routes et le marqueur via le domaine public.
 | Variables | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Identifiants du projet lié à `sirax-psi.vercel.app` |
 | Variable | `SIRAX_SUPABASE_PUBLISHABLE_KEY` | Clé publique du projet Supabase SIRAX |
 | Variable | `SIRAX_SIMULATION_POOLER_HOST` | Hôte Supavisor de ce projet, depuis la connexion *Transaction pooler* |

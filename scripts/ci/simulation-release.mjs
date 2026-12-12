@@ -101,6 +101,40 @@ function credentials() {
 const query = (sql, read_only, label) => manage('/database/query', {query: sql, read_only}, label);
 const vaultHash = value => createHash('sha256').update(value).digest('hex');
 
+function vercelFiles(entries, prefix = '') {
+  return entries.flatMap(({ name, path, uid, children }) => {
+    const file = path ?? prefix + name;
+    return children ? vercelFiles(children, file + '/') : [[file, uid]];
+  });
+}
+
+async function protectedVercelFiles(hostname) {
+  const token = required('VERCEL_TOKEN');
+  const teamId = required('VERCEL_ORG_ID');
+  const projectId = required('VERCEL_PROJECT_ID');
+  const read = (path, label) => {
+    const url = new URL(path, 'https://api.vercel.com');
+    url.searchParams.set('teamId', teamId);
+    return request(url.href, { headers: { authorization: 'Bearer ' + token }, redirect: 'error' }, label);
+  };
+  const deployment = await read('/v13/deployments/' + encodeURIComponent(hostname), 'Read Vercel deployment');
+  if (!/^dpl_[a-zA-Z0-9]+$/.test(deployment?.id ?? '') || deployment.url !== hostname ||
+      (deployment.projectId ?? deployment.project?.id) !== projectId || deployment.readyState !== 'READY' || deployment.target !== 'production') {
+    throw Error('Unexpected Vercel candidate deployment.');
+  }
+  const tree = await read(`/v6/deployments/${deployment.id}/files`, 'List deployed files');
+  const files = new Map(vercelFiles(Array.isArray(tree) ? tree : tree.files));
+  return async path => {
+    const staticPath = '.vercel/output/static' + path;
+    const uid = files.get('src/' + staticPath) ?? files.get(staticPath);
+    if (!/^[a-f0-9]{40}$/.test(uid ?? '')) throw Error('Deployed file unavailable: ' + path);
+    const file = await read(`/v8/deployments/${deployment.id}/files/${uid}`, 'Read deployed file ' + path);
+    const content = typeof file === 'string' ? file : file?.data;
+    if (typeof content !== 'string') throw Error('Unexpected deployed file response: ' + path);
+    return Buffer.from(content, 'base64').toString('utf8');
+  };
+}
+
 async function verifyPooler(role, network, url, ca, initialized) {
   const attempts = initialized ? 3 : 1;
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -289,13 +323,29 @@ else if (mode === 'verify-backend') {
 else if (mode === 'verify-site') {
   const base = new URL(required('DEPLOYMENT_URL'));
   if (base.protocol !== 'https:' || base.href !== base.origin + '/' || !base.hostname.endsWith('.vercel.app')) throw Error('Unexpected deployment origin.');
-  const marker = await request(base.origin + '/simulation-release.json', { cache:'no-store' }, 'Verify build identity');
-  if (marker.sha !== required('GITHUB_SHA') || marker.simulation !== true) throw Error('Unexpected deployed build identity.');
+  const markerPath = '/simulation-release.json';
+  const fetchPage = path => fetch(base.origin + path, {cache:'no-store', redirect:'manual', signal:AbortSignal.timeout(12000)});
+  const markerResponse = await fetchPage(markerPath);
+  const location = markerResponse.headers.get('location');
+  let readDeployedFile;
+  if (base.origin !== site && markerResponse.status === 302 && location &&
+      new URL(location, base).origin === 'https://vercel.com' && new URL(location, base).pathname === '/sso-api') {
+    console.log('Vercel SSO protects the candidate. Checking the deployed artifact through the scoped Vercel API.');
+    readDeployedFile = await protectedVercelFiles(base.hostname);
+  }
+  if (!readDeployedFile && !markerResponse.ok) throw Error('Verify build identity HTTP ' + markerResponse.status);
+  const markerText = readDeployedFile ? await readDeployedFile(markerPath) : await markerResponse.text();
+  let marker;
+  try { marker = JSON.parse(markerText); }
+  catch { throw Error('Verify build identity returned invalid JSON.'); }
+  if (marker?.sha !== required('GITHUB_SHA') || marker?.simulation !== true) throw Error('Unexpected deployed build identity.');
   for (const prefix of ['/fr/portefeuille/marche-simule/', '/en/portfolio/simulated-market/']) {
     const company = prefix.startsWith('/fr') ? 'societe/' : 'company/';
     for (const suffix of ['',company,'admin/']) {
-      const page = await fetch(base.origin + prefix + suffix, {signal:AbortSignal.timeout(12000)});
-      if (!page.ok || !/noindex/i.test(await page.text())) throw Error('Private route unavailable: ' + prefix + suffix);
+      const path = prefix + suffix;
+      const page = readDeployedFile ? null : await fetchPage(path);
+      const html = readDeployedFile ? await readDeployedFile(path + 'index.html') : page.ok ? await page.text() : '';
+      if (!/noindex/i.test(html)) throw Error('Private route unavailable: ' + path);
     }
   }
 }
