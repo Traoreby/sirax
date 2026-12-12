@@ -325,7 +325,20 @@ else if (mode === 'verify-site') {
   if (base.protocol !== 'https:' || base.href !== base.origin + '/' || !base.hostname.endsWith('.vercel.app')) throw Error('Unexpected deployment origin.');
   const markerPath = '/simulation-release.json';
   const fetchPage = path => fetch(base.origin + path, {cache:'no-store', redirect:'manual', signal:AbortSignal.timeout(12000)});
-  const markerResponse = await fetchPage(markerPath);
+  const expectedSha = required('GITHUB_SHA');
+  let markerResponse = await fetchPage(markerPath);
+  if (base.origin === site) {
+    for (const wait of [3000, 6000, 12000, 24000]) {
+      // The production alias can briefly serve the previous deployment after promotion.
+      const previous = markerResponse.ok ? await markerResponse.clone().json().catch(() => null) : null;
+      if (markerResponse.status !== 404 &&
+          !(previous?.simulation === true && /^[a-f0-9]{40}$/.test(previous.sha) && previous.sha !== expectedSha)) break;
+      await markerResponse.body?.cancel();
+      console.log('Waiting for the Vercel production alias to serve the promoted build.');
+      await delay(wait);
+      markerResponse = await fetchPage(markerPath);
+    }
+  }
   const location = markerResponse.headers.get('location');
   let readDeployedFile;
   if (base.origin !== site && markerResponse.status === 302 && location &&
@@ -338,7 +351,7 @@ else if (mode === 'verify-site') {
   let marker;
   try { marker = JSON.parse(markerText); }
   catch { throw Error('Verify build identity returned invalid JSON.'); }
-  if (marker?.sha !== required('GITHUB_SHA') || marker?.simulation !== true) throw Error('Unexpected deployed build identity.');
+  if (marker?.sha !== expectedSha || marker?.simulation !== true) throw Error('Unexpected deployed build identity.');
   for (const prefix of ['/fr/portefeuille/marche-simule/', '/en/portfolio/simulated-market/']) {
     const company = prefix.startsWith('/fr') ? 'societe/' : 'company/';
     for (const suffix of ['',company,'admin/']) {

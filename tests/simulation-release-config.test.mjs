@@ -195,13 +195,18 @@ function checkSite(scenario) {
   const mock = `
     import assert from 'node:assert/strict';
     import {createHash} from 'node:crypto';
+    import timers from 'node:timers/promises';
+    import {syncBuiltinESMExports} from 'node:module';
     const scenario = ${JSON.stringify(scenario)};
     const origin = new URL(process.env.DEPLOYMENT_URL).origin;
     const deployed = new Map();
     const files = ['/simulation-release.json', ...[
       '/fr/portefeuille/marche-simule/', '/en/portfolio/simulated-market/'
     ].flatMap(prefix => ['', prefix.startsWith('/fr') ? 'societe/' : 'company/', 'admin/'].map(suffix => prefix + suffix + 'index.html'))];
-    let reads = 0;
+    let reads = 0, publicMarkerReads = 0;
+    const waits = [];
+    timers.setTimeout = async ms => { waits.push(ms); };
+    syncBuiltinESMExports();
     const marker = JSON.stringify({sha: scenario === 'wrong-sha' ? 'old' : process.env.GITHUB_SHA, simulation:true});
     const privatePage = '<meta name="robots" content="noindex,nofollow">';
     const entries = files.map((path, i) => {
@@ -214,6 +219,12 @@ function checkSite(scenario) {
       if (requestOrigin === origin) {
         assert.equal(options.redirect, 'manual');
         assert.equal(options.headers?.authorization, undefined);
+        if (scenario === 'public-propagating') {
+          if (pathname !== files[0]) return new Response(privatePage);
+          if (++publicMarkerReads === 1) return new Response(null, {status:404});
+          if (publicMarkerReads === 2) return Response.json({sha:'2'.repeat(40),simulation:true});
+          return new Response(marker);
+        }
         if (['public', 'public-html'].includes(scenario)) return new Response(pathname === files[0] ? scenario === 'public' ? marker : '<html>Login</html>' : privatePage);
         return new Response(null, {status: 302, headers: {location: scenario === 'wrong-redirect' ? 'https://example.com/sso-api' : 'https://vercel.com/sso-api'}});
       }
@@ -230,7 +241,10 @@ function checkSite(scenario) {
       reads++;
       return Response.json({data: deployed.get(pathname.split('/').at(-1))});
     };
-    process.on('beforeExit', () => { if (!process.exitCode && scenario === 'protected') assert.equal(reads, 7); });
+    process.on('beforeExit', () => {
+      if (!process.exitCode && scenario === 'protected') assert.equal(reads, 7);
+      if (!process.exitCode && scenario === 'public-propagating') assert.deepEqual(waits, [3000, 6000]);
+    });
   `;
   const module = 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64');
   const result = spawnSync(process.execPath, ['--import', module, script, 'verify-site'], {
@@ -243,7 +257,7 @@ function checkSite(scenario) {
 }
 
 test('verifies public HTTP and checks the actual deployed files when Vercel SSO protects the candidate', () => {
-  for (const scenario of ['public', 'protected']) {
+  for (const scenario of ['public', 'public-propagating', 'protected']) {
     const result = checkSite(scenario);
     assert.equal(result.status, 0, result.stderr);
   }
