@@ -47,6 +47,8 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
   const dateTime = new Intl.DateTimeFormat(intl, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
   const unavailable = t('Données indisponibles', 'Data unavailable');
   const [snapshot, setSnapshot] = useState(() => snapshots?.get(symbol));
+  const [catalogueSnapshot, setCatalogueSnapshot] = useState(() => embedded && symbol ? snapshots?.get('') : undefined);
+  const currentSnapshot = snapshot ?? catalogueSnapshot;
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -77,8 +79,9 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       try {
         const response = await transport('/api/simulation' + query, { signal: controller.signal, cache: 'no-store' });
         if (!controller.signal.aborted && (response.status === 401 || response.status === 403)) {
-          snapshots?.delete(symbol);
+          snapshots?.clear();
           setSnapshot(undefined);
+          setCatalogueSnapshot(undefined);
         }
         if (!response.ok) throw new Error('unavailable');
         const data = await response.json() as SimulationSnapshot;
@@ -107,8 +110,8 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       document.removeEventListener('visibilitychange', resume);
     };
   }, [transport, query, symbol, snapshots, attempt]);
-  const quote = snapshot?.equities.find(row => row.symbol === symbol);
-  const issuer = issuers.find(row => row.symbol === symbol);
+  const quote = currentSnapshot?.equities.find(row => row.symbol === symbol);
+  const issuer = (hostedSimulation ? currentSnapshot?.catalogue ?? [] : issuers).find(row => row.symbol === symbol);
   const company = companyProfile(symbol);
   const name = issuer?.name ?? quote?.name ?? company?.name ?? symbol;
   const ticketAvailable = quote?.tradable === true && (!issuer || issuer.status === 'listed');
@@ -128,19 +131,19 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
     </div>
     {failed && <div className="sim-retry"><p role="alert">{t('Actualisation indisponible.', 'Unable to refresh.')}</p>
       <button type="button" className="button outline" onClick={() => setAttempt(value => value + 1)}>{t('Réessayer', 'Try again')}</button></div>}
-    {!snapshot && !failed && <p role="status">{t('Chargement du marché simulé…', 'Loading simulated market…')}</p>}
-    {snapshot && <div className="wallet-ticker sim-ticker">
-      <strong>{snapshot.paused ? t('Simulation suspendue','Simulation paused') :
-        snapshot.open ? t('Séance ouverte', 'Session open') : t('Séance clôturée', 'Session closed')}</strong>
-      <span>{t('Horloge simulée', 'Simulated clock')} · {dateTime.format(new Date(snapshot.now))} UTC</span>
-      <span>{t('Dernière cotation simulée', 'Last simulated quote')} · {dateTime.format(new Date(snapshot.quotesAt))} UTC</span>
-      {!symbol && <strong>{t('Composite simulé', 'Simulated Composite')} · {format.format(snapshot.composite)} pts</strong>}
+    {!currentSnapshot && !failed && <p role="status">{t('Chargement du marché simulé…', 'Loading simulated market…')}</p>}
+    {currentSnapshot && <div className="wallet-ticker sim-ticker">
+      <strong>{currentSnapshot.paused ? t('Simulation suspendue','Simulation paused') :
+        currentSnapshot.open ? t('Séance ouverte', 'Session open') : t('Séance clôturée', 'Session closed')}</strong>
+      <span>{t('Horloge simulée', 'Simulated clock')} · {dateTime.format(new Date(currentSnapshot.now))} UTC</span>
+      <span>{t('Dernière cotation simulée', 'Last simulated quote')} · {dateTime.format(new Date(currentSnapshot.quotesAt))} UTC</span>
+      {!symbol && <strong>{t('Composite simulé', 'Simulated Composite')} · {format.format(currentSnapshot.composite)} pts</strong>}
       {(failed || refreshing) && <span>{t('Dernier état reçu', 'Last received snapshot')}{refreshing && !failed ? t(' · Actualisation…', ' · Refreshing…') : ''}</span>}
     </div>}
-    {snapshot && quote && embedded && <section className="wallet-card sim-trade-summary" aria-label={t('Cotation simulée', 'Simulated quote')}>
-      <div><small>{snapshot.open ? t('Dernier cours simulé', 'Last simulated price') : t('Clôture simulée', 'Simulated close')}</small>
+    {currentSnapshot && quote && embedded && <section className="wallet-card sim-trade-summary" aria-label={t('Cotation simulée', 'Simulated quote')}>
+      <div><small>{currentSnapshot.open ? t('Dernier cours simulé', 'Last simulated price') : t('Clôture simulée', 'Simulated close')}</small>
         <strong>{format.format(quote.close)} XOF</strong><span>{signed.format(quote.change)} XOF · {signed.format(quote.changePercent)} %</span>
-        <time dateTime={snapshot.quotesAt}>{dateTime.format(new Date(snapshot.quotesAt))} UTC</time></div>
+        <time dateTime={currentSnapshot.quotesAt}>{dateTime.format(new Date(currentSnapshot.quotesAt))} UTC</time></div>
       {ticketAvailable && <button className="button primary" type="button" aria-expanded={ticket} aria-controls="simulation-ticket"
         onClick={() => { if (ticket) ticketHeading.current?.focus(); else setTicket(true); }}>
         {t('Acheter ou vendre', 'Buy or sell')}</button>}
@@ -162,22 +165,22 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       {section==='documents' && <CompanyDocuments lang={lang} symbol={symbol} company={name}
         archive={company?.sources.reports} loadArchive={issuer ? market?.companyArchive : undefined} />}</Suspense>
     </>}
-    {snapshot && quote && (!embedded || section==='quotes') && <>
+    {currentSnapshot && quote && (!embedded || section==='quotes') && <>
       <section className="wallet-card">
         <h2>{quote.symbol} · {quote.date}</h2>
         <p>{t('Variation de séance', 'Session change')} · {signed.format(quote.change)} XOF · {signed.format(quote.changePercent)} %</p>
         <dl className="sim-quote-grid">
           {[[t('Ouverture', 'Open'), quote.open, 'XOF'], [t('Plus haut', 'High'), quote.high, 'XOF'],
-            [t('Plus bas', 'Low'), quote.low, 'XOF'], [snapshot.open ? t('Dernier cours', 'Last price') : t('Clôture', 'Close'), quote.close, 'XOF'],
+            [t('Plus bas', 'Low'), quote.low, 'XOF'], [currentSnapshot.open ? t('Dernier cours', 'Last price') : t('Clôture', 'Close'), quote.close, 'XOF'],
             [t('Volume de séance', 'Session volume'), quote.volume, ''],
             [ordersEnabled ? t('Liquidité restante', 'Remaining liquidity') : t('Quantité du créneau', 'Slot quantity'),
               quote.availableLiquidity ?? quote.liquidity, '']].map(([label, value, unit]) =>
               <div key={label}><dt>{label}</dt><dd>{format.format(Number(value))} {unit}</dd></div>)}
         </dl>
       </section>
-      <VisibleChart><Suspense fallback={fallback}><Charts lang={lang} points={snapshot.history} unit="XOF" through={snapshot.historyThrough} /></Suspense></VisibleChart>
+      {snapshot && <VisibleChart><Suspense fallback={fallback}><Charts lang={lang} points={snapshot.history} unit="XOF" through={snapshot.historyThrough} /></Suspense></VisibleChart>}
     </>}
-    {snapshot && symbol && !quote && (!embedded || section==='quotes') && <p role="status">
+    {currentSnapshot && symbol && !quote && (!embedded || section==='quotes') && <p role="status">
       {issuer?.status === 'suspended' ? t('Titre suspendu, simulation indisponible.', 'Trading simulation unavailable for this suspended instrument.')
         : issuer ? t('Cotation simulée indisponible pour ce titre.', 'No simulated quote is available for this instrument.') : unavailable}
     </p>}
@@ -185,10 +188,10 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       {t('Les ordres virtuels sont désactivés pour ce titre.', 'Virtual orders are disabled for this instrument.')}
     </p>}
     {portfolioEnabled && <Suspense fallback={fallback}><SimulationPortfolio lang={lang} scope={orderScope} transport={transport} /></Suspense>}
-    {snapshot && ordersEnabled && (!embedded || ticket && ticketAvailable) && <div id="simulation-ticket">
+    {currentSnapshot && ordersEnabled && (!embedded || ticket && ticketAvailable) && <div id="simulation-ticket">
       {embedded && <h2 tabIndex={-1} ref={ticketHeading}>{t('Ticket d’ordre · ', 'Order ticket · ')}{symbol}</h2>}
       <Suspense fallback={fallback}><SimulationOrders lang={lang} symbol={quote?.symbol ?? ''}
-        open={snapshot.open && !snapshot.paused && !failed && (quote?.tradable ?? true)} scope={orderScope}
+        open={currentSnapshot.open && !currentSnapshot.paused && !failed && (quote?.tradable ?? true)} scope={orderScope}
         transport={transport} reviewRequired={embedded} walletPath={embedded ? url(lang,'wallet') : undefined} /></Suspense>
     </div>}
     {!portfolioEnabled && !embedded && <p className="sim-footnote">{t('Performance historique du portefeuille : indisponible.',

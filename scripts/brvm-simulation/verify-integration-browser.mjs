@@ -127,19 +127,40 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       const catalogueMs = Math.round(performance.now() - marketStart);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       await wait('document.querySelector(".sim-catalogue [role=status]")?.textContent.includes("48")');
+      await wait('!!document.querySelector(".sim-ticker")');
       await setInput('.sim-catalogue input[type=search]','SNTS');
       const documentStart = await evaluate('performance.timeOrigin');
       const listing = (layout.width<571 ? '.sim-catalogue .market-mobile-equities ' : '.sim-catalogue .market-table ')+'a[href$="symbol=SNTS"]';
       await wait('!!document.querySelector('+JSON.stringify(listing)+')');
+      await evaluate(`(() => {
+        const request = window.fetch;
+        const pending = new Promise(resolve => window.releaseCompanyQuote = resolve);
+        window.fetch = async (input, init) => {
+          const endpoint = new URL(input instanceof Request ? input.url : input, location.href);
+          if (endpoint.pathname.endsWith('/brvm-simulation') && typeof init?.body === 'string') {
+            const body = JSON.parse(init.body);
+            if (body.resource === 'market' && body.symbol === 'SNTS') {
+              window.companyQuoteWaiting = true;
+              await pending;
+            }
+          }
+          return request(input, init);
+        };
+      })()`);
+      const companyStart = performance.now();
       await click(listing);
       await wait('new URLSearchParams(location.search).get("symbol")==="SNTS" && !!document.querySelector("[aria-controls=simulation-ticket]")');
+      const companyMs = Math.round(performance.now() - companyStart);
+      await wait('window.companyQuoteWaiting === true');
+      assert.ok(await evaluate('document.querySelector(".sim-trade-summary time")?.dateTime'));
+      await evaluate('window.releaseCompanyQuote()');
       assert.equal(await evaluate('!!document.querySelector(".sim-orders input[name=quantity]")'),false);
       assert.equal(await evaluate('document.activeElement.id'), 'simulation-heading');
       const backStart = performance.now();
       await evaluate('history.back()');
       await wait(pathEquals(layout.market)+' && document.querySelector(".sim-catalogue input[type=search]")?.value==="SNTS"');
       timings.push({locale: layout.label === 'MARCHÉ SIMULÉ' ? 'fr' : 'en', width:layout.width,
-        catalogueMs, returnMs:Math.round(performance.now() - backStart)});
+        catalogueMs, companyMs, returnMs:Math.round(performance.now() - backStart)});
       assert.equal(await evaluate('performance.timeOrigin'), documentStart);
       await navigate(layout.official);
       await wait('!!document.querySelector("#market-heading")');
