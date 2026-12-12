@@ -359,6 +359,9 @@ jobs:
       - name: Installer Deno pour vérifier les connexions PostgreSQL du simulateur
         if: github.event_name == 'push'
         run: npm install --global deno@2.9.2
+      - name: Préparer les dépendances verrouillées de la sonde PostgreSQL
+        if: github.event_name == 'push'
+        run: deno check --node-modules-dir=none --frozen scripts/ci/simulation-probe.ts
       - name: Vérifier les connexions PostgreSQL puis synchroniser les secrets Edge
         if: github.event_name == 'push'
         env:

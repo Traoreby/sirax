@@ -28,6 +28,8 @@ jobs:
       - run: node scripts/ci/simulation-migrations.mjs
       - name: Installer Deno épinglé pour les vérifications
         run: npm install --global deno@2.9.2
+      - name: Tester les permissions réseau Deno sur la boucle locale
+        run: node scripts/ci/verify-simulation-probe.mjs
       - name: Migrations du simulateur sur PostgreSQL natif
         run: |
           export SIRAX_PG_BIN="$(pg_config --bindir)"

@@ -20,8 +20,13 @@ try {
   }
   console.log('ok');
 } catch (error) {
-  const code = (error as { code?: unknown })?.code;
-  if (code === 'CONNECT_TIMEOUT') console.log('TIMEOUT');
-  else console.log(typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : 'PROBE_FAILED');
+  const {code, name} = (error ?? {}) as { code?: string; name?: string };
+  if (name === 'NotCapable' || code === 'EPERM' || code === 'EACCES') console.log('NET_PERMISSION');
+  else if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') console.log('DNS');
+  else if (code === 'CONNECT_TIMEOUT' || code === 'ETIMEDOUT') console.log('TIMEOUT');
+  else if (code && /^(?:ERR_TLS_|ERR_SSL_|CERT_|UNABLE_TO_|DEPTH_ZERO_|SELF_SIGNED_)/.test(code)) console.log('TLS');
+  else if (code && /^[0-9A-Z]{5}$/.test(code)) console.log(code);
+  else if (name === 'AggregateError' || code === 'CONNECTION_CLOSED' || code === 'CONNECTION_DESTROYED' || code?.startsWith('ECONN') || code === 'ENETUNREACH' || code === 'EHOSTUNREACH') console.log('NETWORK');
+  else console.log('PROBE_INTERNAL');
   Deno.exit(1);
 }

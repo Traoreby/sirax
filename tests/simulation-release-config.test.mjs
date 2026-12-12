@@ -56,10 +56,11 @@ test('release configuration reports malformed and reused credentials by name onl
   }
 });
 
-function checkDatabaseConfiguration({ pending = [], failures = {}, successful = true } = {}) {
+function checkDatabaseConfiguration({ pending = [], failures = {}, successful = true, dnsFailure = false } = {}) {
   const mock = `
     import assert from 'node:assert/strict';
     import child from 'node:child_process';
+    import dns from 'node:dns/promises';
     import timers from 'node:timers/promises';
     import { syncBuiltinESMExports } from 'node:module';
     const roles = ['client', 'reader', 'admin', 'worker'];
@@ -72,16 +73,25 @@ function checkDatabaseConfiguration({ pending = [], failures = {}, successful = 
       const secret = process.env['SIRAX_SIMULATION_' + role.toUpperCase() + '_PG_PASSWORD'];
       return 'postgresql://sirax_sim_hosted_' + role + '.' + project + ':' + secret + '@' + host + ':6543/postgres';
     };
+    dns.lookup = async (host, options) => {
+      assert.equal(host, 'fixture.pooler.supabase.com');
+      assert.deepEqual(options, { all: true });
+      if (${dnsFailure}) throw Error(expectedUrl('worker'));
+      return [{ address: '192.0.2.1', family: 4 }, { address: '2001:db8::1', family: 6 }];
+    };
     child.spawnSync = (command, args, options) => {
       const role = args.at(-1);
-      assert.ok(read && roles.includes(role));
+      assert.ok(read && roles.includes(role) && !${dnsFailure});
       assert.equal(command, 'deno');
-      assert.ok(args.includes('--allow-net=fixture.pooler.supabase.com:6543'));
+      assert.ok(args.includes('--allow-net=fixture.pooler.supabase.com,192.0.2.1:6543,[2001:db8::1]:6543'));
+      assert.ok(args.includes('--cached-only'));
       assert.ok(args.every(arg => !arg.includes('postgresql://')));
       assert.equal(options.input, expectedUrl(role));
       assert.ok(Object.keys(options.env).every(name => !/^(SUPABASE_|SIRAX_|PG)/.test(name)));
       if (pending.includes(role)) assert.ok(initialized);
       const code = failures[role]?.shift();
+      if (code === 'DENO_STARTUP') return { status: 1, stdout: '', stderr: options.input };
+      if (code === 'NET_PERMISSION') return { status: 1, stdout: '', stderr: 'NotCapable: Requires net access ' + options.input };
       if (code) return { status: 1, stdout: code, stderr: options.input };
       verified.add(role);
       return { status: 0, stdout: 'ok' };
@@ -151,7 +161,10 @@ test('configuration blocks secret updates on persistent or non-authentication er
     [[], ['28P01'], 0, '28P01'],
     [['worker'], ['28P01', '28P01', '28P01'], 2, '28P01'],
     [['worker'], ['42501'], 0, '42501'],
-    [['worker'], ['TIMEOUT'], 0, 'TIMEOUT']
+    [['worker'], ['TIMEOUT'], 0, 'TIMEOUT'],
+    [[], ['TLS'], 0, 'TLS'],
+    [[], ['NET_PERMISSION'], 0, 'NET_PERMISSION'],
+    [[], ['DENO_STARTUP'], 0, 'DENO_STARTUP']
   ]) {
     const result = checkDatabaseConfiguration({ pending, failures: {worker: failures}, successful: false });
     assert.equal(result.status, 1, result.stderr);
@@ -160,10 +173,17 @@ test('configuration blocks secret updates on persistent or non-authentication er
   }
 });
 
+test('DNS failure stops delivery before the probe starts or secrets are synchronized', () => {
+  const result = checkDatabaseConfiguration({dnsFailure: true, successful: false});
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Résolution du pooler PostgreSQL · DNS/);
+  assert.doesNotMatch(result.stdout, /Connexion PostgreSQL vérifiée/);
+});
+
 test('production workflow gates Edge and Vercel delivery on the required checks', () => {
   const workflow = readFileSync(new URL('../.github/workflows/supabase-production.yml', import.meta.url), 'utf8');
   const edge = workflow.slice(workflow.indexOf('\n  functions:'), workflow.indexOf('\n  brvm:'));
-  assert.match(edge, /Installer Deno[\s\S]+simulation-release\.mjs configure[\s\S]+supabase functions deploy/);
+  assert.match(edge, /Installer Deno[\s\S]+deno check [^\n]+simulation-probe\.ts[\s\S]+simulation-release\.mjs configure[\s\S]+supabase functions deploy/);
   const release = workflow.slice(workflow.indexOf('\n  simulation-release:'));
   assert.match(release, /needs\.functions\.result == 'success'/);
   assert.match(release, /simulation-release\.mjs verify-backend[\s\S]+vercel deploy[\s\S]+vercel promote/);
