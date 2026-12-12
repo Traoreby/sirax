@@ -53,12 +53,12 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     const cdp=(method,params)=>send(method,params,sessionId);
     const evaluate = async expression => (await cdp('Runtime.evaluate',{expression, returnByValue:true})).result.value;
-    async function wait(expression) {
+    async function wait(expression, diagnostic = 'document.body?.innerText?.slice(0,800)') {
       for(let i=0; i<200; i++) {
         if (await evaluate(expression)) return;
         await sleep(130);
       }
-      throw new Error('Navigation check timed out: ' + expression + ' · ' + await evaluate('document.body?.innerText?.slice(0,800)'));
+      throw new Error('Navigation check timed out: ' + expression + ' · ' + await evaluate(diagnostic));
     }
     const navigate = path => cdp('Page.navigate',{url:origin+path});
     const click = selector => evaluate('document.querySelector('+JSON.stringify(selector)+')?.click()');
@@ -70,8 +70,10 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     async function confirmOrder() {
       await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
-      await evaluate('document.querySelector(".sim-orders input[name=quantity]").value="1";document.querySelector(".sim-orders form").requestSubmit()');
-      await wait('!!document.querySelector(".sim-order-review button.primary:not([disabled])")');
+      await setInput('.sim-orders input[name=quantity]', '1');
+      await click('.sim-orders form button');
+      await wait('!!document.querySelector(".sim-order-review button.primary:not([disabled])")',
+        'document.querySelector(".sim-orders")?.innerText.slice(0,1400)');
       assert.ok(await evaluate('document.querySelector(".sim-order-review").innerText.includes("XOF")'));
       await click('.sim-order-review button.primary');
     }
@@ -90,7 +92,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     await signIn(email);
     await wait(pathEquals('/en/portfolio/simulated-market/company/')+' && location.search==="?symbol=SNTS" && document.body.innerText.includes("Last simulated quote")');
-    await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
+    assert.equal(await evaluate('!!document.querySelector(".sim-orders input[name=quantity]")'),false);
     assert.equal(await evaluate("!!document.querySelector('.sim-integration a[href$=\"/admin/\"]')"),false);
     const sectionHeadings = ['company-overview','company-financials','company-documents'];
     for (const [index, heading] of [[0,sectionHeadings[0]],[2,sectionHeadings[1]],[3,sectionHeadings[2]]]) {
@@ -100,6 +102,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     await click('.sim-market nav.market-history-ranges button:nth-child(2)');
 
+    await click('[aria-controls="simulation-ticket"]');
+    await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
     await confirmOrder();
     await wait('document.querySelector(".sim-orders")?.innerText.includes("2 share(s)")');
 
@@ -109,6 +113,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       {...layout,market:'/fr/portefeuille/marche-simule/',portfolio:'/fr/portefeuille/',official:'/fr/portefeuille/marche/',label:'MARCHÉ SIMULÉ'},
       {...layout,market:'/en/portfolio/simulated-market/',portfolio:'/en/portfolio/',official:'/en/portfolio/market/',label:'SIMULATED MARKET'}
     ]);
+    const timings = [];
     for (const layout of layouts) {
       await cdp('Emulation.setDeviceMetricsOverride',{width:layout.width,height:900,deviceScaleFactor:1,mobile:false});
       await navigate(layout.portfolio);
@@ -116,16 +121,26 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await wait('!!document.querySelector('+JSON.stringify(link)+')');
       if (layout.width<1000) await evaluate('document.querySelector('+JSON.stringify(layout.menu)+').open=true');
       assert.ok(await evaluate('document.querySelector('+JSON.stringify(link)+').getBoundingClientRect().height>0'));
+      const marketStart = performance.now();
       await click(link);
       await wait(pathEquals(layout.market)+' && document.body.innerText.includes('+JSON.stringify(layout.label)+') && !!document.querySelector(".sim-table")');
+      const catalogueMs = Math.round(performance.now() - marketStart);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       await wait('document.querySelector(".sim-catalogue [role=status]")?.textContent.includes("48")');
       await setInput('.sim-catalogue input[type=search]','SNTS');
+      const documentStart = await evaluate('performance.timeOrigin');
       const listing = (layout.width<571 ? '.sim-catalogue .market-mobile-equities ' : '.sim-catalogue .market-table ')+'a[href$="symbol=SNTS"]';
       await wait('!!document.querySelector('+JSON.stringify(listing)+')');
-      if (layout.width<571) await evaluate('document.querySelector('+JSON.stringify(listing)+').closest("details").open=true');
       await click(listing);
-      await wait('location.search==="?symbol=SNTS" && !!document.querySelector(".sim-orders input[name=quantity]")');
+      await wait('new URLSearchParams(location.search).get("symbol")==="SNTS" && !!document.querySelector("[aria-controls=simulation-ticket]")');
+      assert.equal(await evaluate('!!document.querySelector(".sim-orders input[name=quantity]")'),false);
+      assert.equal(await evaluate('document.activeElement.id'), 'simulation-heading');
+      const backStart = performance.now();
+      await evaluate('history.back()');
+      await wait(pathEquals(layout.market)+' && document.querySelector(".sim-catalogue input[type=search]")?.value==="SNTS"');
+      timings.push({locale: layout.label === 'MARCHÉ SIMULÉ' ? 'fr' : 'en', width:layout.width,
+        catalogueMs, returnMs:Math.round(performance.now() - backStart)});
+      assert.equal(await evaluate('performance.timeOrigin'), documentStart);
       await navigate(layout.official);
       await wait('!!document.querySelector("#market-heading")');
       await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='MARCHÉ SIMULÉ'?'Cotations indisponibles':'Quotes unavailable')+')');
@@ -142,6 +157,10 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
     }
+    console.log('Chromium · navigation locale (ms) : ' + JSON.stringify(timings));
+    await navigate('/fr/portefeuille/marche-simule/societe/?symbol=SICC');
+    await wait('document.querySelector(".sim-market")?.innerText.includes("Titre suspendu")');
+    assert.equal(await evaluate('!!document.querySelector("[aria-controls=simulation-ticket]")'),false);
     console.log('Chromium : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
     await navigate('/fr/portefeuille/#history');
     await wait('document.body.innerText.includes("Historique des ordres et exécutions")');

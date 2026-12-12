@@ -34,7 +34,9 @@ function saveRecovery(marker: string | null) {
 
 const privateAccountCodes = ['email_exists', 'user_already_exists', 'user_not_found'];
 
-export function createSupabaseServices(preview: WebServices, prefetchWallet = false): WebServices {
+export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'> = {
+  async getEstimate() { return { status: 'unavailable' }; }
+}, prefetchWallet = false): WebServices {
   let recoveryToken = recoveryLinkAccessToken(window.location.hash);
   let recoverySession: Session | null = null;
   const retryByPath = new Map<string, number>();

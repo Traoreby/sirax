@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { KeyboardEvent, ReactNode, Ref } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { copy, url } from '../../content';
 import { companySearch, companyUrl } from '../companyRoute';
 import { isSimulationPage } from '../accountFlow';
@@ -41,9 +41,10 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 }
 
 export function WalletLayout({ lang, page = 'wallet', children, sessionReady, busy,
-  signOut, accountMenu, accountActions, companySymbol, walletHash, canOpenBrvmAdmin }: LocaleProps & {
+  signOut, accountMenu, accountActions, companySymbol, walletHash, canOpenBrvmAdmin, onNavigate }: LocaleProps & {
   page?: 'wallet' | 'market' | 'company' | SimulationPageKey; children: ReactNode; sessionReady: boolean; busy: boolean; companySymbol?: string; walletHash?: string;
   signOut: () => Promise<void>; accountMenu?: Ref<HTMLDetailsElement>; accountActions?: ReactNode; canOpenBrvmAdmin?: boolean;
+  onNavigate?: (event: MouseEvent<HTMLDivElement>) => void;
 }) {
   const m = labels[lang];
   const [companyHash, setCompanyHash] = useState('');
@@ -77,7 +78,7 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
       }}><Icon name={icon} /><span>{label}</span></a>;
   }
 
-  return <div className="wallet-shell">
+  return <div className="wallet-shell" onClick={onNavigate}>
     <a className="skip" href={simulationPage ? '#simulation-heading' : page === 'company' ? '#company-heading' : page === 'market' ? '#market-heading' : sectionHeading ? '#' + sectionHeading : '#dashboard'}
       onClick={event => {
         if (page !== 'wallet' || !sectionHeading) return;

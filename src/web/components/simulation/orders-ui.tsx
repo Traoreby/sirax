@@ -185,6 +185,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>
         <div><dt>{t('Réservées', 'Reserved')}</dt><dd>{money(snapshot.reserved)}</dd></div>
         <div><dt>{t('Disponibles', 'Available')}</dt><dd>{money(BigInt(snapshot.balance)-BigInt(snapshot.reserved))}</dd></div>
+        {symbol && <div><dt>{t('Titres disponibles', 'Available shares')} · {symbol}</dt>
+          <dd>{formatter.format(BigInt(snapshot.positions.find(position => position.symbol === symbol)?.available ?? '0'))}</dd></div>}
       </dl>
       {symbol && <form className="sim-order-form" onSubmit={place}>
         <label>{t('Sens', 'Side')}<select name="side" defaultValue={initialSide} disabled={sending || !!review}><option value="buy">{t('Acheter', 'Buy')}</option>
@@ -220,8 +222,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
       </section>}
       {notice && <p role="status">{notice}</p>}
       {walletPath && <nav className="company-shortcuts" aria-label={t('Suivi du portefeuille', 'Portfolio tracking')}>
-        <a href={walletPath+'#positions'}>{t('Voir mes positions', 'View my positions')}</a>
-        <a href={walletPath+'#history'}>{t('Voir mes ordres', 'View my orders')}</a>
+        <a href={walletPath+'#positions'}>{t('Mon portefeuille', 'My portfolio')}</a>
+        <a href={walletPath+'#history'}>{t('Historique des ordres', 'Order history')}</a>
         <a href={walletPath+'#performance'}>{t('Voir ma performance', 'View my performance')}</a>
       </nav>}
       {action && !sending && <button type="button" onClick={() => void send(action)}>{t('Réessayer', 'Retry')}</button>}

@@ -1322,6 +1322,16 @@ textarea.field-control { resize: vertical; }
 .sim-index-grid, .sim-quote-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .sim-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .sim-ticker { flex-wrap: wrap; }
+.sim-trade-summary, .sim-retry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.sim-trade-summary > div { display: grid; gap: 4px; }
+.sim-trade-summary strong { font-size: clamp(1.3rem, 3vw, 1.9rem); }
+.sim-trade-summary time { color: var(--muted); font-size: .88rem; }
+.sim-mobile-company { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.sim-mobile-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.sim-mobile-summary > :last-child { text-align: end; }
+.sim-mobile-summary a { font-weight: 700; overflow-wrap: anywhere; }
+.market-mobile-equities .sim-mobile-company details { margin-top: 7px; }
+.market-mobile-equities .sim-mobile-company summary { display: block; }
 .sim-number { font-size: clamp(1.3rem, 3vw, 2rem); }
 .sim-table { width: 100%; min-width: 640px; border-collapse: collapse; text-align: left; }
 .sim-table th, .sim-table td { padding: 13px 10px; border-bottom: 1px solid var(--line-warm); }

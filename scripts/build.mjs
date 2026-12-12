@@ -60,6 +60,7 @@ const [, browser] = await Promise.all([
   build({
     entryPoints: {
       client: source('web/client.tsx'), public: source('web/publicClient.ts'), preview: source('web/previewClient.ts'),
+      simulation: source('web/simulationClient.tsx'),
       'brvm-admin': source('admin/BrvmSecureAdmin.tsx')
     },
     outdir: assets,

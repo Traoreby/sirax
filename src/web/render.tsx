@@ -9,6 +9,8 @@ import type { PageProps } from './components/types';
 import { clientScript } from './clientScript';
 import type { ClientScript } from './clientScript';
 import { publicSupabase } from '../config/publicSupabase';
+import { isSimulationPage } from './accountFlow';
+import { SimulationApp } from './components/simulation/page';
 
 const pending = new Set<PageKey>([...legalPages, 'history', 'login', 'register', 'simulator', 'request', 'wallet', 'market', 'company', 'simulation', 'simulationCompany', 'simulationAdmin']);
 export const pages = Object.keys(slugs) as PageKey[];
@@ -46,13 +48,13 @@ function Document({ lang, page, origin, atRoot, preloads, stylesheet = 'styles.c
       {origin ? locales.map(locale => <link key={locale} rel="alternate" hrefLang={locale} href={origin + url(locale, page)} />) : null}
       <title>{title}</title>
       <link rel="icon" href={brandImage} type="image/png" />
-      {page === 'wallet' ? <link rel="preconnect" href={publicSupabase.url} crossOrigin="anonymous" /> : null}
+      {page === 'wallet' || isSimulationPage(page) ? <link rel="preconnect" href={publicSupabase.url} crossOrigin="anonymous" /> : null}
       {page === 'home' ? <link rel="preload" href={asset('globe.jpg')} as="image" media="(min-width: 681px)" /> : null}
       <link rel="stylesheet" href={asset(stylesheet)} />
       {preloads?.[script]?.map(path => <link key={path} rel="modulepreload" href={asset(path)} />)}
       <script type="module" src={asset(script)}></script>
     </head>
-    <body><div id="root" data-page={page}><App lang={lang} page={page} /></div></body>
+    <body><div id="root" data-page={page}>{isSimulationPage(page) ? <SimulationApp lang={lang} page={page} /> : <App lang={lang} page={page} />}</div></body>
   </html>;
 }
 
