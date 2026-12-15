@@ -47,7 +47,8 @@ function connect(url: string, hosted: boolean, tls?: ReturnType<typeof verifiedD
         const tx = adapter(connection);
         const roleStarted = performance.now();
         if (readOnly) {
-          await tx.query("select set_config('role',$1,true),set_config('statement_timeout','3500ms',true)", [role]);
+          // Short market reads must not spend their SQL deadline compiling an estimated expensive plan.
+          await tx.query("select set_config('role',$1,true),set_config('statement_timeout','3500ms',true),set_config('jit','off',true)", [role]);
         } else await tx.query('set local role ' + role);
         if (timings) timings.marketRole = performance.now() - roleStarted;
         return await work(tx);
