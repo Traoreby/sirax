@@ -56,13 +56,17 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   });
   const [sending, setSending] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [walletMissing, setWalletMissing] = useState(false);
   const [notice, setNotice] = useState('');
   const busy = useRef(false);
 
   async function load(signal?: AbortSignal) {
     const response = await transport('/api/simulation/orders', { signal });
-    if (!signal?.aborted) setWalletMissing(response.status===404);
+    if (!signal?.aborted) {
+      setWalletMissing(response.status===404);
+      if (response.status === 401 || response.status === 403) setSnapshot(undefined);
+    }
     if (!response.ok) throw new Error('unavailable');
     return response.json() as Promise<Snapshot>;
   }
@@ -86,7 +90,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(next); };
-  }, [transport, scope]);
+  }, [transport, scope, reload]);
 
   async function send(pending: Request) {
     if (busy.current) return;
@@ -180,6 +184,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     <h2>{t('Ordres virtuels', 'Virtual orders')}</h2>
     {loadFailed && <p role="alert">{walletMissing ? t('Créez d’abord votre portefeuille virtuel.', 'Create your virtual portfolio first.')
       : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}{walletMissing && walletPath && <> <a href={walletPath}>{t('Ouvrir mon portefeuille', 'Open My portfolio')}</a></>}</p>}
+    {loadFailed && !walletMissing && <button type="button" className="button outline" onClick={() => { setLoadFailed(false); setReload(value => value + 1); }}>
+      {t('Réessayer', 'Try again')}</button>}
     {!snapshot ? (!loadFailed && <p>{t('Chargement…', 'Loading…')}</p>) : <>
       <dl className="sim-quote-grid">
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>

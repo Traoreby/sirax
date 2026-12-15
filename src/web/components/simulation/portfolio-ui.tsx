@@ -72,6 +72,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
   const [older,setOlder]=useState<Movement[]>([]);
   const [done,setDone]=useState(false);
   const [refresh,setRefresh]=useState(0);
+  const [readFailure,setReadFailure]=useState(false);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const pendingKey='sirax.simulation.deposit.'+scope;
@@ -93,10 +94,11 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
         const report:Report=await response.json();
         if(!controller.signal.aborted) {
           setData(report);
+          setReadFailure(false);
           onRead?.({count:report.marks.length,value:report.securities});
         }
       }catch{
-        if(!controller.signal.aborted) { setData(undefined); onRead?.(undefined); }
+        if(!controller.signal.aborted) { setData(undefined); setReadFailure(true); onRead?.(undefined); }
       }finally{
         if(!controller.signal.aborted) timer=setTimeout(load,simulationPollMs);
       }
@@ -143,7 +145,10 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
     <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>
     <h2>{t('Portefeuille virtuel', 'Virtual portfolio')}</h2>
-    {!data ? <p role="status">{t('Valorisation indisponible ou en cours de chargement.', 'Valuation unavailable or loading.')}</p> : <>
+    {!data ? readFailure ? <div role="alert">
+      <p>{t('Le portefeuille virtuel n’a pas pu être chargé.', 'The virtual portfolio could not be loaded.')}</p>
+      <button type="button" className="button outline" onClick={()=>{setReadFailure(false);setRefresh(value=>value+1);}}>{t('Réessayer','Try again')}</button>
+    </div> : <p role="status">{t('Chargement du portefeuille virtuel…', 'Loading your virtual portfolio…')}</p> : <>
     {view !== 'cash' && <><dl className="sim-quote-grid">
       {[[t('Capital initial','Initial capital'),data.initial],[t('Apports cumulés','Cumulative deposits'),data.deposits],
         [t('Espèces totales','Total cash'),data.cash],[t('Espèces réservées','Reserved cash'),data.reserved],

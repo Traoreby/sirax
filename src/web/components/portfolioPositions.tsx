@@ -87,11 +87,11 @@ export function PortfolioPositions({ lang, category, snapshot, status, heading, 
     {snapshot === null && <div className="wallet-card portfolio-positions-empty"><p>{m.noWallet}</p>
       <a className="wallet-inline-link" href="#dashboard">{m.dashboard}<Icon name="arrow" /></a>
     </div>}
-    {snapshot && (category === undefined ? <>
+    {(snapshot || snapshot === undefined && simulation && category === undefined) && (category === undefined ? <>
       <section className="wallet-card portfolio-summary" aria-labelledby="portfolio-summary">
         <div className="portfolio-summary-head">
           <h2 id="portfolio-summary">{m.summary}</h2>
-          <Button className="wallet-add-funds" kind="quiet" icon="coins" disabled={busy} onClick={openSettings}>{m.addFunds}</Button>
+          <Button className="wallet-add-funds" kind="quiet" icon="coins" disabled={busy || !snapshot} onClick={openSettings}>{m.addFunds}</Button>
         </div>
         {!simulation && <><dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}
           className={index >= 6 ? 'portfolio-cash-tile' : undefined}>

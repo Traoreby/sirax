@@ -285,10 +285,12 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
       if (!active) return new Response(null, { status: 401 });
       const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : resource === 'market' && address.searchParams.has('view')
         ? {view:address.searchParams.get('view')} : {};
+      const write = init?.method === 'POST';
+      const signal = write ? init?.signal : AbortSignal.any([AbortSignal.timeout(12_000), ...(init?.signal ? [init.signal] : [])]);
       return fetch(publicSupabase.url + '/functions/v1/brvm-simulation', {
-        method: 'POST', cache: 'no-store', signal: init?.signal,
+        method: 'POST', cache: 'no-store', signal,
         headers: { Authorization: 'Bearer ' + active.access_token, apikey: publicSupabase.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resource, write: init?.method === 'POST', payload,
+        body: JSON.stringify({ resource, write, payload,
           symbol: address.searchParams.get('symbol'), before: address.searchParams.get('before'),
           period: address.searchParams.get('period') })
       });

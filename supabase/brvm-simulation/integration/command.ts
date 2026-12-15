@@ -1,11 +1,12 @@
 import { marketSymbol } from '../../../src/core/market.ts';
 import { input, RequestError, requestId, text } from '../../functions/_shared/requests.ts';
 import type { MarketView, SimulationTimings } from './store.ts';
+import type { SimulationIdentityMode } from './identity.ts';
 
 type Identity = { user: string; session: string; aal: 'aal1' | 'aal2' };
 type Dependencies = {
   enforceWallClock?: boolean;
-  identify(request: Request, timings?: SimulationTimings, marketRead?: boolean): Promise<Identity>;
+  identify(request: Request, timings?: SimulationTimings, mode?: SimulationIdentityMode): Promise<Identity>;
   readMarket(symbol: string | undefined, view: MarketView, timings?: SimulationTimings): Promise<unknown>;
   wallet(statement: string, params: unknown[]): Promise<unknown>;
   admin(statement: string, params: unknown[]): Promise<unknown>;
@@ -30,34 +31,42 @@ export function simulationCommand(deps: Dependencies) {
   return async (request: Request, timings?: SimulationTimings): Promise<{ body: unknown }> => {
     const { resource, write, payload, symbol, before, period } = await input(request);
     if (typeof write !== 'boolean' || !payload || typeof payload !== 'object' || Array.isArray(payload)) invalid();
-    const identity = await deps.identify(request, timings, resource === 'market' && !write);
-    const user = identity.user;
     const data = payload as Record<string, unknown>;
-    const query = async (name: string, params: unknown[]) => ({
-      body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])
-    });
     try {
+      if (!write && (resource === 'wallet' || resource === 'portfolio' || resource === 'orders')) {
+        const identity = await deps.identify(request, timings, 'protected-read');
+        const periodValue = period ?? '0';
+        if (resource === 'portfolio' && periodValue !== '0' && periodValue !== '5' && periodValue !== '30') invalid();
+        const {sql, args} = resource === 'wallet'
+          ? {sql: 'public.sirax_wallet_read($1,$4)', args: [before == null ? null : requestId(before)]}
+          : resource === 'portfolio'
+            ? {sql: 'sirax_brvm_simulation.portfolio_report($1,$4,$5)', args: [Number(periodValue), before == null ? null : whole(before, 18)]}
+            : {sql: 'sirax_brvm_simulation.order_snapshot($1,$4)', args: [before == null ? null : whole(before, 18)]};
+        const started = performance.now();
+        const result = await deps.wallet(`with access as materialized (
+          select sirax_brvm_simulation.active_session($1,$2,$3) as allowed
+        ) select jsonb_build_object('allowed', allowed, 'value', case when allowed then ${sql} end) as result from access`,
+        [identity.user, identity.session, identity.aal, ...args]) as {allowed?: boolean; value?: unknown};
+        if (timings) timings.protectedRead = performance.now() - started;
+        if (result?.allowed !== true) throw new RequestError(401, 'auth_required');
+        return {body: resource === 'wallet' ? {wallet: result.value} : result.value};
+      }
+      const identity = await deps.identify(request, timings, resource === 'market' && !write ? 'market' : 'full');
+      const user = identity.user;
+      const query = async (name: string, params: unknown[]) => ({
+        body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])
+      });
       if (resource === 'market' && !write) {
         const view = data.view ?? 'full';
         if (view !== 'full' && view !== 'summary' && view !== 'history') invalid();
         return { body: await deps.readMarket(symbol == null ? undefined : candidateSymbol(symbol), view, timings) };
       }
       if (resource === 'wallet') {
-        if (!write) {
-          const wallet = await deps.wallet('select public.sirax_wallet_read($1,$2) as result', [user, before == null ? null : requestId(before)]);
-          return { body: { wallet } };
-        }
         if (data.action !== 'create' && data.action !== 'deposit') invalid();
         const result = await query('fund_portfolio($1,$2,$3,$4)', [data.action, requestId(data.id), whole(data.amount, 18)]);
         return { body: { wallet: result.body } };
       }
-      if (resource === 'portfolio' && !write) {
-        const requested = period ?? '0';
-        if (requested !== '0' && requested !== '5' && requested !== '30') invalid();
-        return await query('portfolio_report($1,$2,$3)', [Number(requested), before == null ? null : whole(before, 18)]);
-      }
       if (resource === 'orders') {
-        if (!write) return await query('order_snapshot($1,$2)', [before == null ? null : whole(before, 18)]);
         if (data.action === 'cancel') return await query('cancel_order($1,$2)', [requestId(data.id)]);
         if ((data.action !== 'place' && data.action !== 'estimate') || (data.side !== 'buy' && data.side !== 'sell') ||
             (data.kind !== 'market' && data.kind !== 'limit')) invalid();

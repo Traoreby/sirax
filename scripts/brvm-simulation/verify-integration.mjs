@@ -361,6 +361,11 @@ export async function verifyIntegration({ psql, repo, port }) {
     }
     const quote = market.equities.find(row => row.symbol === 'SNTS');
     assert.ok(quote?.availableLiquidity > 2);
+    if (nativeMfa) {
+      for (const resource of ['wallet','orders','portfolio']) {
+        assert.equal((await request(nativeMfa.aal1,resource)).status,401);
+      }
+    }
     assert.equal((await request(null,'market')).status,401);
     assert.equal((await request({access_token:'invalid'},'market')).status,401);
     if (!native) assert.equal((await request(sessionFor(a,'aal1',1),'market')).status,401);
@@ -540,7 +545,9 @@ export async function verifyIntegration({ psql, repo, port }) {
     const retailSession = claims(b.auth).session_id;
     assert.match(retailSession,/^[0-9a-f-]{36}$/i);
     await psql(`delete from auth.sessions where id='${retailSession}' and user_id='${b.id}';`);
-    assert.equal((await request(b.auth,'orders')).status,401);
+    for (const resource of ['wallet','orders','portfolio']) {
+      assert.equal((await request(b.auth,resource)).status,401);
+    }
     assert.equal((await request(b.auth,'market',{view:'summary'})).status,401);
     console.log('Session client révoquée : lecture du marché et accès aux ordres refusés malgré le jeton précédemment émis.');
     if (nativeMfa) {

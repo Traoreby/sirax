@@ -62,6 +62,7 @@ export function Portfolio({ lang, account, wallet, simulation }: LocaleProps & {
   const c = copy[lang];
   const [snapshot, setSnapshot] = useState<WalletSnapshot>();
   const [sessionReady, setSessionReady] = useState(false);
+  const [simulationScope, setSimulationScope] = useState<string>();
   const [canOpenBrvmAdmin, setCanOpenBrvmAdmin] = useState(false);
   const [revision, setRevision] = useState(0);
   const [amount, setAmount] = useState('');
@@ -85,6 +86,8 @@ export function Portfolio({ lang, account, wallet, simulation }: LocaleProps & {
 
   useEffect(() => {
     if (!account || !wallet) return;
+    const {signedIn} = account;
+    const {read} = wallet;
     const current = ++generation.current;
     const refresh = () => {
       if (generation.current !== current) return;
@@ -100,24 +103,33 @@ export function Portfolio({ lang, account, wallet, simulation }: LocaleProps & {
       setFundingError('');
       setSnapshot(undefined);
       setSessionReady(false);
+      setSimulationScope(undefined);
       setCanOpenBrvmAdmin(false);
       setRevision(previous => previous + 1);
     };
     const unsubscribe = wallet.onAccountChanged(refresh);
-    account.signedIn().then(active => {
+    void simulation?.scope().then(scope => {
+      if (generation.current === current) setSimulationScope(scope);
+    }).catch(() => {});
+    async function load() {
+      // In simulation mode the wallet endpoint verifies the live session before returning data.
+      if (!simulation && !await signedIn()) {
+        if (generation.current === current) window.location.replace(login);
+        return;
+      }
       if (generation.current !== current) return;
-      if (!active) window.location.replace(login);
-      setSessionReady(active);
-      if (active) return wallet.read().then(result => {
-        if (generation.current === current) setSnapshot(result);
-      });
-    }).catch(exception => {
+      const result = await read();
+      if (generation.current !== current) return;
+      setSnapshot(result);
+      setSessionReady(true);
+    }
+    void load().catch(exception => {
       if (generation.current !== current) return;
       if (exception instanceof PublicServiceError && exception.status === 401) window.location.replace(login);
       else setError(c.serviceError);
     });
     return () => { generation.current++; unsubscribe(); };
-  }, [account, c.serviceError, login, revision, wallet]);
+  }, [account, c.serviceError, login, revision, simulation, wallet]);
 
   function failed(exception: unknown) {
     if (exception instanceof PublicServiceError && exception.status === 401) {
@@ -235,7 +247,7 @@ export function Portfolio({ lang, account, wallet, simulation }: LocaleProps & {
       <strong className="wallet-operation-amount">{xof(operation.amount)}</strong>
     </li>)}
   </ul> : null;
-  return <PortfolioDashboard lang={lang} simulation={sessionReady ? simulation : undefined} profile={account?.profile} security={sessionReady ? account?.security : undefined}
+  return <PortfolioDashboard lang={lang} simulation={simulation} scope={simulationScope} profile={account?.profile} security={sessionReady ? account?.security : undefined}
     canOpenBrvmAdmin={sessionReady && canOpenBrvmAdmin} snapshot={snapshot} sessionReady={sessionReady} loading={loading}
     xof={xof} status={status}
     funding={funding} created={saved === 'create' ? m.saved : undefined} resetFunding={() => {

@@ -69,7 +69,7 @@ const messages = {
 } as const;
 
 export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof, status, funding, created, resetFunding,
-  cashMovements, recent, signOut, busy, profile, security, canOpenBrvmAdmin, simulation }: LocaleProps & {
+  cashMovements, recent, signOut, busy, profile, security, canOpenBrvmAdmin, simulation, scope }: LocaleProps & {
   snapshot: WalletSnapshot | undefined;
   sessionReady: boolean;
   loading: boolean;
@@ -86,15 +86,9 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   security?: AccountSecurityServices;
   canOpenBrvmAdmin?: boolean;
   simulation?: SimulationServices;
+  scope?: string;
 }) {
   const m = messages[lang];
-  const [scope, setScope] = useState<string>();
-  useEffect(() => {
-    let current = true;
-    setScope(undefined);
-    void simulation?.scope().then(value => { if (current) setScope(value); }).catch(() => {});
-    return () => { current = false; };
-  }, [simulation]);
   const [hash, setHash] = useState('');
   const category = portfolioCategory(hash);
   const showingPositions = hash === '#positions' || category !== undefined;
@@ -158,11 +152,11 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
     {showingProfile ? <WalletProfile lang={lang} service={profile} heading={portfolioHeading} />
       : showingSecurity ? <WalletAccountSecurity key={sessionReady ? 'authenticated' : 'anonymous'}
         lang={lang} service={security} heading={portfolioHeading} />
-      : simulation && scope && snapshot && (showingPositions && category === 'listed-equities' || report) ?
+      : simulation && scope && snapshot !== null && (showingPositions && category === 'listed-equities' || report) ?
         <><h1 id={showingPositions ? 'portfolio-positions-heading' : 'wallet-report-heading'} ref={portfolioHeading} tabIndex={-1}>
           {showingPositions ? m.positions : report === 'history' ? (lang === 'fr' ? 'Historique des ordres' : 'Order history') : 'Performance'}</h1>
           {showingPositions && <a className="wallet-inline-link" href="#positions">{lang === 'fr' ? 'Retour à Mon portefeuille' : 'Back to My portfolio'}</a>}
-          {showingPositions && <Button kind="quiet" icon={false} onClick={openSettings}>{m.walletSettings}</Button>}
+          {showingPositions && snapshot && <Button kind="quiet" icon={false} onClick={openSettings}>{m.walletSettings}</Button>}
           {report === 'history' ? <SimulationOrders key={scope} lang={lang} scope={scope} symbol="" open={false} transport={simulation.request} />
             : <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view={showingPositions ? 'positions' : showCashMovements ? 'cash' : 'performance'} />}</>
       : showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
@@ -176,7 +170,7 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
       <div className="wallet-ticker" role="region" aria-label={m.market} tabIndex={0}><Icon name="globe" /><strong>{m.marketStatus}</strong>
         <span>{m.marketTime}</span>
       </div>
-      {simulation && scope && snapshot ? <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view="overview" />
+      {simulation && scope && snapshot !== null ? <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view="overview" />
         : <div className="wallet-metrics" aria-busy={loading}>
         {metrics.map(([label, value, note, icon], index) => <dl className="wallet-metric" key={label}>
           <dt>{label}<Icon name={icon} /></dt>
