@@ -15,6 +15,19 @@ try {
   if (market.catalogue?.length !== 48 || market.equities.length !== 46 || market.quotesAt !== new Date(now).toISOString()) {
     throw Error('Unexpected hosted market snapshot.');
   }
+  const summary = await reader.read(undefined, true, 'summary');
+  const detail = await reader.read('SNTS', true, 'summary');
+  const suspended = await reader.read('SICC', true, 'summary');
+  const matches = (left: typeof market.equities, right: typeof market.equities) =>
+    left.length === right.length && left.every(row => right.some(other =>
+      other.symbol === row.symbol && other.close === row.close && other.volume === row.volume &&
+      other.availableLiquidity === row.availableLiquidity && other.changePercent === row.changePercent));
+  if (!matches(summary.equities, market.equities) || summary.catalogue?.length !== 48 ||
+    !matches(detail.equities, market.equities.filter(row => row.symbol === 'SNTS')) ||
+    detail.catalogue?.length !== 1 || detail.history.length || detail.compositeHistory.length ||
+    suspended.equities.length || suspended.catalogue?.[0]?.status !== 'suspended') {
+    throw Error('Split hosted market reads changed the quoted market or suspension.');
+  }
 } finally {
   await database.close();
 }

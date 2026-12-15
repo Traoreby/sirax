@@ -1,11 +1,12 @@
 import { marketSymbol } from '../../../src/core/market.ts';
 import { input, RequestError, requestId, text } from '../../functions/_shared/requests.ts';
+import type { MarketView, SimulationTimings } from './store.ts';
 
 type Identity = { user: string; session: string; aal: 'aal1' | 'aal2' };
 type Dependencies = {
   enforceWallClock?: boolean;
-  identify(request: Request): Promise<Identity>;
-  readMarket(symbol?: string): Promise<unknown>;
+  identify(request: Request, timings?: SimulationTimings, marketRead?: boolean): Promise<Identity>;
+  readMarket(symbol: string | undefined, view: MarketView, timings?: SimulationTimings): Promise<unknown>;
   wallet(statement: string, params: unknown[]): Promise<unknown>;
   admin(statement: string, params: unknown[]): Promise<unknown>;
 };
@@ -26,17 +27,21 @@ function candidateSymbol(value: unknown) {
 }
 
 export function simulationCommand(deps: Dependencies) {
-  return async (request: Request): Promise<{ body: unknown }> => {
-    const identity = await deps.identify(request);
-    const user = identity.user;
+  return async (request: Request, timings?: SimulationTimings): Promise<{ body: unknown }> => {
     const { resource, write, payload, symbol, before, period } = await input(request);
     if (typeof write !== 'boolean' || !payload || typeof payload !== 'object' || Array.isArray(payload)) invalid();
+    const identity = await deps.identify(request, timings, resource === 'market' && !write);
+    const user = identity.user;
     const data = payload as Record<string, unknown>;
     const query = async (name: string, params: unknown[]) => ({
       body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])
     });
     try {
-      if (resource === 'market' && !write) return { body: await deps.readMarket(symbol == null ? undefined : candidateSymbol(symbol)) };
+      if (resource === 'market' && !write) {
+        const view = data.view ?? 'full';
+        if (view !== 'full' && view !== 'summary' && view !== 'history') invalid();
+        return { body: await deps.readMarket(symbol == null ? undefined : candidateSymbol(symbol), view, timings) };
+      }
       if (resource === 'wallet') {
         if (!write) {
           const wallet = await deps.wallet('select public.sirax_wallet_read($1,$2) as result', [user, before == null ? null : requestId(before)]);
@@ -82,6 +87,7 @@ export function simulationCommand(deps: Dependencies) {
     } catch (error) {
       if (error instanceof RequestError) throw error;
       const code = typeof error === 'object' && error && 'code' in error ? error.code : '';
+      if (code === '57014' || code === 'CONNECT_TIMEOUT') throw new RequestError(504, 'simulation_timeout');
       if (code === 'PT403') throw new RequestError(403, 'forbidden');
       if (code === 'PT404') throw new RequestError(404, 'wallet_not_found');
       if (code === 'PT409' || code === '23505') {

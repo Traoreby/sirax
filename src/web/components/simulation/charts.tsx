@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Locale } from '../../../content';
 import type { HistoryPoint } from '../../../core/marketHistory';
 import { historyComplete } from '../../../core/marketSimulation';
 import { MarketPlots } from '../companyMarketHistory';
 import type { SimulationSnapshot } from '../../../../supabase/brvm-simulation/integration/store';
+import type { SimulationTransport } from '../../simulationServices';
 
 export default function Charts({ lang, points, unit, through }: { lang: Locale; points: readonly HistoryPoint[]; unit: 'XOF' | 'points'; through: string }) {
   const t = (fr: string, en: string) => lang === 'fr' ? fr : en;
@@ -29,7 +30,41 @@ export default function Charts({ lang, points, unit, through }: { lang: Locale; 
   </section>;
 }
 
-export function SimulationMarketActivity({lang, snapshot, companyPath}: {lang: Locale; snapshot: SimulationSnapshot; companyPath: string}) {
+export function HistoryChart({lang, symbol, transport}: {lang: Locale; symbol?: string; transport: SimulationTransport}) {
+  const fr = lang === 'fr';
+  const [series, setSeries] = useState<Pick<SimulationSnapshot, 'history' | 'compositeHistory' | 'historyThrough'>>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    const params = new URLSearchParams({view:'history'});
+    if (symbol) params.set('symbol', symbol);
+    void transport('/api/simulation?' + params, {
+      cache:'no-store', signal:AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)])
+    }).then(response => {
+      if (!response.ok) throw new Error('history_unavailable');
+      return response.json();
+    }).then(data => {
+      if (!controller.signal.aborted) setSeries(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [symbol, transport, attempt]);
+  if (series) return <Charts lang={lang} points={symbol ? series.history : series.compositeHistory}
+    unit={symbol ? 'XOF' : 'points'} through={series.historyThrough} />;
+  return <section className="wallet-card sim-chart">
+    <p role="status">{failed ? (fr ? 'Historique temporairement indisponible.' : 'History temporarily unavailable.')
+      : (fr ? 'Chargement de l’historique…' : 'Loading history…')}</p>
+    {failed && <button type="button" className="button outline" onClick={() => setAttempt(value => value + 1)}>
+      {fr ? 'Réessayer' : 'Try again'}</button>}
+  </section>;
+}
+
+export function SimulationMarketActivity({lang, snapshot, companyPath, transport}: {
+  lang: Locale; snapshot: SimulationSnapshot; companyPath: string; transport: SimulationTransport;
+}) {
   const fr = lang === 'fr';
   const format = new Intl.NumberFormat(fr ? 'fr-FR' : 'en-GB', {maximumFractionDigits:2, signDisplay:'exceptZero'});
   const ranked = [...snapshot.equities].sort((left, right) => right.changePercent - left.changePercent || left.symbol.localeCompare(right.symbol));
@@ -47,6 +82,6 @@ export function SimulationMarketActivity({lang, snapshot, companyPath}: {lang: L
     </article>)}</section>
     {snapshot.universeVersion > 1 && <p className="muted">{fr ? 'Le graphique couvre la composition actuelle du Composite simulé.'
       : 'The chart covers the current composition of the simulated Composite.'}</p>}
-    <Charts lang={lang} points={snapshot.compositeHistory} unit="points" through={snapshot.historyThrough} />
+    <HistoryChart key={snapshot.historyThrough + ':' + snapshot.universeVersion} lang={lang} transport={transport} />
   </>;
 }

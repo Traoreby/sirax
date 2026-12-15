@@ -4,6 +4,10 @@ import { marketSymbol } from '../../../core/market';
 
 const filters = ['q', 'sector', 'segment', 'page'] as const;
 
+export function simulationSummaryQuery(symbol?: string) {
+  return '?view=summary' + (symbol ? '&symbol=' + encodeURIComponent(symbol) : '');
+}
+
 export function simulationCatalogueSearch(search: string) {
   const source = new URLSearchParams(search);
   const selection = new URLSearchParams();

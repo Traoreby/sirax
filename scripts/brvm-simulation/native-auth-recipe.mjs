@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -40,19 +40,24 @@ export async function setUpNativeAuth({ listen, newServer, launch, psql, dbPort,
     grant usage on schema extensions to sirax_recipe_auth;
     grant create on database sirax_sim_recipe_acceptance to sirax_recipe_auth;`);
   const dbUrl = 'postgres://sirax_recipe_auth@127.0.0.1:'+dbPort+'/sirax_sim_recipe_acceptance?sslmode=disable&search_path=auth';
-  const process = launch(processEnv('SIRAX_AUTH_BIN'), [], {
+  const signingKey = process.env.SIRAX_RECIPE_ES256 === '1'
+    ? {...generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'jwk'}),
+      alg:'ES256', kid:randomUUID(), use:'sig', key_ops:['sign']}
+    : undefined;
+  const authProcess = launch(processEnv('SIRAX_AUTH_BIN'), [], {
     GOTRUE_API_HOST:'127.0.0.1', PORT:new URL(upstream).port,
     API_EXTERNAL_URL:origin+'/auth/v1', GOTRUE_SITE_URL:origin,
     GOTRUE_DB_DRIVER:'postgres', GOTRUE_DB_NAMESPACE:'auth',
     DATABASE_URL:dbUrl, GOTRUE_DATABASE_URL:dbUrl,
     GOTRUE_JWT_SECRET:randomBytes(56).toString('hex'), GOTRUE_JWT_ISSUER:origin+'/auth/v1',
+    ...(signingKey ? {GOTRUE_JWT_KEYS:JSON.stringify([signingKey])} : {}),
     GOTRUE_JWT_AUD:'authenticated', GOTRUE_JWT_DEFAULT_GROUP_NAME:'authenticated', GOTRUE_JWT_EXP:'900',
     GOTRUE_EXTERNAL_EMAIL_ENABLED:'true', GOTRUE_MAILER_AUTOCONFIRM:'true', GOTRUE_DISABLE_SIGNUP:'false',
     GOTRUE_MFA_TOTP_ENROLL_ENABLED:'true', GOTRUE_MFA_TOTP_VERIFY_ENABLED:'true',
     GOTRUE_LOG_LEVEL:'error'
   }, true);
   for (let tries=0; tries<160; tries++) {
-    if (process.process.exitCode !== null) throw Error('Démarrage de Supabase Auth en échec · '+process.log);
+    if (authProcess.process.exitCode !== null) throw Error('Démarrage de Supabase Auth en échec · '+authProcess.log);
     try {
       const health = await fetch(upstream+'/health');
       if (health.ok) {

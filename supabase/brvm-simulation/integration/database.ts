@@ -1,5 +1,5 @@
 import postgres from 'npm:postgres@3.4.8';
-import type { Database, Query } from './store.ts';
+import type { Database, Query, SimulationTimings } from './store.ts';
 
 type Role = 'sirax_sim_market_reader' | 'sirax_sim_orders_gateway' | 'sirax_sim_orders_worker' | 'sirax_brvm_admin_edge' | 'sirax_sim_admin_gateway';
 
@@ -40,12 +40,20 @@ function connect(url: string, hosted: boolean, tls?: ReturnType<typeof verifiedD
     }
   });
   function as(role: Role, readOnly = false): Database {
-    async function transaction<T>(work: (tx: Query) => Promise<T>): Promise<T> {
-      return await sql.begin(readOnly ? 'isolation level repeatable read read only' : '', async connection => {
+    async function transaction<T>(work: (tx: Query) => Promise<T>, timings?: SimulationTimings): Promise<T> {
+      const started = performance.now();
+      const result = await sql.begin(readOnly ? 'isolation level repeatable read read only' : '', async connection => {
+        if (timings) timings.marketConnection = performance.now() - started;
         const tx = adapter(connection);
-        await tx.query('set local role ' + role);
+        const roleStarted = performance.now();
+        if (readOnly) {
+          await tx.query("select set_config('role',$1,true),set_config('statement_timeout','3500ms',true)", [role]);
+        } else await tx.query('set local role ' + role);
+        if (timings) timings.marketRole = performance.now() - roleStarted;
         return await work(tx);
       }) as T;
+      if (timings) timings.marketTransaction = performance.now() - started;
+      return result;
     }
     return { transaction, query: (statement, params) => transaction(tx => tx.query(statement, params)) };
   }

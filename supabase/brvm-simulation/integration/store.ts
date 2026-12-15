@@ -2,13 +2,15 @@ import { marketCompanies } from '../../../src/config/marketCompanies.ts';
 import { generateTick, reconcileSimulationUniverse, marketOpen, marketOpenOn, nextMarketTime, sessionDate, simulationConfig, startSimulation, tickCount, tickMs } from '../../../src/core/marketSimulation.ts';
 import type { SimulationState, SimulationTick } from '../../../src/core/marketSimulation.ts';
 import type { CatalogueIssuer } from '../../../src/core/market.ts';
+export type MarketView = 'full' | 'summary' | 'history';
+export type SimulationTimings = Record<string, number>;
 
 export interface Query {
   query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
 
 export interface Database extends Query {
-  transaction<T>(work: (tx: Query) => Promise<T>): Promise<T>;
+  transaction<T>(work: (tx: Query) => Promise<T>, timings?: SimulationTimings): Promise<T>;
 }
 
 interface Clock {
@@ -44,6 +46,21 @@ async function saveTicks(db: Query, ticks: (SimulationTick & { universeVersion?:
 }
 
 type EngineConfig = NonNullable<Parameters<typeof generateTick>[2]>;
+type SessionQuote = SimulationDay & {symbol:string; used:number};
+
+function sessionQuotes(date: string, symbol: string, consumption: string) {
+  return `select q.symbol, to_char(t.session_date,'YYYY-MM-DD') as date,
+    (array_agg(price order by q.at))[1] as open, max(price) as high, min(price) as low,
+    (array_agg(price order by q.at desc))[1] as close, sum(liquidity)::integer as volume,
+    (array_agg(liquidity order by q.at desc))[1] as liquidity, ${consumption} as used
+    from sirax_brvm_simulation.quotes q join sirax_brvm_simulation.ticks t on q.at=t.at
+    where t.session_date=${date} and (${symbol}::text is null or q.symbol=${symbol}) group by q.symbol,t.session_date`;
+}
+
+function consumedAt(at: string) {
+  return `coalesce((select used::integer from sirax_brvm_simulation.consumption
+    where at=${at} and symbol=q.symbol),0)`;
+}
 
 export function simulationStore(db: Database, config: EngineConfig = simulationConfig, ordersEnabled = false, portfolioEnabled = false, separateWorkerRole = true, managedUniverse = false) {
   async function initialize(now: number, hosted = false) {
@@ -171,25 +188,35 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
     });
   }
 
-  async function read(symbol?: string, hosted = false) {
-    return db.transaction(async tx => {
-      const clock = (await tx.query<Clock>('select * from sirax_brvm_simulation.clock')).rows[0];
-      const universe = managedUniverse ? new Map((await tx.query<{symbol:string;name:string}>(
-        'select * from sirax_brvm_simulation.universe_at($1)', [new Date(clock.at)]
-      )).rows.map(row => [row.symbol,row.name])) : undefined;
-      const paused = portfolioEnabled && (await tx.query<{ paused:boolean }>(
-        'select paused or resume_pending as paused from sirax_brvm_simulation.engine_settings where id=1')).rows[0].paused;
+  async function read(symbol?: string, hosted = false, view: MarketView = 'full', timings?: SimulationTimings) {
+    const result = await db.transaction(async tx => {
+      let start = performance.now();
+      const clock = (await tx.query<Clock & {
+        paused:boolean; quotes_at:string; basket:Record<string,string>; catalogue:CatalogueIssuer[]; quotes:SessionQuote[];
+      }>(`
+        with selection as (select $1::text as basket_symbol,$2::text as catalogue_symbol)
+        select at,state,
+          ${portfolioEnabled && view !== 'history' ? '(select paused or resume_pending from sirax_brvm_simulation.engine_settings where id=1)' : 'false'} as paused,
+          (select at from sirax_brvm_simulation.ticks order by at desc limit 1) as quotes_at,
+          ${managedUniverse && view !== 'history' ? `coalesce((select jsonb_object_agg(u.symbol,u.name)
+            from sirax_brvm_simulation.universe_at(c.at) u where basket_symbol is null or u.symbol=basket_symbol),'{}'::jsonb)` : "'{}'::jsonb"} as basket,
+          ${hosted && view !== 'history' ? `coalesce((select jsonb_agg(data) from sirax_brvm_simulation.training_issuers()
+            where catalogue_symbol is null or symbol=catalogue_symbol),'[]'::jsonb)` : 'null'} as catalogue,
+          ${view === 'summary' ? `coalesce((select jsonb_agg(quote) from (
+            ${sessionQuotes("(c.state->>'date')::date", 'basket_symbol', ordersEnabled ? consumedAt('c.at') : '0')}
+          ) quote),'[]'::jsonb)` : 'null'} as quotes
+        from sirax_brvm_simulation.clock c cross join selection
+      `, [view === 'summary' ? symbol ?? null : null, symbol ?? null])).rows[0];
+      if (timings) timings.marketMetadata = performance.now() - start;
       const at = new Date(clock.at).getTime();
       const open = marketOpen(at);
-      const aggregate = (await tx.query<SimulationDay & { symbol: string }>(`
-        select q.symbol, to_char(t.session_date,'YYYY-MM-DD') as date,
-          (array_agg(price order by q.at))[1] as open, max(price) as high, min(price) as low,
-          (array_agg(price order by q.at desc))[1] as close, sum(liquidity)::integer as volume,
-          (array_agg(liquidity order by q.at desc))[1] as liquidity
-        from sirax_brvm_simulation.quotes q join sirax_brvm_simulation.ticks t on q.at=t.at
-        where t.session_date=$1 group by q.symbol,t.session_date
-      `, [clock.state.date])).rows;
-      const history = symbol ? (await tx.query<Omit<SimulationDay, 'liquidity'>>(`
+      start = performance.now();
+      const aggregate = view === 'history' ? [] : view === 'summary' ? clock.quotes :
+        (await tx.query<SessionQuote>(sessionQuotes('$1', 'null', ordersEnabled && open ? consumedAt('$2') : '0'),
+          [clock.state.date, ...ordersEnabled && open ? [clock.at] : []])).rows;
+      if (timings) timings.marketQuotes = performance.now() - start;
+      start = performance.now();
+      const history = symbol && view !== 'summary' ? (await tx.query<Omit<SimulationDay, 'liquidity'>>(`
         select to_char(t.session_date,'YYYY-MM-DD') as date,
           (array_agg(price order by q.at))[1] as open, max(price) as high, min(price) as low,
           (array_agg(price order by q.at desc))[1] as close, sum(liquidity)::integer as volume
@@ -197,34 +224,30 @@ export function simulationStore(db: Database, config: EngineConfig = simulationC
         where q.symbol=$1 and ($2::boolean=false or t.session_date<$3)
         group by t.session_date having count(*)=${portfolioEnabled ? 'max(t.expected_slots)' : '$4'} order by t.session_date desc limit 120
       `, [symbol, open, sessionDate(at), ...portfolioEnabled ? [] : [tickCount]])).rows.reverse() : [];
-      const compositeHistory = (await tx.query<{ date: string; close: number }>(`
+      const compositeHistory = view === 'summary' || view === 'history' && symbol ? [] : (await tx.query<{ date: string; close: number }>(`
         select to_char(session_date,'YYYY-MM-DD') as date,
           (array_agg(composite_cents order by at desc))[1]::float8 / 100 as close
         from sirax_brvm_simulation.ticks where ($1::boolean=false or session_date<$2)
           ${managedUniverse ? 'and universe_version=$3' : ''}
         group by session_date having count(*)=${portfolioEnabled ? 'max(expected_slots)' : '$3'} order by session_date desc limit 120
       `, [open, sessionDate(at), ...(managedUniverse ? [clock.state.universeVersion ?? 1] : portfolioEnabled ? [] : [tickCount])])).rows.reverse();
-      const consumed = ordersEnabled && open ? new Map((await tx.query<{ symbol: string; used: number }>(
-        'select symbol, used::integer from sirax_brvm_simulation.consumption where at=$1', [new Date(at)]
-      )).rows.map(row => [row.symbol, row.used])) : new Map<string, number>();
-      const catalogue = hosted ? (await tx.query<{ data: CatalogueIssuer }>(
-        'select data from sirax_brvm_simulation.training_issuers() where $1::text is null or symbol=$1',
-        [symbol ?? null])).rows.map(row => row.data) : undefined;
+      if (timings) timings.marketHistory = performance.now() - start;
       return {
-        kind: 'simulation' as const, now: new Date(at).toISOString(), open, paused,
+        kind: 'simulation' as const, now: new Date(at).toISOString(), open, paused:clock.paused,
         composite: clock.state.compositeCents / 100, compositeHistory, universeVersion: clock.state.universeVersion ?? 1,
         historyThrough: sessionDate(open ? marketOpenOn(at - 86_400_000, -1) : at),
-        quotesAt: new Date((await tx.query<{ at: string }>('select at from sirax_brvm_simulation.ticks order by at desc limit 1')).rows[0].at).toISOString(),
-        equities: aggregate.map(row => ({
-          ...row, name: universe?.get(row.symbol) ?? marketCompanies.find(company => company.symbol === row.symbol)?.name ?? row.symbol,
-          tradable: universe?.has(row.symbol) ?? true,
-          availableLiquidity: ordersEnabled ? (open && (universe?.has(row.symbol) ?? true) ? row.liquidity - (consumed.get(row.symbol) ?? 0) : 0) : undefined,
+        quotesAt: new Date(clock.quotes_at).toISOString(),
+        equities: aggregate.map(({used, ...row}) => ({
+          ...row, name: clock.basket[row.symbol] ?? marketCompanies.find(company => company.symbol === row.symbol)?.name ?? row.symbol,
+          tradable: !managedUniverse || Object.hasOwn(clock.basket, row.symbol),
+          availableLiquidity: ordersEnabled ? (open && (!managedUniverse || Object.hasOwn(clock.basket, row.symbol)) ? row.liquidity - used : 0) : undefined,
           change: row.close - clock.state.previousClose[row.symbol],
           changePercent: (row.close / clock.state.previousClose[row.symbol] - 1) * 100
         })),
-        history, catalogue
+        history, catalogue: clock.catalogue ?? undefined
       };
-    });
+    }, timings);
+    return result;
   }
 
   return { initialize, advance, read };

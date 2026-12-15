@@ -352,7 +352,7 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     format: 'cjs', platform: 'node', packages: 'external', write: false
   });
   const module = { exports: {} };
-  runInNewContext(server.text, { module, exports: module.exports, require: createRequire(import.meta.url) });
+  runInNewContext(server.text, { module, exports: module.exports, require: createRequire(import.meta.url), URLSearchParams });
   const { render, pages, retiredPublicPaths, url, isIndexable } = module.exports;
   for (const lang of ['fr', 'en']) {
     const home = render(lang, 'home');
@@ -365,6 +365,10 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     assert.match(render(lang, 'contact'), /src="\/assets\/public\.js"/);
     assert.match(render(lang, 'contact'), /id="public-inquiry"/);
     assert.match(render(lang, 'simulator'), /src="\/assets\/preview\.js"/);
+    const simulation = render(lang, 'simulation');
+    assert.match(simulation, /class="wallet-ticker sim-ticker-placeholder"/);
+    assert.match(simulation, /class="sim-skeleton"/);
+    assert.doesNotMatch(simulation, /class="wallet-ticker sim-ticker"/);
     assert.match(render(lang, 'home', undefined, false, undefined, 'styles-version.css'), /href="\/assets\/styles-version\.css"/);
     const homeLink = `<a class="nav-home" href="${url(lang, 'home')}"`;
     const homeLabel = lang === 'fr' ? 'Accueil' : 'Home';

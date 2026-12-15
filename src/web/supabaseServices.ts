@@ -9,6 +9,7 @@ import { recoveryLinkAccessToken } from './authCallback';
 import { parseRetryAfter } from './otpRetry';
 import { AccountError, PublicServiceError } from './serviceErrors';
 import { brvmCommand, brvmRole } from '../admin/brvmAccess';
+import { clearMarketCache } from './simulationMarketCache';
 
 // Persist a marker for the same Supabase session across reloads, without storing an extra token.
 const recoveryKey = 'sirax.auth-recovery.' + publicSupabase.url;
@@ -68,6 +69,7 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
     const changed = event === 'SIGNED_OUT' || (owner !== undefined && nextOwner !== owner);
     owner = nextOwner;
     if (changed) {
+      clearMarketCache();
       authVersion++;
       initialSession = undefined;
       initialWallet = undefined;
@@ -281,7 +283,8 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
       if (!resource || address.origin !== 'http://simulation.local') return new Response(null, { status: 400 });
       const active = await session();
       if (!active) return new Response(null, { status: 401 });
-      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : resource === 'market' && address.searchParams.has('view')
+        ? {view:address.searchParams.get('view')} : {};
       return fetch(publicSupabase.url + '/functions/v1/brvm-simulation', {
         method: 'POST', cache: 'no-store', signal: init?.signal,
         headers: { Authorization: 'Bearer ' + active.access_token, apikey: publicSupabase.key, 'Content-Type': 'application/json' },
@@ -427,6 +430,7 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
         clearRecovery();
       },
       async signOut() {
+        clearMarketCache();
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw new PublicServiceError(error.status ?? 503);
         clearRecovery();

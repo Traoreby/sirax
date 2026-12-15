@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export async function verifyBrowser({ origin, fixturePassword, email, adminEmail, browserMfaCode }) {
-  const scratch = await mkdtemp(join(tmpdir(), 'sirax-integrated-browser-'));
+  const scratch = await mkdtemp(join(process.cwd(), '.preview', 'sirax-integrated-browser-'));
   const browser = spawn(process.env.SIRAX_BROWSER_BIN, [
     '--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--no-proxy-server',
     '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+scratch,'about:blank'
@@ -28,7 +27,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
   }
   try {
     let address;
-    for (let attempt=0; attempt<100 && browser.exitCode===null; attempt++) {
+    for (let attempt=0; attempt<150; attempt++) {
       const endpoint = await readFile(join(scratch,'DevToolsActivePort'),'utf8').catch(()=>null);
       const match = endpoint?.match(/^(\d+)\r?\n(\/devtools\/browser\/[a-z0-9-]+)\s*$/i);
       if (match) {
@@ -52,6 +51,43 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     const cdp=(method,params)=>send(method,params,sessionId);
+    await cdp('Page.enable',{});
+    await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+      window.siraxVitals = {cls:0, shifts:[]};
+      let windowStart = -1, lastShift = 0, sessionShift = 0;
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (entry.hadRecentInput) continue;
+          window.siraxVitals.shifts.push({at:Math.round(entry.startTime), value:entry.value,
+            nodes:entry.sources.map(({node,previousRect,currentRect})=>({
+              target:node && (node.id || node.getAttribute?.('class') || node.nodeName),
+              from:[previousRect.x,previousRect.y,previousRect.width,previousRect.height],
+              to:[currentRect.x,currentRect.y,currentRect.width,currentRect.height]
+            }))});
+          if (windowStart < 0 || entry.startTime-lastShift >= 1000 || entry.startTime-windowStart >= 5000) {
+            windowStart = entry.startTime;
+            sessionShift = 0;
+          }
+          lastShift = entry.startTime;
+          sessionShift += entry.value;
+          window.siraxVitals.cls = Math.max(window.siraxVitals.cls,sessionShift);
+        }
+      }).observe({type:'layout-shift',buffered:true});
+      new PerformanceObserver(list => {
+        const last = list.getEntries().at(-1);
+        if (last) window.siraxVitals.lcp = Math.round(last.startTime);
+      }).observe({type:'largest-contentful-paint',buffered:true});
+      const interactions = new Map();
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (!entry.interactionId) continue;
+          interactions.set(entry.interactionId, Math.max(interactions.get(entry.interactionId) || 0, entry.duration));
+        }
+        const durations = [...interactions.values()].sort((a,b)=>b-a);
+        window.siraxVitals.interactions = performance.interactionCount || durations.length;
+        window.siraxVitals.inp = durations[Math.floor(window.siraxVitals.interactions/50)];
+      }).observe({type:'event',buffered:true,durationThreshold:16});
+    `});
     const evaluate = async expression => (await cdp('Runtime.evaluate',{expression, returnByValue:true})).result.value;
     async function wait(expression, diagnostic = 'document.body?.innerText?.slice(0,800)') {
       for(let i=0; i<200; i++) {
@@ -113,21 +149,135 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       {...layout,market:'/fr/portefeuille/marche-simule/',portfolio:'/fr/portefeuille/',official:'/fr/portefeuille/marche/',label:'MARCHÉ SIMULÉ'},
       {...layout,market:'/en/portfolio/simulated-market/',portfolio:'/en/portfolio/',official:'/en/portfolio/market/',label:'SIMULATED MARKET'}
     ]);
+    if (process.env.SIRAX_BROWSER_PERFORMANCE === '1') {
+      const recorded = [];
+      await cdp('Network.enable',{});
+      const until = () => wait('!!document.querySelector(".sim-ticker") && !!document.querySelector(".sim-table tbody a")');
+      const openPositions = async portfolio => {
+        await navigate(portfolio);
+        await wait(pathEquals(portfolio)+' && !!document.querySelector(".wallet-shell")');
+        await evaluate('location.hash="positions"');
+        await wait(pathEquals(portfolio)+' && !!document.querySelector(".portfolio-positions-page")');
+      };
+      // Allow observer entries to flush without waiting on animation frames in a throttled tab.
+      const pauseForPaint = () => sleep(100);
+      async function trustedClick(selector) {
+        const locate = `(() => {
+          const node = document.querySelector(${JSON.stringify(selector)});
+          if (!node?.getClientRects().length) return null;
+          node.scrollIntoView({block:'center'});
+          const rect = node.getBoundingClientRect();
+          return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+        })()`;
+        let point;
+        for (let attempt = 0; attempt < 20 && !point; attempt++) {
+          point = await evaluate(locate);
+          if (!point) await sleep(25);
+        }
+        assert.ok(point, `Visible element required for pointer interaction: ${selector}`);
+        const mouse = {x:point.x,y:point.y,button:'left',clickCount:1};
+        await cdp('Input.dispatchMouseEvent',{...mouse,type:'mousePressed'});
+        await cdp('Input.dispatchMouseEvent',{...mouse,type:'mouseReleased'});
+      }
+      const selectedWidth = Number(process.env.SIRAX_BROWSER_PERFORMANCE_WIDTH) || 0;
+      for (const {width,market,portfolio,label,menu} of layouts.filter(layout=>!selectedWidth || layout.width===selectedWidth)) {
+        const group = [];
+        await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+        for (let attempt=0; attempt<4; attempt++) {
+          await openPositions(portfolio);
+          await evaluate('sessionStorage.removeItem("sirax.simulation.market.v1")');
+          await cdp('Network.clearBrowserCache',{});
+          await cdp('Network.setCacheDisabled',{cacheDisabled:true});
+          let start = performance.now();
+          await navigate(market);
+          await until();
+          const cold = Math.round(performance.now()-start);
+          await pauseForPaint();
+          const coldVitals = await evaluate('window.siraxVitals');
+          const coldRequests = await evaluate(`performance.getEntriesByType('resource').filter(r=>
+            r.name.includes('/auth/v1/') || r.name.endsWith('/functions/v1/brvm-simulation'))
+            .map(r=>({path:new URL(r.name).pathname,ms:Math.round(r.duration)}))`);
+          assert.ok(coldRequests.some(request => request.path === '/functions/v1/brvm-simulation'));
+          assert.equal(coldRequests.some(request => request.path === '/auth/v1/user'), false,
+            'The protected market read should open the catalogue without a separate browser user lookup');
+          await cdp('Network.setCacheDisabled',{cacheDisabled:false});
+          const coldDocument = await evaluate('performance.timeOrigin');
+          await cdp('Page.reload',{});
+          await wait('performance.timeOrigin!=='+coldDocument+' && !!document.querySelector(".sim-ticker")');
+          const warmedDocument = await evaluate('performance.timeOrigin');
+          start = performance.now();
+          await cdp('Page.reload',{});
+          await wait('performance.timeOrigin!=='+warmedDocument+' && !!document.querySelector(".sim-ticker")');
+          const warm = Math.round(performance.now()-start);
+          await pauseForPaint();
+          const warmVitals = await evaluate('window.siraxVitals');
+          await setInput('.sim-catalogue input[type=search]','SNTS');
+          const listing = (width<571 ? '.market-mobile-equities' : '.market-table')+' a[href$="symbol=SNTS"]';
+          await wait('!!document.querySelector('+JSON.stringify(listing)+')');
+          start = performance.now();
+          await trustedClick(listing);
+          await wait('new URLSearchParams(location.search).get("symbol")==="SNTS" && !!document.querySelector("[aria-controls=simulation-ticket]")');
+          const company = Math.round(performance.now()-start);
+          start = performance.now();
+          await trustedClick('[aria-controls="simulation-ticket"]');
+          await wait('!!document.querySelector("#simulation-ticket h2")');
+          const ticket = Math.round(performance.now()-start);
+          start = performance.now();
+          await trustedClick('.sim-market .wallet-heading a');
+          await until();
+          const back = Math.round(performance.now()-start);
+          await pauseForPaint();
+          const interactions = await evaluate('window.siraxVitals');
+          await openPositions(portfolio);
+          const marketLink = menu+' a[href="'+market+'"]';
+          await wait('!!document.querySelector('+JSON.stringify(marketLink)+')');
+          if (width<1000) await evaluate('document.querySelector('+JSON.stringify(menu)+').open=true');
+          start = performance.now();
+          await trustedClick(marketLink);
+          await until();
+          group.push({cold,warm,company,ticket,back,positions:Math.round(performance.now()-start),
+            lcp:coldVitals.lcp, cls:coldVitals.cls, warmLcp:warmVitals.lcp, warmCls:warmVitals.cls,
+            shifts:coldVitals.shifts, inp:interactions.inp ?? null,
+            interactions:interactions.interactions ?? 0, coldRequests});
+          console.log('Chromium · échantillon : '+JSON.stringify({width,label,attempt:attempt+1,...group.at(-1)}));
+        }
+        recorded.push(...group);
+        console.log('Chromium · performance par profil : '+JSON.stringify({width,label,group}));
+      }
+      const percentiles = values => {
+        const numbers = values.filter(value=>typeof value==='number').sort((a,b)=>a-b);
+        const n=numbers.length;
+        return n ? {n,p50:numbers[Math.ceil(n*.5)-1],p95:numbers[Math.ceil(n*.95)-1],max:numbers[n-1]} : {n};
+      };
+      console.log('Chromium · percentiles : '+JSON.stringify(Object.fromEntries(
+        ['cold','warm','company','ticket','back','positions','lcp','cls','warmLcp','warmCls','inp']
+          .map(key=>[key,percentiles(recorded.map(row=>row[key]))]))));
+    }
     const timings = [];
     for (const layout of layouts) {
       await cdp('Emulation.setDeviceMetricsOverride',{width:layout.width,height:900,deviceScaleFactor:1,mobile:false});
+      await cdp('Network.enable',{});
+      await cdp('Network.setCacheDisabled',{cacheDisabled:true});
       await navigate(layout.portfolio);
       const link = layout.menu+' a[href="'+layout.market+'"]';
       await wait('!!document.querySelector('+JSON.stringify(link)+')');
       if (layout.width<1000) await evaluate('document.querySelector('+JSON.stringify(layout.menu)+').open=true');
       assert.ok(await evaluate('document.querySelector('+JSON.stringify(link)+').getBoundingClientRect().height>0'));
+      await evaluate('sessionStorage.removeItem("sirax.simulation.market.v1")');
       const marketStart = performance.now();
       await click(link);
-      await wait(pathEquals(layout.market)+' && document.body.innerText.includes('+JSON.stringify(layout.label)+') && !!document.querySelector(".sim-table")');
-      const catalogueMs = Math.round(performance.now() - marketStart);
+      await wait(pathEquals(layout.market)+' && document.body.innerText.includes('+JSON.stringify(layout.label)+') && !!document.querySelector(".sim-catalogue input:enabled")');
+      const catalogueControlsMs = Math.round(performance.now() - marketStart);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       await wait('document.querySelector(".sim-catalogue [role=status]")?.textContent.includes("48")');
       await wait('!!document.querySelector(".sim-ticker")');
+      const catalogueMs = Math.round(performance.now() - marketStart);
+      const vitals = await evaluate(`({
+        ttfb:Math.round(performance.getEntriesByType('navigation')[0].responseStart),
+        fcp:Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
+        ...window.siraxVitals
+      })`);
+      await cdp('Network.setCacheDisabled',{cacheDisabled:false});
       await setInput('.sim-catalogue input[type=search]','SNTS');
       const documentStart = await evaluate('performance.timeOrigin');
       const listing = (layout.width<571 ? '.sim-catalogue .market-mobile-equities ' : '.sim-catalogue .market-table ')+'a[href$="symbol=SNTS"]';
@@ -139,7 +289,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           const endpoint = new URL(input instanceof Request ? input.url : input, location.href);
           if (endpoint.pathname.endsWith('/brvm-simulation') && typeof init?.body === 'string') {
             const body = JSON.parse(init.body);
-            if (body.resource === 'market' && body.symbol === 'SNTS') {
+            if (body.resource === 'market' && body.payload.view === 'summary' && body.symbol === 'SNTS') {
               window.companyQuoteWaiting = true;
               await pending;
             }
@@ -156,12 +306,20 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await evaluate('window.releaseCompanyQuote()');
       assert.equal(await evaluate('!!document.querySelector(".sim-orders input[name=quantity]")'),false);
       assert.equal(await evaluate('document.activeElement.id'), 'simulation-heading');
+      const ticketStart = performance.now();
+      await click('[aria-controls="simulation-ticket"]');
+      await wait('!!document.querySelector("#simulation-ticket h2")');
+      const ticketMs = Math.round(performance.now() - ticketStart);
       const backStart = performance.now();
       await evaluate('history.back()');
       await wait(pathEquals(layout.market)+' && document.querySelector(".sim-catalogue input[type=search]")?.value==="SNTS"');
-      timings.push({locale: layout.label === 'MARCHÉ SIMULÉ' ? 'fr' : 'en', width:layout.width,
-        catalogueMs, companyMs, returnMs:Math.round(performance.now() - backStart)});
+      const returnMs = Math.round(performance.now() - backStart);
       assert.equal(await evaluate('performance.timeOrigin'), documentStart);
+      const warmStart = performance.now();
+      await cdp('Page.reload',{});
+      await wait('performance.timeOrigin!=='+documentStart+' && !!document.querySelector(".sim-ticker") && document.querySelector(".sim-catalogue input")?.value==="SNTS"');
+      timings.push({locale: layout.label === 'MARCHÉ SIMULÉ' ? 'fr' : 'en', width:layout.width,
+        catalogueControlsMs, catalogueMs, companyMs, ticketMs, returnMs, warmReloadMs:Math.round(performance.now()-warmStart), vitals});
       await navigate(layout.official);
       await wait('!!document.querySelector("#market-heading")');
       await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='MARCHÉ SIMULÉ'?'Cotations indisponibles':'Quotes unavailable')+')');
@@ -179,6 +337,46 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
     }
     console.log('Chromium · navigation locale (ms) : ' + JSON.stringify(timings));
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    const marketPath='/fr/portefeuille/marche-simule/';
+    await navigate(marketPath);
+    await wait('!!document.querySelector(".sim-ticker") && !!document.querySelector(".sim-catalogue select")');
+    await evaluate(`(() => {
+      const filters = document.querySelectorAll('.sim-catalogue select');
+      filters[0].value='TEL';
+      filters[0].dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await wait('new URLSearchParams(location.search).get("sector")==="TEL"');
+    await setInput('.sim-catalogue input[type=search]','SNTS');
+    await wait('!!document.querySelector(".sim-table a[href*=SNTS]") && location.search.includes("q=SNTS")');
+    await click('.wallet-desktop-nav a[href$="#positions"]');
+    await wait(pathEquals('/fr/portefeuille/')+' && location.hash==="#positions"');
+    await wait('!!document.querySelector(\'.wallet-desktop-nav a[href$="/marche-simule/"]\')');
+    const portfolioBackStart = performance.now();
+    await click('.wallet-desktop-nav a[href$="/marche-simule/"]');
+    await wait(pathEquals(marketPath)+' && !!document.querySelector(".sim-ticker") && document.querySelector(".sim-catalogue input")?.value==="SNTS"');
+    assert.ok(await evaluate('location.search.includes("sector=TEL") && document.title.includes("Marché simulé")'));
+    console.log('Chromium · retour positions → marché (ms) : '+Math.round(performance.now()-portfolioBackStart));
+    await evaluate(`(() => {
+      const originalFetch = window.fetch;
+      window.fetch = async (input, init) => {
+        const endpoint = new URL(input instanceof Request ? input.url : input, location.href);
+        if (endpoint.pathname.endsWith('/brvm-simulation') && typeof init?.body === 'string') {
+          const body = JSON.parse(init.body);
+          if (body.resource === 'market' && body.payload.view === 'summary') {
+            window.fetch = originalFetch;
+            throw new TypeError('Test connection loss');
+          }
+        }
+        return originalFetch(input, init);
+      };
+      document.dispatchEvent(new Event('visibilitychange'));
+    })()`);
+    await wait('document.querySelector(".sim-retry")?.textContent.includes("Connexion interrompue") && !!document.querySelector(".sim-ticker")');
+    await click('.sim-retry button');
+    await wait('!!document.querySelector(".sim-ticker") && !document.querySelector(".sim-retry")');
+    await evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+    console.log('Chromium : filtres, cache après retour portefeuille, perte réseau, dernier instantané et reprise vérifiés.');
     await navigate('/fr/portefeuille/marche-simule/societe/?symbol=SICC');
     await wait('document.querySelector(".sim-market")?.innerText.includes("Titre suspendu")');
     assert.equal(await evaluate('!!document.querySelector("[aria-controls=simulation-ticket]")'),false);
@@ -224,10 +422,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     assert.ok(await evaluate('!!document.querySelector(".sim-order-form input[name=reason]")'));
     console.log('Chromium : connexion, achat et vente confirmés, catalogue et fiches FR/EN à 1440/768/390 px, historique, positions, performance et accès administrateur vérifiés.');
   } finally {
-    if (browser.exitCode===null) {
-      if (socket?.readyState === WebSocket.OPEN) await send('Browser.close').catch(()=>browser.kill());
-      else browser.kill();
-    }
+    if (socket?.readyState === WebSocket.OPEN) await send('Browser.close').catch(()=>browser.kill());
+    else if (browser.exitCode===null) browser.kill();
     socket?.close();
     if (browser.exitCode===null) {
       await Promise.race([once(browser,'exit'),sleep(5000)]);

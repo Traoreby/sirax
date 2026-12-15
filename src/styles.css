@@ -1311,6 +1311,7 @@ textarea.field-control { resize: vertical; }
   [data-public-design] .page-banner .intro { animation-delay: 65ms; }
 }
 
+html:has(.sim-integration) { scrollbar-gutter: stable; }
 .sim-integration { min-width: 0; padding-block: 12px 32px; }
 .sim-market, .sim-login { padding-block: 26px 48px; }
 .sim-market > * + * { margin-top: 18px; }
@@ -1321,7 +1322,23 @@ textarea.field-control { resize: vertical; }
 .sim-clock-notice { background: #124237; color: #fff5de; text-align: center; }
 .sim-index-grid, .sim-quote-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .sim-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.sim-ticker { flex-wrap: wrap; }
+.sim-ticker, .sim-ticker-placeholder { flex-wrap: wrap; min-block-size: 68px; }
+.sim-chart-slot { min-block-size: 16rem; }
+.sim-trade-summary { min-block-size: 124px; }
+.sim-catalogue .sim-table { table-layout: fixed; }
+.sim-catalogue .sim-table thead th:nth-child(1) { width: 42%; }
+.sim-catalogue .sim-table thead th:not(:first-child) { width: 14.5%; }
+.sim-catalogue .sim-table tbody tr { height: 72px; }
+.sim-catalogue .sim-mobile-company { min-block-size: 114px; }
+.sim-skeleton { display: block; inline-size: min(75%, 10rem); block-size: .8rem; background: var(--line-warm); border-radius: 8px; }
+@media (max-width: 1000px) {
+  .sim-ticker, .sim-ticker-placeholder { min-block-size: 92px; }
+  .sim-catalogue .sim-table tbody tr { height: 88px; }
+}
+@media (max-width: 570px) {
+  .sim-ticker, .sim-ticker-placeholder { min-block-size: 142px; }
+  .sim-trade-summary { min-block-size: 168px; }
+}
 .sim-trade-summary, .sim-retry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .sim-trade-summary > div { display: grid; gap: 4px; }
 .sim-trade-summary strong { font-size: clamp(1.3rem, 3vw, 1.9rem); }

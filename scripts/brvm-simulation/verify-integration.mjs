@@ -59,9 +59,11 @@ export async function verifyIntegration({ psql, repo, port }) {
     res.end(JSON.stringify(body));
   };
   let upstream;
+  const authSpans = [];
   const auth = createServer(async (req, res) => {
     try {
       if (native && req.url?.startsWith('/auth/v1/')) {
+        const started = performance.now();
         if (!upstream) return json(res, {error:'auth_starting'}, 503);
         const headers = {};
         for (const name of ['authorization','apikey','content-type','x-client-info','x-supabase-api-version']) {
@@ -79,8 +81,12 @@ export async function verifyIntegration({ psql, repo, port }) {
         for (const name of ['content-type','location','retry-after','x-sb-error-code','x-supabase-api-version']) {
           if (response.headers.has(name)) forwarded[name] = response.headers.get(name);
         }
+        const headersAt = performance.now();
+        const body = Buffer.from(await response.arrayBuffer());
+        authSpans.push({endpoint:address.pathname, status:response.status,
+          upstreamMs:Math.round(headersAt-started), bodyMs:Math.round(performance.now()-headersAt)});
         res.writeHead(response.status,forwarded);
-        return res.end(Buffer.from(await response.arrayBuffer()));
+        return res.end(body);
       }
       if (req.url === '/auth/v1/user') {
         const session = tokens.get(req.headers.authorization?.slice(7));
@@ -101,7 +107,8 @@ export async function verifyIntegration({ psql, repo, port }) {
         const response = await fetch(api, {method:'POST', headers: {
           Authorization: req.headers.authorization ?? '', 'Content-Type':'application/json'
         }, body:raw});
-        res.writeHead(response.status, {'Content-Type':'application/json'});
+        const timing = response.headers.get('server-timing');
+        res.writeHead(response.status, {'Content-Type':'application/json', ...(timing && {'Server-Timing':timing})});
         return res.end(await response.text());
       }
       if (req.method==='POST' && /^\/rest\/v1\/rpc\/sirax_brvm_catalogue_(list|company)$/.test(req.url ?? '')) {
@@ -289,6 +296,69 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.equal(new Date(market.quotesAt).toISOString(), market.quotesAt);
     assert.equal(market.kind,'simulation');
     assert.ok(market.compositeHistory.length >= 20);
+    const readSamples = [];
+    const authBeforeReads = authSpans.length;
+    for (let i=0; i<20; i++) {
+      for (const view of (i % 2 ? ['summary','full'] : ['full','summary'])) {
+        const start = performance.now();
+        const response = await request(a.auth,'market',{view},false,{symbol:'SNTS'});
+        assert.equal(response.status,200,await response.clone().text());
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        const json = await response.text();
+        const result = JSON.parse(json);
+        if (view === 'summary') {
+          assert.deepEqual(result.equities.map(row=>row.symbol),['SNTS']);
+          assert.equal(result.history.length + result.compositeHistory.length,0);
+        }
+        const stages = Object.fromEntries([...(response.headers.get('server-timing') ?? '').matchAll(/(\w+);dur=([\d.]+)/g)]
+          .map(([,name,ms])=>[name,Number(ms)]));
+        readSamples.push({view, ms:Math.round(performance.now()-start), bytes:Buffer.byteLength(json), stages});
+      }
+    }
+    for (const symbol of ['SNTS', null]) {
+      const result = await get(a.auth,'market',{view:'history'},false,{symbol});
+      assert.equal(Object.hasOwn(result,'equities'),false);
+      assert.ok((symbol ? result.history : result.compositeHistory).length>=20);
+      assert.equal((symbol ? result.compositeHistory : result.history).length,0);
+    }
+    assert.equal((await request(a.auth,'market',{view:'unsupported'})).status,400);
+    assert.equal((await request(null,'market',{view:'summary'})).status,401);
+    const stats = values => {
+      const sorted = [...values].sort((left,right)=>left-right);
+      return {p50:sorted[Math.ceil(sorted.length*.5)-1],p95:sorted[Math.ceil(sorted.length*.95)-1],max:sorted.at(-1)};
+    };
+    console.log('Recette HTTP locale · lecture de fiche complète et légère : '+JSON.stringify(['full','summary'].map(view=>{
+      const samples = readSamples.filter(sample=>sample.view===view);
+      return {view,n:samples.length,http:stats(samples.map(sample=>sample.ms)),bytes:stats(samples.map(sample=>sample.bytes)),
+        stages:Object.fromEntries(Object.keys(samples[0].stages).map(name=>
+          [name,stats(samples.map(sample=>sample.stages[name]))]))};
+    })));
+    if (native) {
+      const measured = authSpans.slice(authBeforeReads);
+      const header = JSON.parse(Buffer.from(a.auth.access_token.split('.')[0],'base64url'));
+      assert.equal(header.alg,process.env.SIRAX_RECIPE_ES256 === '1' ? 'ES256' : 'HS256');
+      console.log('Auth natif pendant les lectures directes : '+JSON.stringify({
+        alg:header.alg, jwks:authSpans.filter(span=>span.endpoint.endsWith('/jwks.json')).map(({status,upstreamMs})=>({status,upstreamMs})),
+        endpoints:[...new Set(measured.map(span=>span.endpoint))].map(endpoint=>{
+          const group = measured.filter(span=>span.endpoint===endpoint);
+          return {endpoint,n:group.length,upstream:stats(group.map(span=>span.upstreamMs)),body:stats(group.map(span=>span.bodyMs))};
+        })
+      }));
+    }
+    if (nativeMfa) {
+      assert.equal((await request(nativeMfa.aal1,'market',{view:'summary'})).status,401);
+      assert.equal((await request(admin.auth,'market',{view:'summary'})).status,200);
+      console.log('Ouverture protégée du marché : session AAL1 avec TOTP vérifié refusée, session AAL2 acceptée.');
+    }
+    if (process.argv.includes('--auth-probe')) {
+      assert.ok(native, 'The Auth probe requires a native Supabase Auth instance.');
+      const revokedSession = claims(b.auth).session_id;
+      assert.match(revokedSession,/^[0-9a-f-]{36}$/i);
+      await psql(`delete from auth.sessions where id='${revokedSession}' and user_id='${b.id}';`);
+      assert.equal((await request(b.auth,'market',{view:'summary'})).status,401);
+      console.log('Lecture après révocation refusée, vérification JWT et session active conservées.');
+      return;
+    }
     const quote = market.equities.find(row => row.symbol === 'SNTS');
     assert.ok(quote?.availableLiquidity > 2);
     assert.equal((await request(null,'market')).status,401);
@@ -404,6 +474,25 @@ export async function verifyIntegration({ psql, repo, port }) {
       issuers.filter(row=>row.status==='listed').map(row=>row.symbol).sort());
     assert.equal(newMarket.quotesAt.slice(0,10),activation.startsOn);
     assert.equal(newMarket.universeVersion,2);
+    if (native && process.env.SIRAX_BROWSER_PERFORMANCE === '1') {
+      const samples = [];
+      const startAuth = authSpans.length;
+      for (let i=0; i<20; i++) {
+        const start = performance.now();
+        const response = await request(a.auth,'market',{view:'summary'});
+        const headersAt = performance.now();
+        const snapshot = await response.json();
+        assert.equal(response.status,200);
+        assert.equal(snapshot.equities.filter(row=>row.tradable).length,46);
+        assert.equal(snapshot.compositeHistory.length,0);
+        const stages = Object.fromEntries([...(response.headers.get('server-timing') ?? '').matchAll(/(\w+);dur=([\d.]+)/g)]
+          .map(([,name,ms])=>[name,Number(ms)]));
+        samples.push({...stages,headers:Math.round(headersAt-start),total:Math.round(performance.now()-start)});
+      }
+      console.log('Marché principal 46 titres : '+JSON.stringify({n:samples.length,
+        timing:Object.fromEntries(Object.keys(samples[0]).map(key=>[key,stats(samples.map(sample=>sample[key]))])),
+        authCalls:authSpans.slice(startAuth).map(span=>span.endpoint).reduce((counts,key)=>({...counts,[key]:(counts[key]??0)+1}),{})}));
+    }
     assert.equal(await priorSonatel(),beforeActivation);
     assert.deepEqual(await get(a.auth,'orders'),priorOrders);
     assert.deepEqual(await get(a.auth,'wallet'),priorCash);
@@ -452,7 +541,8 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.match(retailSession,/^[0-9a-f-]{36}$/i);
     await psql(`delete from auth.sessions where id='${retailSession}' and user_id='${b.id}';`);
     assert.equal((await request(b.auth,'orders')).status,401);
-    console.log('Session client révoquée : accès aux ordres refusé malgré le jeton précédemment émis.');
+    assert.equal((await request(b.auth,'market',{view:'summary'})).status,401);
+    console.log('Session client révoquée : lecture du marché et accès aux ordres refusés malgré le jeton précédemment émis.');
     if (nativeMfa) {
       await nativeMfa.revokeAdmin();
       const denied = await request(admin.auth,'admin');
