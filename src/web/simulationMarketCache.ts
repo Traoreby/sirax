@@ -3,7 +3,7 @@ import type { SimulationSnapshot } from '../../supabase/brvm-simulation/integrat
 export const marketCacheMaxAge = 5 * 60_000;
 const key = 'sirax.simulation.market.v1';
 const selectionKey = 'sirax.simulation.selection.v1';
-export type MarketCacheEntry = { data: SimulationSnapshot; receivedAt: number };
+export type MarketCacheEntry = { data: SimulationSnapshot; receivedAt: number; reused?: boolean };
 
 export function readMarketCache(owner: string): MarketCacheEntry | undefined {
   try {

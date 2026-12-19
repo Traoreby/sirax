@@ -54,6 +54,15 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await cdp('Page.enable',{});
     await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
       window.siraxVitals = {cls:0, shifts:[]};
+      window.auditMarketViews = [];
+      const auditFetch = window.fetch;
+      window.fetch = function(input, init) {
+        try {
+          const body = JSON.parse(init?.body || '{}');
+          if (body.resource === 'market') window.auditMarketViews.push(body.payload?.view || 'full');
+        } catch {}
+        return auditFetch.call(this, input, init);
+      };
       let windowStart = -1, lastShift = 0, sessionShift = 0;
       new PerformanceObserver(list => {
         for (const entry of list.getEntries()) {
@@ -138,6 +147,27 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     await click('.sim-market nav.market-history-ranges button:nth-child(2)');
 
+    await evaluate(`(() => {
+      const fetchOriginal = window.fetch;
+      window.auditHistoryReads = 0;
+      window.fetch = async (input, init) => {
+        if (typeof init?.body === 'string' && init.body.includes('"view":"history"')) window.auditHistoryReads++;
+        return fetchOriginal(input, init);
+      };
+    })()`);
+    await wait('!!document.querySelector(".sim-chart-slot")');
+    await evaluate('document.querySelector(".sim-chart-slot").scrollIntoView()');
+    await wait('!!document.querySelector(".sim-chart h2")');
+    await click('.sim-market nav.market-history-ranges button:nth-child(1)');
+    await wait('!!document.getElementById("company-overview")');
+    await click('.sim-market nav.market-history-ranges button:nth-child(2)');
+    await wait('!!document.querySelector(".sim-chart-slot")');
+    await evaluate('document.querySelector(".sim-chart-slot").scrollIntoView()');
+    await wait('!!document.querySelector(".sim-chart h2")');
+    const historyReads = await evaluate('window.auditHistoryReads');
+    assert.ok(historyReads<=1, 'Reopening an unchanged history must not duplicate the network request');
+    console.log('Chromium · deux ouvertures successives de l’historique : '+historyReads+' appel(s) réseau observé(s).');
+
     await click('[aria-controls="simulation-ticket"]');
     await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
     await confirmOrder();
@@ -146,8 +176,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     const layouts = [
       {width:1440,menu:'.wallet-desktop-nav'}, {width:768,menu:'.wallet-tablet-nav'}, {width:390,menu:'.wallet-mobile-nav details'}
     ].flatMap(layout=>[
-      {...layout,market:'/fr/portefeuille/marche-simule/',portfolio:'/fr/portefeuille/',official:'/fr/portefeuille/marche/',label:'MARCHÉ SIMULÉ'},
-      {...layout,market:'/en/portfolio/simulated-market/',portfolio:'/en/portfolio/',official:'/en/portfolio/market/',label:'SIMULATED MARKET'}
+      {...layout,market:'/fr/portefeuille/marche-simule/',portfolio:'/fr/portefeuille/',official:'/fr/portefeuille/marche/',label:'Marché simulé'},
+      {...layout,market:'/en/portfolio/simulated-market/',portfolio:'/en/portfolio/',official:'/en/portfolio/market/',label:'Simulated market'}
     ]);
     if (process.env.SIRAX_BROWSER_PERFORMANCE === '1') {
       const recorded = [];
@@ -190,6 +220,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           await cdp('Network.setCacheDisabled',{cacheDisabled:true});
           let start = performance.now();
           await navigate(market);
+          await wait('[...document.querySelectorAll(".sim-table tbody th,.market-mobile-equities .sim-mobile-summary")].some(node=>node.getClientRects().length>0)');
+          const firstDirectory = Math.round(performance.now()-start);
           await until();
           const cold = Math.round(performance.now()-start);
           await pauseForPaint();
@@ -197,6 +229,13 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           const coldRequests = await evaluate(`performance.getEntriesByType('resource').filter(r=>
             r.name.includes('/auth/v1/') || r.name.endsWith('/functions/v1/brvm-simulation'))
             .map(r=>({path:new URL(r.name).pathname,ms:Math.round(r.duration)}))`);
+          const network = await evaluate(`(() => {
+            const resources = performance.getEntriesByType('resource');
+            const navigation = performance.getEntriesByType('navigation')[0];
+            return {requests: resources.length, firstResponse: Math.round(navigation.responseStart),
+              scriptBytes:resources.filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.encodedBodySize,0),
+              cssBytes:resources.filter(r=>new URL(r.name).pathname.endsWith('.css')).reduce((n,r)=>n+r.encodedBodySize,0)};
+          })()`);
           assert.ok(coldRequests.some(request => request.path === '/functions/v1/brvm-simulation'));
           assert.equal(coldRequests.some(request => request.path === '/auth/v1/user'), false,
             'The protected market read should open the catalogue without a separate browser user lookup');
@@ -211,6 +250,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           const warm = Math.round(performance.now()-start);
           await pauseForPaint();
           const warmVitals = await evaluate('window.siraxVitals');
+          const warmMarketViews = await evaluate('window.auditMarketViews');
           await setInput('.sim-catalogue input[type=search]','SNTS');
           const listing = (width<571 ? '.market-mobile-equities' : '.market-table')+' a[href$="symbol=SNTS"]';
           await wait('!!document.querySelector('+JSON.stringify(listing)+')');
@@ -235,10 +275,10 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           start = performance.now();
           await trustedClick(marketLink);
           await until();
-          group.push({cold,warm,company,ticket,back,positions:Math.round(performance.now()-start),
+          group.push({firstDirectory,cold,warm,company,ticket,back,positions:Math.round(performance.now()-start),
             lcp:coldVitals.lcp, cls:coldVitals.cls, warmLcp:warmVitals.lcp, warmCls:warmVitals.cls,
             shifts:coldVitals.shifts, inp:interactions.inp ?? null,
-            interactions:interactions.interactions ?? 0, coldRequests});
+            interactions:interactions.interactions ?? 0, coldRequests, network, warmMarketViews});
           console.log('Chromium · échantillon : '+JSON.stringify({width,label,attempt:attempt+1,...group.at(-1)}));
         }
         recorded.push(...group);
@@ -318,11 +358,11 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       const warmStart = performance.now();
       await cdp('Page.reload',{});
       await wait('performance.timeOrigin!=='+documentStart+' && !!document.querySelector(".sim-ticker") && document.querySelector(".sim-catalogue input")?.value==="SNTS"');
-      timings.push({locale: layout.label === 'MARCHÉ SIMULÉ' ? 'fr' : 'en', width:layout.width,
+      timings.push({locale: layout.label === 'Marché simulé' ? 'fr' : 'en', width:layout.width,
         catalogueControlsMs, catalogueMs, companyMs, ticketMs, returnMs, warmReloadMs:Math.round(performance.now()-warmStart), vitals});
       await navigate(layout.official);
       await wait('!!document.querySelector("#market-heading")');
-      await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='MARCHÉ SIMULÉ'?'Cotations indisponibles':'Quotes unavailable')+')');
+      await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='Marché simulé'?'Cotations indisponibles':'Quotes unavailable')+')');
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
       const issuerLink = (layout.width<640 ? '.market-mobile-equities ' : '.market-table ')+'a[href$="symbol=BICB"]';
       const selector = JSON.stringify(issuerLink);

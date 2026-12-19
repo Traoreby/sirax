@@ -9,9 +9,11 @@ import { WalletLayout } from '../walletLayout';
 import type { LocaleProps } from '../types';
 import { SimulationMarket, SimulationMarketPending } from './market';
 import { simulationCatalogueSearch, simulationHref, simulationRoute, simulationSummaryQuery } from './navigation';
-import { clearMarketCache, saveMarketSelection, takeMarketSelection, writeMarketCache } from '../../simulationMarketCache';
+import { clearMarketCache, readMarketCache, saveMarketSelection, takeMarketSelection, writeMarketCache } from '../../simulationMarketCache';
 import type { MarketCacheEntry } from '../../simulationMarketCache';
+import { simulationPollMs } from '../../simulationServices';
 import type { SimulationSnapshot } from '../../../../supabase/brvm-simulation/integration/store';
+import type { SimulationHistoryCache } from './charts';
 
 const SimulationAdmin = lazy(() => import('./portfolio-ui').then(({SimulationAdmin}) => ({default:SimulationAdmin})));
 export function SimulationApp({lang, page, services}: LocaleProps & {page: SimulationPageKey; services?: WebServices}) {
@@ -25,8 +27,11 @@ export function SimulationPage({ lang, page: initialPage, services }: LocaleProp
   const [route, setRoute] = useState<{page: SimulationPageKey; symbol?: string; search: string}>({page:initialPage, search:''});
   const {page, symbol, search} = route;
   const snapshots = useRef(new Map<string, MarketCacheEntry>());
+  const historyCache = useRef<SimulationHistoryCache>(new Map());
   function discardSnapshots() {
     snapshots.current.clear();
+    historyCache.current.clear();
+    historyCache.current = new Map();
     snapshots.current = new Map();
     clearMarketCache();
   }
@@ -83,7 +88,9 @@ export function SimulationPage({ lang, page: initialPage, services }: LocaleProp
         if (!identity) { signIn(); return; }
         if (!admin) {
           // The market response already verifies the JWT, active session and MFA in the gateway.
-          const response = await simulation.request('/api/simulation' + simulationSummaryQuery(next?.symbol), {signal});
+          const cached = !next?.symbol ? readMarketCache(identity) : undefined;
+          const recent = cached && Date.now() - cached.receivedAt < simulationPollMs ? cached : undefined;
+          const response = await simulation.request('/api/simulation' + (recent ? '?view=access' : simulationSummaryQuery(next?.symbol)), {signal});
           if (!current()) return;
           if (response.status === 401 || response.status === 403) {
             discardSnapshots();
@@ -91,14 +98,14 @@ export function SimulationPage({ lang, page: initialPage, services }: LocaleProp
             return;
           }
           if (!response.ok) { setState('error'); return; }
-          const data = await response.json() as SimulationSnapshot;
+          const data = await response.json();
           const confirmedScope = await simulation.scope();
           if (!current()) return;
           if (confirmedScope !== identity) { discardSnapshots(); signIn(); return; }
-          if (data?.kind !== 'simulation' || !Array.isArray(data.equities)) { setState('error'); return; }
-          const entry = {data, receivedAt:Date.now()};
+          if (data?.kind !== 'simulation' || (recent ? data.allowed !== true : !Array.isArray(data.equities))) { setState('error'); return; }
+          const entry: MarketCacheEntry = recent ? {...recent, reused:true} : {data:data as SimulationSnapshot, receivedAt:Date.now()};
           snapshots.current.set(next?.symbol ?? '', entry);
-          if (!next?.symbol) writeMarketCache(identity, entry);
+          if (!next?.symbol && !recent) writeMarketCache(identity, entry);
         }
         if (!admin && initialPage === 'simulation' && !location.search && document.referrer &&
           new URL(document.referrer).origin === location.origin && new URL(document.referrer).pathname === url(lang, 'wallet')) {
@@ -176,7 +183,7 @@ export function SimulationPage({ lang, page: initialPage, services }: LocaleProp
         <SimulationMarket key={scope + ':' + (symbol ?? '')} lang={lang} symbol={symbol ?? ''} rootPath={url(lang, 'simulation')}
           companyPath={url(lang, 'simulationCompany')} otherPath={url(lang === 'fr' ? 'en' : 'fr', page)}
           orderScope={scope} transport={simulation.request} market={market} portfolioEnabled={false}
-          routeSearch={search} snapshots={snapshots.current} onMarketReady={onMarketReady} embedded />
+          routeSearch={search} snapshots={snapshots.current} historyCache={historyCache.current} onMarketReady={onMarketReady} embedded />
         : state === 'loading' && !admin ? <SimulationMarketPending lang={lang}
           symbol={page === 'simulationCompany' ? symbol ?? copy[lang].simulationCompany : undefined}
           companyPath={url(lang, 'simulationCompany')} routeSearch={search} /> : <>

@@ -5,8 +5,15 @@ import { catalogueSectors, catalogueSegments, filterMarketEquities, marketPageSi
 import type { CatalogueIssuer, MarketEquity } from '../../../core/market';
 import type { SimulationSnapshot } from '../../../../supabase/brvm-simulation/integration/store';
 import { simulationCatalogueSearch, simulationHref } from './navigation';
+import trainingCatalogue from '../../../../supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json';
 
 type Quotes = SimulationSnapshot['equities'];
+
+// The reference contains public issuer facts only. Live eligibility and quotes come from the market API.
+export const trainingDirectory = trainingCatalogue.records.map(({symbol, name, country, sector, segment, status, aliases}) => ({
+  id: symbol, symbol, name, country, sector, segment, status, aliases: aliases ?? [],
+  source: trainingCatalogue.source, observedOn: trainingCatalogue.observedOn
+})) as CatalogueIssuer[];
 
 export function SimulationCatalogue({ lang, issuers, equities, companyPath, failed, loading, routeSearch, checking = false }: {
   lang: Locale; issuers: readonly CatalogueIssuer[]; equities: Quotes; companyPath: string; failed: boolean; loading: boolean; routeSearch: string;
@@ -41,7 +48,7 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
     query, sector, '', '', lang), [catalogue, segment, query, sector, lang]);
   const pages = Math.max(1, Math.ceil(filtered.length / marketPageSize));
   const current = Math.min(page, pages);
-  const rows = checking ? [] : filtered.slice((current-1)*marketPageSize, current*marketPageSize);
+  const rows = filtered.slice((current-1)*marketPageSize, current*marketPageSize);
   const reservedRows = query || sector || segment ? 1 : marketPageSize;
   const skeleton = loading ? Array.from({length:Math.max(0,reservedRows-rows.length)}, (_, index) => index) : [];
   const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
@@ -54,7 +61,7 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
       : Array<string>(4).fill(loading && !failed ? t('En attente', 'Pending') : unavailable);
   };
   const detail = (row: MarketEquity) => {
-    const eligibility = row.issuer?.status === 'suspended' ? t('Suspendu', 'Suspended')
+    const eligibility = checking ? t('Statut à vérifier', 'Status to be verified') : row.issuer?.status === 'suspended' ? t('Suspendu', 'Suspended')
       : quotes.get(row.symbol)?.tradable ? t('Actif', 'Active')
         : loading && !failed ? t('Statut en attente', 'Status pending') : t('Non activé ou indisponible', 'Inactive or unavailable');
     return row.issuer ? catalogueSegments[row.issuer.segment][lang]+' · '+eligibility : eligibility;
@@ -82,7 +89,8 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
         {Object.entries(catalogueSegments).map(([key,label])=><option key={key} value={key}>{label[lang]}</option>)}
       </select></label>
     </div>
-    <p role="status">{loading ? t('Chargement du catalogue…', 'Loading catalogue…')
+    <p role="status">{checking ? filtered.length + ' ' + t('titres · Référentiel du 09/12/2026 · Cotations en attente', 'instruments · Reference dated 09 Dec 2026 · Quotes pending')
+      : loading ? t('Chargement du catalogue…', 'Loading catalogue…')
       : filtered.length === 0 && failed ? t('Catalogue indisponible', 'Catalogue unavailable')
         : filtered.length + ' ' + t('titres', 'instruments')}</p>
     {(loading || rows.length>0) && <>
@@ -90,7 +98,7 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
         <table className="sim-table"><thead><tr><th scope="col">{t('Société', 'Company')}</th>
           {columns.map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{rows.map(row=><tr key={row.symbol}>
-            <th scope="row"><a href={profile(row.symbol)}>{row.name} · {row.symbol}</a><small>{detail(row)}</small></th>
+            <th scope="row">{checking ? <span>{row.name} · {row.symbol}</span> : <a href={profile(row.symbol)}>{row.name} · {row.symbol}</a>}<small>{detail(row)}</small></th>
             {values(row.symbol).map((value,i)=><td key={columns[i]}>{value}</td>)}
           </tr>)}{skeleton.map(index=><tr key={index} aria-hidden="true">
             <td><span className="sim-skeleton" /></td>{columns.map(label=><td key={label}><span className="sim-skeleton" /></td>)}
@@ -99,7 +107,7 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
       <ul className="market-mobile-equities">{rows.map(row=>{
         const [price, variation, volume, liquidity] = values(row.symbol);
         return <li key={row.symbol} className="sim-mobile-company">
-          <div className="sim-mobile-summary"><div><a href={profile(row.symbol)}>{row.name} · {row.symbol}</a>
+          <div className="sim-mobile-summary"><div>{checking ? <span>{row.name} · {row.symbol}</span> : <a href={profile(row.symbol)}>{row.name} · {row.symbol}</a>}
             <small>{detail(row)}</small></div><div><strong>{price}</strong><small>{variation}</small></div></div>
           <details><summary>{t('Volume et liquidité', 'Volume and liquidity')}</summary><dl>
             <div><dt>{columns[2]}</dt><dd>{volume}</dd></div><div><dt>{columns[3]}</dt><dd>{liquidity}</dd></div>

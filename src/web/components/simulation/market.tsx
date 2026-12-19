@@ -8,10 +8,11 @@ import type { SimulationTransport } from '../../simulationServices';
 import type { SimulationSnapshot } from '../../../../supabase/brvm-simulation/integration/store';
 import { clearMarketCache, marketCacheMaxAge, readMarketCache, writeMarketCache } from '../../simulationMarketCache';
 import type { MarketCacheEntry } from '../../simulationMarketCache';
-import { SimulationCatalogue } from './catalogue';
+import { SimulationCatalogue, trainingDirectory } from './catalogue';
 import { hostedSimulation } from '../../../config/publicSupabase';
 import { canPollSimulation, simulationPollMs } from '../../simulationServices';
 import { simulationCatalogueSearch, simulationHref, simulationSummaryQuery } from './navigation';
+import type { SimulationHistoryCache } from './charts';
 
 const HistoryChart = lazy(() => import('./charts').then(({HistoryChart}) => ({default:HistoryChart})));
 const SimulationMarketActivity = lazy(() => import('./charts').then(({SimulationMarketActivity}) => ({default:SimulationMarketActivity})));
@@ -24,8 +25,7 @@ const SimulationPortfolio = lazy(() => import('./portfolio-ui').then(({Simulatio
 
 const labels = (lang: Locale) => (fr: string, en: string) => lang === 'fr' ? fr : en;
 function SimulationNotice({lang}: {lang: Locale}) {
-  return <p className="sim-label">{labels(lang)('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
-    'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>;
+  return <p className="sim-footnote">{labels(lang)('Marché simulé · Cours fictifs', 'Simulated market · Fictitious prices')}</p>;
 }
 
 function PendingTicker({children}: {children: ReactNode}) {
@@ -39,10 +39,10 @@ export function SimulationMarketPending({lang, symbol, companyPath, routeSearch}
   return <div className="sim-market">
     <SimulationNotice lang={lang} />
     <div className="wallet-heading"><h1 id="simulation-heading" tabIndex={-1}>
-      {symbol ? companyProfile(symbol)?.name ?? symbol : t('Marché simulé', 'Simulated market')}
+      {symbol ? companyProfile(symbol)?.name ?? trainingDirectory.find(issuer => issuer.symbol === symbol)?.name ?? symbol : t('Marché simulé', 'Simulated market')}
     </h1></div>
     <PendingTicker>{t('Vérification de la session…', 'Checking your session…')}</PendingTicker>
-    {!symbol && <SimulationCatalogue lang={lang} issuers={[]} equities={[]} companyPath={companyPath}
+    {!symbol && <SimulationCatalogue lang={lang} issuers={trainingDirectory} equities={[]} companyPath={companyPath}
       routeSearch={routeSearch} loading checking failed={false} />}
   </div>;
 }
@@ -62,9 +62,9 @@ function VisibleChart({children}: {children: ReactNode}) {
 }
 
 export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPath, otherPath, orderScope, transport = fetch, market, ordersEnabled = true,
-  portfolioEnabled = true, embedded = false, routeSearch = '', snapshots, onMarketReady }: { lang: Locale; symbol: string; rootPath: string; companyPath?: string; otherPath: string;
+  portfolioEnabled = true, embedded = false, routeSearch = '', snapshots, historyCache, onMarketReady }: { lang: Locale; symbol: string; rootPath: string; companyPath?: string; otherPath: string;
   orderScope: string; transport?: SimulationTransport; market?: MarketServices; ordersEnabled?: boolean; portfolioEnabled?: boolean; embedded?: boolean;
-  routeSearch?: string; snapshots?: Map<string, MarketCacheEntry>; onMarketReady?: () => void }) {
+  routeSearch?: string; snapshots?: Map<string, MarketCacheEntry>; historyCache?: SimulationHistoryCache; onMarketReady?: () => void }) {
   const intl = lang === 'fr' ? 'fr-FR' : 'en-GB';
   const t = labels(lang);
   const query = simulationSummaryQuery(symbol);
@@ -127,6 +127,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
         });
         if (!controller.signal.aborted && (response.status === 401 || response.status === 403)) {
           snapshots?.clear();
+          historyCache?.clear();
           clearMarketCache();
           setEntry(undefined);
           setCatalogueEntry(undefined);
@@ -166,7 +167,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       document.removeEventListener('visibilitychange', resume);
     };
     // The effect owns receivedAt until the next route or explicit retry.
-  }, [transport, query, symbol, snapshots, attempt, embedded, orderScope]);
+  }, [transport, query, symbol, snapshots, historyCache, attempt, embedded, orderScope]);
   useEffect(() => { if (currentSnapshot) onMarketReady?.(); }, [currentSnapshot, onMarketReady]);
   const quote = currentSnapshot?.equities.find(row => row.symbol === symbol);
   const issuer = (hostedSimulation ? currentSnapshot?.catalogue ?? [] : issuers).find(row => row.symbol === symbol);
@@ -198,7 +199,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       <span>{t('Horloge simulée', 'Simulated clock')} · {dateTime.format(new Date(currentSnapshot.now))} UTC</span>
       <span>{t('Dernière cotation simulée', 'Last simulated quote')} · {dateTime.format(new Date(currentSnapshot.quotesAt))} UTC</span>
       {!symbol && <strong>{t('Composite simulé', 'Simulated Composite')} · {format.format(currentSnapshot.composite)} pts</strong>}
-      {(failed || refreshing) && <span>{t('Dernier état reçu', 'Last received snapshot')}{refreshing && !failed ? t(' · Actualisation…', ' · Refreshing…') : ''}</span>}
+      {(failed || refreshing || (entry ?? catalogueEntry)?.reused) && <span>{t('Dernier état reçu', 'Last received snapshot')}{refreshing && !failed ? t(' · Actualisation…', ' · Refreshing…') : ''}</span>}
     </div>}
     {embedded && symbol && !currentSnapshot && !failed && <div className="wallet-card sim-trade-summary" aria-hidden="true">
       <span className="sim-skeleton" />
@@ -214,7 +215,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
     {!symbol && <SimulationCatalogue lang={lang} issuers={issuers} equities={snapshot?.equities ?? []}
       companyPath={companyPath} routeSearch={routeSearch} failed={catalogueFailed || failed} loading={!snapshot && !failed && !catalogueFailed} />}
     {snapshot && !symbol && <VisibleChart><Suspense fallback={fallback}>
-      <SimulationMarketActivity lang={lang} snapshot={snapshot} companyPath={companyPath} transport={transport} />
+      <SimulationMarketActivity lang={lang} snapshot={snapshot} companyPath={companyPath} transport={transport} historyCache={historyCache} />
     </Suspense></VisibleChart>}
     {embedded && symbol && (issuer || company || quote) && <>
       <nav className="market-history-ranges" aria-label={t('Rubriques de la société', 'Company sections')}>
@@ -226,7 +227,7 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
         : issuer ? <CatalogueOverview lang={lang} issuer={issuer} /> : <p>{unavailable}</p>)}
       {section==='financials' && <CompanyFinancials lang={lang} symbol={symbol} />}
       {section==='documents' && <CompanyDocuments lang={lang} symbol={symbol} company={name}
-        archive={company?.sources.reports} loadArchive={issuer ? market?.companyArchive : undefined} />}</Suspense>
+        archive={company?.sources.reports} loadArchive={!company?.sources.reports && issuer ? market?.companyArchive : undefined} />}</Suspense>
     </>}
     {currentSnapshot && quote && (!embedded || section==='quotes') && <>
       <section className="wallet-card">
@@ -242,7 +243,8 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
         </dl>
       </section>
       {snapshot && <VisibleChart><Suspense fallback={fallback}>
-        <HistoryChart key={symbol + snapshot.historyThrough} lang={lang} symbol={symbol} transport={transport} />
+        <HistoryChart key={symbol + snapshot.historyThrough} lang={lang} symbol={symbol} transport={transport}
+          cache={historyCache} cacheKey={symbol + ':' + snapshot.historyThrough} />
       </Suspense></VisibleChart>}
     </>}
     {currentSnapshot && symbol && !quote && (!embedded || section==='quotes') && <p role="status">

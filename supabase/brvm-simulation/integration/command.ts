@@ -58,6 +58,10 @@ export function simulationCommand(deps: Dependencies) {
       });
       if (resource === 'market' && !write) {
         const view = data.view ?? 'full';
+        if (view === 'access') {
+          if (timings) timings.marketAccess = 1;
+          return {body: {kind: 'simulation', allowed: true}};
+        }
         if (view !== 'full' && view !== 'summary' && view !== 'history') invalid();
         return { body: await deps.readMarket(symbol == null ? undefined : candidateSymbol(symbol), view, timings) };
       }

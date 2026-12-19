@@ -142,8 +142,8 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="wallet-card sim-portfolio" id="portefeuille">
-    <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
-      'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>
+    {view !== 'performance' && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
+      'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
     <h2>{t('Portefeuille virtuel', 'Virtual portfolio')}</h2>
     {!data ? readFailure ? <div role="alert">
       <p>{t('Le portefeuille virtuel n’a pas pu être chargé.', 'The virtual portfolio could not be loaded.')}</p>

@@ -367,7 +367,9 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     assert.match(render(lang, 'simulator'), /src="\/assets\/preview\.js"/);
     const simulation = render(lang, 'simulation');
     assert.match(simulation, /class="wallet-ticker sim-ticker-placeholder"/);
-    assert.match(simulation, /class="sim-skeleton"/);
+    assert.match(simulation, /Africa Global Logistics/);
+    assert.match(simulation, /48 titres|48 instruments/);
+    assert.doesNotMatch(simulation, /societe\/\?symbol=|company\/\?symbol=/);
     assert.doesNotMatch(simulation, /class="wallet-ticker sim-ticker"/);
     assert.match(render(lang, 'home', undefined, false, undefined, 'styles-version.css'), /href="\/assets\/styles-version\.css"/);
     const homeLink = `<a class="nav-home" href="${url(lang, 'home')}"`;

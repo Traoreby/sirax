@@ -367,6 +367,9 @@ export async function verifyIntegration({ psql, repo, port }) {
       }
     }
     assert.equal((await request(null,'market')).status,401);
+    assert.equal((await request(null,'market',{view:'access'})).status,401);
+    assert.deepEqual(await get(a.auth,'market',{view:'access'}),{kind:'simulation',allowed:true});
+    if (nativeMfa) assert.equal((await request(nativeMfa.aal1,'market',{view:'access'})).status,401);
     assert.equal((await request({access_token:'invalid'},'market')).status,401);
     if (!native) assert.equal((await request(sessionFor(a,'aal1',1),'market')).status,401);
     assert.equal((await request(a.auth,'market',{},false,{}, {Origin:'https://example.invalid'})).status,403);
@@ -549,6 +552,7 @@ export async function verifyIntegration({ psql, repo, port }) {
       assert.equal((await request(b.auth,resource)).status,401);
     }
     assert.equal((await request(b.auth,'market',{view:'summary'})).status,401);
+    assert.equal((await request(b.auth,'market',{view:'access'})).status,401);
     console.log('Session client révoquée : lecture du marché et accès aux ordres refusés malgré le jeton précédemment émis.');
     if (nativeMfa) {
       await nativeMfa.revokeAdmin();
