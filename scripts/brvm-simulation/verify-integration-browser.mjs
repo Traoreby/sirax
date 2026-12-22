@@ -195,7 +195,9 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
     console.log('Chromium : ticket et estimation visibles avant réponse privée, soumission bloquée, lecture unique ('+ticketReadyMs+' ms).');
     await confirmOrder();
-    await wait('document.querySelector(".sim-orders")?.innerText.includes("2 share(s)")');
+    await wait('Array.from(document.querySelectorAll(".sim-orders dt")).some(dt=>dt.textContent.includes("Available shares")&&dt.nextElementSibling.textContent==="2")');
+    await click(".sim-order-dialog-header button");
+    await wait('!document.querySelector(".sim-order-dialog")');
 
     const layouts = [
       {width:1440,menu:'.wallet-desktop-nav'}, {width:768,menu:'.wallet-tablet-nav'}, {width:390,menu:'.wallet-mobile-nav details'}
@@ -286,6 +288,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           await trustedClick('[aria-controls="simulation-ticket"]');
           await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
           const ticket = Math.round(performance.now()-start);
+          await trustedClick(".sim-order-dialog-header button");
+          await wait('!document.querySelector(".sim-order-dialog")');
           start = performance.now();
           await trustedClick('.sim-market .wallet-heading a');
           await until();
@@ -374,6 +378,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await click('[aria-controls="simulation-ticket"]');
       await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
       const ticketMs = Math.round(performance.now() - ticketStart);
+      await click(".sim-order-dialog-header button");
+      await wait('!document.querySelector(".sim-order-dialog")');
       const backStart = performance.now();
       await evaluate('history.back()');
       await wait(pathEquals(layout.market)+' && document.querySelector(".sim-catalogue input[type=search]")?.value==="SNTS"');
@@ -416,15 +422,37 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('document.querySelector(".sirax-market-star")?.getAttribute("aria-pressed")==="true"');
     await click('.sim-favorites-filter');
     await wait('location.search.includes("favorites=1")');
+    const marketUrl = await evaluate("location.href");
     await click('.sirax-market-buy');
-    await wait('location.search.includes("side=buy") && !!document.querySelector("#simulation-ticket input[name=quantity]")');
+    await wait('!!document.querySelector("#simulation-ticket[open] input[name=quantity]")');
+    assert.equal(await evaluate("location.href"),marketUrl);
     assert.equal(await evaluate('document.querySelector("#simulation-ticket select[name=side]")?.value'),'buy');
-    await click('.sim-market .wallet-heading a');
+    await wait('!!document.querySelector(".sim-order-dialog form button:not([disabled])")');
+    await evaluate('(()=>{const select=document.querySelector(".sim-order-dialog form select:not([name])");select.value="limit";select.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    await wait('!!document.querySelector(".sim-order-dialog input[name=limit]")');
+    await setInput('.sim-order-dialog input[name=quantity]','1');
+    await setInput('.sim-order-dialog input[name=limit]','1');
+    await click('.sim-order-dialog form button');
+    await wait('!!document.querySelector(".sim-order-dialog .sim-order-review button.primary:not([disabled])")');
+    await click('.sim-order-dialog .sim-order-review button.primary');
+    await wait('!!document.querySelector(".sim-order-dialog .sim-order-receipt[data-status=pending]")');
+    await wait('!!document.querySelector(".sim-order-dialog-header button:not([disabled])")');
+    await click(".sim-order-dialog-header button");
+    await wait('!document.querySelector(".sim-order-dialog")');
     await wait(pathEquals(marketPath)+' && location.search.includes("favorites=1") && !!document.querySelector(".sirax-market-star")');
     await click('.sim-favorites-filter');
     await wait('!location.search.includes("favorites=1")');
     await click('.wallet-desktop-nav a[href$="#positions"]');
     await wait(pathEquals('/fr/portefeuille/')+' && location.hash==="#positions"');
+    await wait('!!document.querySelector(".portfolio-open-orders summary")');
+    await click('.portfolio-open-orders summary');
+    await wait('!!document.querySelector(".portfolio-open-orders .sim-orders details summary")');
+    await click('.portfolio-open-orders .sim-orders details summary');
+    await wait('!!document.querySelector(".portfolio-open-orders .sim-orders details button:not([disabled])")');
+    await click('.portfolio-open-orders .sim-orders details button');
+    await wait('!!document.querySelector(".portfolio-open-orders .sim-order-receipt[data-status=cancelled]")');
+    await wait('document.querySelector(".portfolio-open-orders")?.textContent.includes("Aucun ordre en cours")');
+    await click('.portfolio-open-orders summary');
     await wait('!!document.querySelector(\'.wallet-desktop-nav a[href$="/marche-simule/"]\')');
     const portfolioBackStart = performance.now();
     await click('.wallet-desktop-nav a[href$="/marche-simule/"]');
@@ -456,7 +484,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     assert.equal(await evaluate('!!document.querySelector("[aria-controls=simulation-ticket]")'),false);
     console.log('Chromium : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
     await navigate('/fr/portefeuille/#history');
-    await wait('document.body.innerText.includes("Historique des ordres et exécutions")');
+    await wait('location.hash==="#positions" && !!document.querySelector(".portfolio-value-amount")');
+    assert.equal(await evaluate('!!document.querySelector("a[href=\\"#history\\"],a[href=\\"#performance\\"],a[href=\\"#discover\\"]")'),false);
     await navigate('/fr/portefeuille/#positions');
     for (const width of [1440,768,390]) {
       await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -464,14 +493,15 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
     }
     await click('.portfolio-holding summary');
-    const sellLink = '.portfolio-holding[open] a[href*="symbol=SNTS&side=sell"]';
+    const sellLink = '.portfolio-holding[open] button[aria-haspopup="dialog"]';
     await wait('!!document.querySelector('+JSON.stringify(sellLink)+')');
     await click(sellLink);
-    await wait('location.search.includes("side=sell") && document.querySelector(".sim-orders select[name=side]")?.value==="sell"');
+    await wait('location.hash==="#positions" && document.querySelector(".sim-order-dialog select[name=side]")?.value==="sell"');
     await confirmOrder();
-    await wait('document.querySelector(".sim-orders")?.innerText.includes("1 titre(s)")');
+    await click(".sim-order-dialog-header button");
+    await wait('!document.querySelector(".sim-order-dialog") && document.querySelector(".portfolio-holding summary span:nth-child(2) strong")?.textContent==="1"');
     await navigate('/en/portfolio/#performance');
-    await wait('document.body.innerText.includes("Return unavailable")');
+    await wait('location.hash==="#positions" && !!document.querySelector(".portfolio-value-amount")');
     await navigate('/fr/portefeuille/marche-simule/admin/');
     await wait('document.body.innerText.includes("Accès refusé")');
     if (browserMfaCode) {
@@ -481,7 +511,9 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await signIn(email);
       await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sirax-market-list")');
       await navigate('/fr/portefeuille/#history');
-      await wait('!!document.querySelector(".sim-orders details") && document.querySelector(".sim-orders details summary").textContent.includes("Vente")');
+      await wait('location.hash==="#positions" && document.querySelector(".portfolio-holding summary span:nth-child(2) strong")?.textContent==="1"');
+      await click(".portfolio-open-orders summary");
+      await wait('document.querySelector(".portfolio-open-orders")?.textContent.includes("Aucun ordre en cours")');
     }
     await cdp('Storage.clearDataForOrigin',{origin,storageTypes:'all'});
     await navigate('/en/portfolio/simulated-market/admin/');
@@ -497,7 +529,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     }
     await wait(pathEquals('/en/portfolio/simulated-market/admin/')+' && document.body.innerText.includes("Engine log")');
     assert.ok(await evaluate('!!document.querySelector(".sim-order-form input[name=reason]")'));
-    console.log('Chromium : connexion, achat et vente confirmés, catalogue et fiches FR/EN à 1440/768/390 px, historique, positions, performance et accès administrateur vérifiés.');
+    console.log('Chromium : connexion, achat et vente dans le dialogue, ordre limité et annulation depuis les positions, anciennes rubriques redirigées, catalogue FR/EN à 1440/768/390 px et accès administrateur vérifiés.');
   } finally {
     if (socket?.readyState === WebSocket.OPEN) await send('Browser.close').catch(()=>browser.kill());
     else if (browser.exitCode===null) browser.kill();

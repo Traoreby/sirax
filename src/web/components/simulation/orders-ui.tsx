@@ -34,9 +34,10 @@ const reasons: Record<string, [string, string]> = {
   liquidity_remainder: ['Reliquat annulé faute de liquidité', 'Unfilled remainder cancelled'],
 };
 
-export function SimulationOrders({ lang, symbol, open, scope, transport = fetch, reviewRequired = false, walletPath, referencePrice, initialResponse, initialSide }: {
+export function SimulationOrders({ lang, symbol, open, scope, transport = fetch, reviewRequired = false, referencePrice, initialSide, compact = false, activeOnly = false, onBusyChange, onConfirmed }: {
   lang: 'fr' | 'en'; symbol: string; open: boolean; scope: string; transport?: SimulationTransport;
-  reviewRequired?: boolean; walletPath?: string; referencePrice?: number; initialResponse?: Promise<Response>; initialSide?: 'buy' | 'sell';
+  reviewRequired?: boolean; referencePrice?: number; initialSide?: 'buy' | 'sell';
+  compact?: boolean; activeOnly?: boolean; onBusyChange?: (busy: boolean) => void; onConfirmed?: () => void;
 }) {
   const column = lang === 'fr' ? 0 : 1;
   const t = (fr: string, en: string) => column ? en : fr;
@@ -63,14 +64,12 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   const [notice, setNotice] = useState('');
   const [receipt, setReceipt] = useState<{status:Status; id:string; filled:number; quantity:number; reason:string|null}>();
   const [refreshingBalance, setRefreshingBalance] = useState(false);
+  useEffect(() => { onBusyChange?.(sending); }, [sending, onBusyChange]);
   const busy = useRef(false);
   const mutationRevision = useRef(0);
-  const initialRead = useRef(initialResponse);
 
   async function load(signal?: AbortSignal) {
-    const pending = initialRead.current;
-    initialRead.current = undefined;
-    const response = await (pending ?? transport('/api/simulation/orders', { signal }));
+    const response = await transport('/api/simulation/orders', { signal });
     if (!signal?.aborted) {
       setWalletMissing(response.status===404);
       if (response.status === 401 || response.status === 403) setSnapshot(undefined);
@@ -130,6 +129,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
       setAction(undefined);
       try { sessionStorage.removeItem(pendingKey); } catch { /* Storage may be disabled. */ }
       setReceipt({status:order.status,id:order.id,filled:order.filled,quantity:order.quantity,reason:order.terminal_reason});
+      onConfirmed?.();
       setRefreshingBalance(true);
       setOlder(rows => rows.map(row => row.id === order.id ? { ...row, status:order.status, terminal_reason:order.terminal_reason } : row));
       const updated = await load().catch(() => undefined);
@@ -189,8 +189,9 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     } finally { busy.current = false; setSending(false); }
   }
 
-  const orders = snapshot ? [...new Map([...snapshot.orders, ...older.filter(row => !snapshot.orders.some(order => order.id === row.id))]
+  const allOrders = snapshot ? [...new Map([...snapshot.orders, ...older.filter(row => !snapshot.orders.some(order => order.id === row.id))]
     .map(row => [row.id,row])).values()] : [];
+  const orders = activeOnly ? allOrders.filter(order => !order.terminal_reason && (order.status === 'pending' || order.status === 'partial')) : allOrders;
 
   const estimate = review?.estimate;
   const amount = (value: string | null) => value === null ? t('Indisponible','Unavailable') : money(value);
@@ -201,9 +202,9 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
       ? BigInt(units) * BigInt(indicatedPrice) : undefined;
   const indicativeFee = indicativeGross === undefined ? undefined : (indicativeGross + 499n) / 500n;
   return <section className="wallet-card sim-orders" id="simulation-orders">
-    {!symbol && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
+    {!symbol && !activeOnly && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
-    <h2>{t('Ordres virtuels', 'Virtual orders')}</h2>
+    <h2>{activeOnly ? t('Ordres en cours', 'Open orders') : t('Ordres virtuels', 'Virtual orders')}</h2>
     {receipt && <div className="sim-order-receipt" data-status={receipt.status} role="status">
       <strong>{states[receipt.status][column]}</strong>
       <span>{receipt.filled}/{receipt.quantity} {t('exécuté(s)', 'filled')} · {t('Référence', 'Reference')} <code>{receipt.id}</code></span>
@@ -212,11 +213,11 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     </div>}
     {sending && !receipt && <p role="status">{t('Traitement de la demande…', 'Processing request…')}</p>}
     {loadFailed && <p role="alert">{walletMissing ? t('Créez d’abord votre portefeuille virtuel.', 'Create your virtual portfolio first.')
-      : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}{walletMissing && walletPath && <> <a href={walletPath}>{t('Ouvrir mon portefeuille', 'Open My portfolio')}</a></>}</p>}
+      : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}</p>}
     {loadFailed && !walletMissing && <button type="button" className="button outline" onClick={() => { setLoadFailed(false); setReload(value => value + 1); }}>
       {t('Réessayer', 'Try again')}</button>}
     {!snapshot && !loadFailed && <p role="status">{t('Vérification des espèces et titres disponibles…', 'Checking available cash and shares…')}</p>}
-    {snapshot && <>
+    {snapshot && !activeOnly && <>
       <dl className="sim-quote-grid" aria-busy={refreshingBalance}>
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>
         <div><dt>{t('Réservées', 'Reserved')}</dt><dd>{money(snapshot.reserved)}</dd></div>
@@ -264,18 +265,13 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         </div>
       </section>}
       {notice && <p role="status">{notice}</p>}
-      {walletPath && <nav className="company-shortcuts" aria-label={t('Suivi du portefeuille', 'Portfolio tracking')}>
-        <a href={walletPath+'#positions'}>{t('Mon portefeuille', 'My portfolio')}</a>
-        <a href={walletPath+'#history'}>{t('Historique des ordres', 'Order history')}</a>
-        <a href={walletPath+'#performance'}>{t('Voir ma performance', 'View my performance')}</a>
-      </nav>}
       {action && !sending && <button type="button" onClick={() => void send(action)}>{t('Réessayer', 'Retry')}</button>}
-      <h3>{t('Positions', 'Positions')}</h3>
+      {!compact && <>{!activeOnly && <><h3>{t('Positions', 'Positions')}</h3>
       {snapshot.positions.length ? <ul>{snapshot.positions.map(position => <li key={position.symbol}>
         {position.symbol} · {position.quantity} {t('titre(s)', 'share(s)')} · {position.available} {t('disponible(s)', 'available')}
         {' · '}{t('PRU', 'Average cost')} {position.pru} XOF · {t('Coût restant', 'Remaining cost')} {money(position.cost)}
       </li>)}</ul> : <p>{t('Aucune position.', 'No positions.')}</p>}
-      <h3>{t('Historique des ordres et exécutions', 'Order and fill history')}</h3>
+      <h3>{t('Historique des ordres et exécutions', 'Order and fill history')}</h3></>}
       {orders.length ? orders.map(order => <details key={order.id}>
         <summary>{order.symbol} · {order.side === 'buy' ? t('Achat', 'Buy') : t('Vente', 'Sell')} · {states[order.status][column]}
           {' · '}{order.filled}/{order.quantity} {t('exécuté(s)', 'filled')}</summary>
@@ -291,9 +287,10 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         <ol>{order.events.map((event, index) => <li key={index}>{date(event.at)} · {states[event.status][column]}</li>)}</ol>
         {!order.terminal_reason && <button type="button" disabled={sending || !!action}
           onClick={() => void send({id:order.id, action:'cancel'})}>{t('Annuler le reliquat', 'Cancel remainder')}</button>}
-      </details>) : <p>{t('Aucun ordre.', 'No orders.')}</p>}
+      </details>) : <p>{activeOnly ? t('Aucun ordre en cours sur cette page.', 'No open orders on this page.') : t('Aucun ordre.', 'No orders.')}</p>}
       {hasMore && snapshot.orders.length === 20 && <button type="button" disabled={sending}
-        onClick={() => void previous()}>{t('Ordres précédents', 'Earlier orders')}</button>}
+        onClick={() => void previous()}>{activeOnly ? t('Afficher les ordres en cours plus anciens', 'Show earlier open orders') : t('Ordres précédents', 'Earlier orders')}</button>}
+      </>}
     </>}
   </section>;
 }

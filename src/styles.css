@@ -288,16 +288,8 @@
 .portfolio-holdings-table td { font-variant-numeric: tabular-nums; }
 .portfolio-holdings-table th a { text-decoration: underline; text-underline-offset: .18em; }
 .portfolio-holdings-table time { display: block; color: var(--muted); font-size: .8em; }
-.wallet-report { display: grid; gap: 14px; min-width: 0; }
-.wallet-report .wallet-heading { padding-block: 14px 0; }
-.wallet-report h1:focus-visible, #cash-movements:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
-.wallet-report-notice { display: flex; align-items: center; gap: 12px; color: var(--muted); }
-.wallet-report-notice svg { flex: none; color: var(--gold-icon); }
+#wallet-report-heading:focus-visible, #cash-movements:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
 .wallet-performance-metrics small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; font-weight: 550; }
-.wallet-report-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.wallet-report-breakdown dl { margin: 0; }
-.wallet-report-breakdown dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 14px; padding-block: 8px; border-top: 1px solid var(--line-warm); }
-.wallet-report-breakdown dd { margin: 0; color: var(--muted); font-size: .86rem; }
 #cash-movements { scroll-margin-top: 16px; }
 .wallet-cash-table { margin-bottom: 10px; }
 .wallet-cash-table table { min-width: 43rem; }
@@ -323,7 +315,6 @@
 .wallet-security-setup code { overflow-wrap: anywhere; }
 .wallet-security-form p { margin: 0; }
 @media (max-width: 680px) {
-  .wallet-report-breakdown { grid-template-columns: minmax(0, 1fr); }
   .wallet-profile .wallet-heading { padding-block: 18px 12px; }
   .wallet-profile-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .wallet-profile-grid dl > div { padding-block: 7px; }
@@ -355,11 +346,6 @@
 .wallet-settings-head .button { padding-inline: 8px; min-height: 40px; }
 .wallet-settings > p { margin-top: 8px; color: var(--muted); }
 .wallet-wide { grid-column: 1 / -1; }
-.wallet-chart-placeholder { min-height: 147px; display: grid; place-content: center; justify-items: center; gap: 5px; padding: 12px; border: 1px dashed var(--border-emphasis); border-radius: 11px; background: var(--green-soft); text-align: center; }
-.wallet-chart-placeholder > svg { color: var(--green); width: 28px; height: 28px; }
-.wallet-chart-placeholder p, .wallet-allocation p { font-size: .84rem; }
-.wallet-allocation { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.wallet-allocation > svg { color: var(--gold-icon); }
 .wallet-market-overview dl { display: grid; gap: 5px; margin: 0; }
 .wallet-market-overview dl > div { display: flex; gap: 8px; justify-content: space-between; padding-block: 7px; border-bottom: 1px solid var(--line-warm); }
 .wallet-market-overview dt { font-weight: 650; }
@@ -371,7 +357,6 @@
 .wallet-operations li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-warm); }
 .wallet-operations time { display: block; font-size: .8rem; color: var(--muted); }
 .wallet-operation-amount { flex: 0 0 auto; max-width: 55%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
-.wallet-discover > div + div { margin-top: 12px; }
 .wallet-card .table-scroll { margin-block: 8px; }
 
 .market-page { display: grid; gap: 18px; }
@@ -1440,4 +1425,26 @@ html:has(.sim-integration) { scrollbar-gutter: stable; }
 .sim-orders .sim-quote-grid[aria-busy=true] { opacity:.65; }
 @media(max-width:560px) {
   .market-history-plot { padding:9px 5px 5px; }
+}
+.market-history-plot .chart-volume-plot { height:120px; }
+.sim-order-dialog {
+  position:fixed; inset:0 0 0 auto; margin:0; width:min(100%, 460px); max-width:100%;
+  height:100dvh; max-height:100dvh; background:var(--paper); color:var(--forest);
+  border:0; border-left:1px solid var(--line-warm); padding:18px; overflow:auto;
+  box-shadow:-12px 0 40px rgba(18,66,55,.2);
+}
+.sim-order-dialog::backdrop { background:rgba(17,45,36,.42); }
+.sim-order-dialog-header { display:flex; justify-content:space-between; align-items:center; gap:12px; position:sticky; top:0; background:var(--paper); z-index:1; padding-block:6px 12px; }
+.sim-order-dialog-header h2 { margin:0;font-size:1.25rem; }
+.sim-order-dialog .sim-orders { border:0; padding:0; }
+.sim-order-dialog .sim-orders > h2 { display:none; }
+.sim-order-dialog .sim-order-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sim-order-dialog .sim-order-form > button { grid-column:1/-1; min-height:44px; }
+.sim-order-dialog .sim-quote-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.portfolio-open-orders { margin-top:12px; }
+.portfolio-open-orders > summary { font-weight:700; color:var(--forest); cursor:pointer; }
+.portfolio-open-orders .sim-orders { padding:12px 0 0; border:0; }
+.portfolio-open-orders .sim-orders > h2 { display:none; }
+@media (max-width:560px) {
+  .sim-order-dialog { inset:auto 0 0; width:100%; height:auto; max-height:92dvh; min-height: min(420px,92dvh); border:0; border-radius:18px 18px 0 0; padding:12px 14px max(18px,env(safe-area-inset-bottom)); }
 }

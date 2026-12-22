@@ -14,21 +14,21 @@ const securityLink = ['security', 'shield'] as const;
 const simulationLink = ['simulation', 'globe'] as const;
 const links = [
   ['dashboard', 'dashboard'], ['market', 'globe'], ['positions', 'layers'],
-  simulationLink, ['history', 'history'], ['performance', 'chart'], ['discover', 'book'], ['profile', 'account'], securityLink
+  simulationLink, ['profile', 'account'], securityLink
 ] as const satisfies readonly (readonly [string, IconName])[];
 
 const labels = {
   fr: {
-    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille', history: 'Historique des ordres',
+    dashboard: 'Tableau de bord', market: 'Marché BRVM', positions: 'Mon portefeuille',
     simulation: 'Marché simulé',
-    performance: 'Performance', discover: 'Découvrir', start: 'Accueil', marketShort: 'Marché',
+    start: 'Accueil', marketShort: 'Marché',
     positionsShort: 'Portefeuille', more: 'Plus', navigation: 'Navigation du portefeuille', account: 'Compte et langue', profile: 'Profil',
     security: 'Sécurité du compte', logout: 'Se déconnecter', returnHome: 'Retour au site SIRAX', mode: 'Simulation BRVM · XOF'
   },
   en: {
-    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio', history: 'Order history',
+    dashboard: 'Dashboard', market: 'BRVM market', positions: 'My portfolio',
     simulation: 'Simulated market',
-    performance: 'Performance', discover: 'Discover', start: 'Home', marketShort: 'Market',
+    start: 'Home', marketShort: 'Market',
     positionsShort: 'Portfolio', more: 'More', navigation: 'Portfolio navigation', account: 'Account and language', profile: 'Profile',
     security: 'Account security', logout: 'Sign out', returnHome: 'Back to the SIRAX website', mode: 'BRVM simulation · XOF'
   }
@@ -58,9 +58,9 @@ export function WalletLayout({ lang, page = 'wallet', children, sessionReady, bu
   const hash = walletHash ?? '';
   const simulationPage = isSimulationPage(page);
   const section = simulationPage ? 'simulation' : page !== 'wallet' ? 'market' : portfolioCategory(hash) ? 'positions'
-    : walletReport(hash) ?? links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
-  const sectionHeading = section === 'positions' ? 'portfolio-positions-heading' : section === 'profile' ? 'wallet-profile-heading'
-    : section === 'security' ? 'wallet-security-heading' : walletReport(hash) ? 'wallet-report-heading' : undefined;
+    : walletReport(hash) ? 'positions' : links.find(([key]) => key !== 'market' && hash === '#' + key)?.[0] ?? 'dashboard';
+  const sectionHeading = walletReport(hash) ? 'wallet-report-heading' : section === 'positions' ? 'portfolio-positions-heading'
+    : section === 'profile' ? 'wallet-profile-heading' : section === 'security' ? 'wallet-security-heading' : undefined;
   const alternate = lang === 'fr' ? 'en' : 'fr';
   const alternatePath = page === 'company' ? companyUrl(alternate, companySymbol, companyHash)
     : url(alternate, page) + (page === 'simulationCompany' ? companySearch(companySymbol).replace(/^&/, '?')

@@ -4,6 +4,7 @@ import { companyCatalogue } from '../../../config/marketCompanies';
 import { catalogueSectors, catalogueSegments, filterMarketEquities, marketPageSize } from '../../../core/market';
 import type { CatalogueIssuer, MarketEquity } from '../../../core/market';
 import type { SimulationSnapshot } from '../../../../supabase/brvm-simulation/integration/store';
+import type { TicketSelection } from './orderTicket';
 import { simulationCatalogueSearch, simulationHref } from './navigation';
 import trainingCatalogue from '../../../../supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json';
 
@@ -15,9 +16,10 @@ export const trainingDirectory = trainingCatalogue.records.map(({symbol, name, c
   source: trainingCatalogue.source, observedOn: trainingCatalogue.observedOn
 })) as CatalogueIssuer[];
 
-export function SimulationCatalogue({ lang, issuers, equities, companyPath, failed, loading, routeSearch, checking = false, scope, ordersEnabled = false }: {
+export function SimulationCatalogue({ lang, issuers, equities, companyPath, failed, loading, routeSearch, checking = false, scope, ordersEnabled = false, onOrder }: {
   lang: Locale; issuers: readonly CatalogueIssuer[]; equities: Quotes; companyPath: string; failed: boolean; loading: boolean; routeSearch: string;
   checking?: boolean; scope?: string; ordersEnabled?: boolean;
+  onOrder?: (selection: TicketSelection) => void;
 }) {
   const t = (fr: string, en: string) => lang === 'fr' ? fr : en;
   const [selection, setSelection] = useState(() => simulationCatalogueSearch(routeSearch));
@@ -90,10 +92,9 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
         : loading && !failed ? t('Statut en attente', 'Status pending') : t('Non activé ou indisponible', 'Inactive or unavailable');
     return row.issuer ? catalogueSegments[row.issuer.segment][lang]+' · '+eligibility : eligibility;
   };
-  const profile = (symbol: string, side?: 'buy' | 'sell') => {
+  const profile = (symbol: string) => {
     const next = new URLSearchParams(selection);
     next.set('symbol', symbol);
-    if (side) next.set('side', side);
     return simulationHref(companyPath, next);
   };
   return <section className="wallet-card market-catalogue sim-catalogue" aria-labelledby="simulation-catalogue" aria-busy={loading}>
@@ -133,7 +134,10 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
               <small>{detail(row)}</small></div></div>
           <div className="sirax-market-price"><strong>{price}</strong><small data-direction={quote && quote.changePercent !== 0 ? quote.changePercent>0?'up':'down':undefined}>{variation}</small></div>
           <div className="sirax-market-volume"><small>{t('Volume','Volume')}</small><strong>{volume}</strong><small>{t('Liquidité','Liquidity')} · {liquidity}</small></div>
-          <div className="sirax-market-actions">{tradable && <><a className="sirax-market-buy" href={profile(row.symbol,'buy')} aria-label={t('Acheter virtuellement','Buy virtually')+' '+row.symbol}>{t('Acheter','Buy')}</a><a className="sirax-market-sell" href={profile(row.symbol,'sell')} aria-label={t('Vendre virtuellement','Sell virtually')+' '+row.symbol}>{t('Vendre','Sell')}</a></>}
+          <div className="sirax-market-actions">{tradable && onOrder && <>{(['buy','sell'] as const).map(side =>
+            <button key={side} type="button" className={'sirax-market-'+side} aria-haspopup="dialog"
+              aria-label={(side==='buy' ? t('Acheter virtuellement','Buy virtually') : t('Vendre virtuellement','Sell virtually'))+' '+row.symbol}
+              onClick={()=>onOrder({symbol:row.symbol,side,price:quote.close})}>{side==='buy'?t('Acheter','Buy'):t('Vendre','Sell')}</button>)}</>}
             {scope && !checking && <button type="button" className="sirax-market-star" aria-pressed={starred} aria-label={t('Favori','Favorite')+' '+row.symbol} onClick={()=>toggleFavorite(row.symbol)}>{starred?'★':'☆'}</button>}</div>
         </li>;
       })}{skeleton.map(index=><li key={index} className="sirax-market-row" aria-hidden="true">

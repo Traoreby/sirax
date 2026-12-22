@@ -1,16 +1,14 @@
 import type { SimulationServices } from '../simulationServices';
-import { SimulationOrders } from './simulation/orders-ui';
 import { SimulationPortfolio } from './simulation/portfolio-ui';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
 import type { AccountSecurityServices, ProfileServices } from '../../core/services';
-import { portfolioCategory, walletReport } from '../portfolioRoute';
-import { Button, Icon, TextLink } from './shared';
+import { activeWalletHash, portfolioCategory, walletReport } from '../portfolioRoute';
+import { Button, Icon } from './shared';
 import { PortfolioPositions } from './portfolioPositions';
 import { WalletLayout } from './walletLayout';
-import { WalletOrderHistory, WalletPerformance } from './walletReports';
 import { WalletProfile } from './walletProfile';
 import { WalletAccountSecurity } from './accountSecurity';
 import type { LocaleProps } from './types';
@@ -101,7 +99,12 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   const dashboardHeading = useRef<HTMLElement>(null);
   const previousSubview = useRef(false);
   useEffect(() => {
-    function readHash() { setHash(window.location.hash); }
+    function readHash() {
+      const current = window.location.hash;
+      const next = activeWalletHash(current);
+      if (current !== next) window.history.replaceState(window.history.state, '', next);
+      setHash(next);
+    }
     readHash();
     window.addEventListener('hashchange', readHash);
     return () => window.removeEventListener('hashchange', readHash);
@@ -154,16 +157,17 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
         lang={lang} service={security} heading={portfolioHeading} />
       : simulation && scope && snapshot !== null && (showingPositions && category === 'listed-equities' || report) ?
         <><h1 id={showingPositions ? 'portfolio-positions-heading' : 'wallet-report-heading'} ref={portfolioHeading} tabIndex={-1}>
-          {showingPositions ? m.positions : report === 'history' ? (lang === 'fr' ? 'Historique des ordres' : 'Order history') : 'Performance'}</h1>
+          {showingPositions ? m.positions : (lang === 'fr' ? 'Mouvements d’espèces' : 'Cash movements')}</h1>
           {showingPositions && <a className="wallet-inline-link" href="#positions">{lang === 'fr' ? 'Retour à Mon portefeuille' : 'Back to My portfolio'}</a>}
           {showingPositions && snapshot && <Button kind="quiet" icon={false} onClick={openSettings}>{m.walletSettings}</Button>}
-          {report === 'history' ? <SimulationOrders key={scope} lang={lang} scope={scope} symbol="" open={false} transport={simulation.request} />
-            : <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view={showingPositions ? 'positions' : showCashMovements ? 'cash' : 'performance'} />}</>
+          <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view={showingPositions ? 'positions' : 'cash'} /></>
       : showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
       heading={portfolioHeading} busy={busy} openSettings={openSettings} simulation={simulation && scope ? {service:simulation,scope} : undefined} />
-      : report === 'history' ? <WalletOrderHistory lang={lang} heading={portfolioHeading} status={status} ready={snapshot !== undefined} />
-      : report === 'performance' ? <WalletPerformance lang={lang} heading={portfolioHeading} status={status} snapshot={snapshot}
-        xof={xof} cashMovements={cashMovements} /> : <>
+      : report === 'cash' ? <div className="wallet-card" id="cash-movements" tabIndex={-1}>
+        <h1 id="wallet-report-heading" ref={portfolioHeading} tabIndex={-1}>{lang === 'fr' ? 'Mouvements d’espèces' : 'Cash movements'}</h1>
+        {status}{cashMovements}
+        <a className="wallet-inline-link" href="#positions">{m.positions}</a>
+      </div> : <>
       <section ref={dashboardHeading} className="wallet-heading" id="dashboard" tabIndex={-1}>
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
@@ -212,25 +216,12 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
           </div> : recent ?? <p>{m.historyPending}</p>}
           {snapshot && <a className="wallet-inline-link" href="#cash-movements">{m.cashLink}<Icon name="diagonal" /></a>}
         </section>
-        <section className="wallet-card wallet-analytics">
-          <h2>{m.performance}</h2>
-          <div className="wallet-chart-placeholder">
-            <Icon name="chart" /><strong>{m.chart}</strong><p>{m.chartPending}</p><p>{m.outcomePending}</p>
-          </div>
-          <div className="wallet-allocation"><Icon name="layers" /><div><h3>{m.allocation}</h3><p>{m.allocationPending}</p></div></div>
-          <a className="wallet-inline-link" href="#performance">{m.performanceLink}<Icon name="diagonal" /></a>
-        </section>
         <section className="wallet-card wallet-market-overview">
           <h2>{m.marketOverview}</h2>
           <dl>{[m.marketSession, m.indices, m.volume, m.risers, m.fallers].map(label => <div key={label}><dt>{label}</dt><dd>{m.unavailable}</dd></div>)}</dl>
           <a className="wallet-inline-link" href={url(lang, 'market')}>{m.marketLink}<Icon name="diagonal" /></a>
         </section>
         <section className="wallet-card" id="market" tabIndex={-1}><h2>{m.market}</h2><p>{m.marketPending}</p></section>
-        <section className="wallet-card wallet-discover" id="discover" tabIndex={-1}>
-          <h2>{m.discover}</h2>
-          <div><h3>{m.training}</h3><TextLink lang={lang} page="articleBrvm">{m.trainingLink}</TextLink></div>
-          <div><h3>{m.news}</h3><TextLink lang={lang} page="news">{m.newsLink}</TextLink></div>
-        </section>
       </div>
     </>}
     {snapshot && <dialog className="wallet-settings" ref={settings} aria-labelledby="wallet-settings-title"

@@ -28,6 +28,8 @@ test('simulated charts fill only consecutive price segments and show only record
     assert.equal((html.match(/<polyline /g)||[]).length,1);
     assert.equal((html.match(/<polygon /g)||[]).length,1);
     assert.equal((html.match(/class="market-history-bar"/g)||[]).length,2);
+    assert.match(html,/class="chart-price-plot" viewBox="0 0 560 240"/);
+    assert.match(html,/class="chart-volume-plot" viewBox="0 0 560 120"/);
     assert.match(html,/chart-selected-point/);
     assert.match(html,/type="range"/);
     assert.doesNotMatch(html,/NaN|Infinity/);

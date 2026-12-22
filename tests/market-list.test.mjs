@@ -13,7 +13,7 @@ const {outputFiles:[bundle]} = await build({
     import { SimulationMarket } from './src/web/components/simulation/market';
     import { SimulationCatalogue, trainingDirectory } from './src/web/components/simulation/catalogue';
     export const render = (lang,checking,failed) => renderToStaticMarkup(createElement(SimulationCatalogue,{
-      lang, checking, failed, loading:checking, ordersEnabled:true, scope:'local-test',
+      lang, checking, failed, loading:checking, ordersEnabled:true, onOrder:()=>{}, scope:'local-test',
       companyPath:lang==='fr'?'/fr/portefeuille/marche-simule/societe/':'/en/portfolio/simulated-market/company/',
       routeSearch:'?q=SNTS', issuers:trainingDirectory,
       equities:[{symbol:'SNTS',name:'Sonatel',close:6500,change:100,changePercent:1.5,volume:1000,liquidity:50,tradable:true}]
@@ -28,7 +28,7 @@ const {outputFiles:[bundle]} = await build({
       }}]])
     }));
     export const suspended = () => renderToStaticMarkup(createElement(SimulationCatalogue,{
-      lang:'fr', checking:false, failed:false, loading:false, ordersEnabled:true, scope:'local-test',
+      lang:'fr', checking:false, failed:false, loading:false, ordersEnabled:true, onOrder:()=>{}, scope:'local-test',
       companyPath:'/fr/portefeuille/marche-simule/societe/',routeSearch:'?q=SICC',issuers:trainingDirectory,
       equities:[{symbol:'SICC',name:'SICOR',close:1000,change:0,changePercent:0,volume:0,liquidity:0,tradable:true}]
     }));
@@ -37,19 +37,20 @@ const {outputFiles:[bundle]} = await build({
 const module = {exports:{}};
 runInNewContext(bundle.text,{module,exports:module.exports,require:createRequire(import.meta.url),URLSearchParams});
 const {render,suspended,detail}=module.exports;
-test('single responsive list gives eligible instruments direct bilingual buy and sell links',()=>{
+test('single responsive list gives eligible instruments direct bilingual buy and sell buttons without navigation',()=>{
   for(const lang of ['fr','en']){
     const html=render(lang,false,false);
     assert.equal((html.match(/class="sirax-market-row"/g)||[]).length,1);
-    assert.match(html,/symbol=SNTS&amp;side=buy/);
-    assert.match(html,/symbol=SNTS&amp;side=sell/);
+    assert.match(html,/class="sirax-market-buy" aria-haspopup="dialog"/);
+    assert.match(html,/class="sirax-market-sell" aria-haspopup="dialog"/);
+    assert.doesNotMatch(html,/side=buy|side=sell/);
     assert.match(html,lang==='fr'?/Favoris/:/Favorites/);
     assert.match(html,/data-direction="up"/);
   }
 });
 test('loading, failed and suspended quotes do not offer executable order shortcuts',()=>{
   for(const html of [render('fr',true,false),render('fr',false,true),suspended()]){
-    assert.doesNotMatch(html,/side=buy|side=sell/);
+    assert.doesNotMatch(html,/sirax-market-buy|sirax-market-sell/);
   }
   assert.match(suspended(),/Suspendu/);
 });

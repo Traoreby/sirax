@@ -14,6 +14,8 @@ import { canPollSimulation, simulationPollMs } from '../../simulationServices';
 import { simulationCatalogueSearch, simulationHref, simulationSummaryQuery } from './navigation';
 import type { SimulationHistoryCache } from './charts';
 import { SimulationOrders } from './orders-ui';
+import { OrderTicket } from './orderTicket';
+import type { TicketSelection } from './orderTicket';
 
 const HistoryChart = lazy(() => import('./charts').then(({HistoryChart}) => ({default:HistoryChart})));
 const SimulationMarketActivity = lazy(() => import('./charts').then(({SimulationMarketActivity}) => ({default:SimulationMarketActivity})));
@@ -83,16 +85,16 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
   const failed = !!failure;
   const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [ticket, setTicket] = useState(() => embedded && !!symbol &&
-    (['buy','sell'].includes(new URLSearchParams(routeSearch).get('side') ?? '') ||
-      (typeof window !== 'undefined' && window.location.hash === '#simulation-orders')));
-  const ticketHeading = useRef<HTMLHeadingElement>(null);
-  const ticketRead = useRef<{controller: AbortController; response: Promise<Response>}>(undefined);
-  useEffect(() => () => ticketRead.current?.controller.abort(), []);
+  const [ticket, setTicket] = useState<TicketSelection | undefined>(() => {
+    const side = new URLSearchParams(routeSearch).get('side');
+    if (embedded && symbol && (side === 'buy' || side === 'sell' ||
+      (typeof window !== 'undefined' && window.location.hash === '#simulation-orders'))) {
+      return {symbol, side:side === 'sell' ? 'sell' : 'buy'};
+    }
+  });
   const [publishedIssuers, setIssuers] = useState<readonly CatalogueIssuer[]>([]);
   const issuers = hostedSimulation ? snapshot?.catalogue ?? [] : publishedIssuers;
   const [catalogueFailed, setCatalogueFailed] = useState(false);
-  const [ticketSide, setTicketSide] = useState<'buy' | 'sell'>(() => new URLSearchParams(routeSearch).get('side') === 'sell' ? 'sell' : 'buy');
   useEffect(() => {
     if (hostedSimulation) return;
     let active = true;
@@ -172,7 +174,8 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
   const company = companyProfile(symbol);
   const name = issuer?.name ?? quote?.name ?? company?.name ?? symbol;
   const ticketAvailable = quote?.tradable === true && (!issuer || issuer.status === 'listed');
-  useEffect(() => { if (ticket && ticketAvailable) ticketHeading.current?.focus(); }, [ticket, ticketAvailable]);
+  const ticketQuote = ticket && currentSnapshot?.equities.find(row => row.symbol === ticket.symbol);
+  const ticketEligible = ticketQuote?.tradable === true;
   const fallback = <p role="status">{t('Chargement…', 'Loading…')}</p>;
   return <div className={embedded ? "sim-market" : "wallet-workspace sim-market"}>
     {!embedded && <header className="sim-header">
@@ -207,34 +210,25 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       <div><small>{currentSnapshot.open ? t('Dernier cours simulé', 'Last simulated price') : t('Clôture simulée', 'Simulated close')}</small>
         <strong>{format.format(quote.close)} XOF</strong><span className="sim-price-change" data-direction={quote.change > 0 ? "up" : quote.change < 0 ? "down" : "flat"}>{signed.format(quote.change)} XOF · {signed.format(quote.changePercent)} %</span>
         <time dateTime={currentSnapshot.quotesAt}>{dateTime.format(new Date(currentSnapshot.quotesAt))} UTC</time></div>
-      {ticketAvailable && ordersEnabled && !ticket && <div className="sim-trade-actions">
+      {ticketAvailable && ordersEnabled && <div className="sim-trade-actions">
         {(['buy', 'sell'] as const).map(side => <button key={side} className={'button sirax-market-' + side}
-          type="button" aria-expanded={false} aria-controls="simulation-ticket"
-          onClick={() => {
-            if (ticketRead.current) return;
-            const controller = new AbortController();
-            const response = transport('/api/simulation/orders', {signal: controller.signal});
-            void response.catch(() => {});
-            ticketRead.current = {controller, response};
-            setTicketSide(side);
-            setTicket(true);
-          }}>{side === 'buy' ? t('Acheter', 'Buy') : t('Vendre', 'Sell')}</button>)}
+          type="button" aria-haspopup="dialog" aria-controls="simulation-ticket"
+          onClick={() => setTicket({symbol,side,price:quote.close})}>{side === 'buy' ? t('Acheter', 'Buy') : t('Vendre', 'Sell')}</button>)}
       </div>}
     </section>}
     {!symbol && <SimulationCatalogue lang={lang} issuers={issuers} equities={snapshot?.equities ?? []}
       companyPath={companyPath} routeSearch={routeSearch} scope={orderScope} ordersEnabled={embedded && ordersEnabled}
+      onOrder={setTicket}
       failed={catalogueFailed || failed} loading={!snapshot && !failed && !catalogueFailed} />}
     {snapshot && !symbol && <VisibleChart><Suspense fallback={fallback}>
       <SimulationMarketActivity lang={lang} snapshot={snapshot} companyPath={companyPath} transport={transport} historyCache={historyCache} />
     </Suspense></VisibleChart>}
-    {currentSnapshot && ordersEnabled && (!embedded || ticket && ticketAvailable) && <div id="simulation-ticket">
-      {embedded && <h2 tabIndex={-1} ref={ticketHeading}>{t('Ticket d’ordre · ', 'Order ticket · ')}{symbol}</h2>}
-      <SimulationOrders lang={lang} symbol={quote?.symbol ?? ''}
-        referencePrice={quote?.close}
-        initialResponse={ticketRead.current?.response} initialSide={embedded ? ticketSide : undefined}
-        open={currentSnapshot.open && !currentSnapshot.paused && !failed && (quote?.tradable ?? true)} scope={orderScope}
-        transport={transport} reviewRequired={embedded} walletPath={embedded ? url(lang,'wallet') : undefined} />
-    </div>}
+    {embedded && ticket && currentSnapshot && ordersEnabled && <OrderTicket lang={lang} selection={{...ticket,price:ticketQuote?.close ?? ticket.price}}
+      scope={orderScope} transport={transport} open={currentSnapshot.open && !currentSnapshot.paused && !failed && ticketEligible}
+      onClose={() => setTicket(undefined)} />}
+    {!embedded && currentSnapshot && ordersEnabled && <SimulationOrders lang={lang} symbol={quote?.symbol ?? ''}
+      referencePrice={quote?.close} open={currentSnapshot.open && !currentSnapshot.paused && !failed && (quote?.tradable ?? true)}
+      scope={orderScope} transport={transport}/>}
     {currentSnapshot && quote && <>
       <section className="wallet-card sim-session-details">
         <h2>{t('Chiffres de séance', 'Session statistics')} · {quote.date}</h2>

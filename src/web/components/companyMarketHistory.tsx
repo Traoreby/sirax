@@ -108,8 +108,6 @@ export function MarketPlots({ lang, points, simulationUnit }: LocaleProps & {
   const left = 53;
   const right = width - 16;
   const top = 18;
-  const bottom = 213;
-  const y = (value: number, min: number, max: number) => bottom - (value - min) / (max - min) * (bottom - top);
   const x = (entry: HistoryPoint) => left + (Date.parse(entry.date) - firstTime) / timeSpan * (right - left);
   const ticks = width >= 440 && points.length > 2 ? [0, Math.floor(points.length / 2), points.length - 1] : [0, points.length - 1];
   const segments: HistoryPoint[][] = [[]];
@@ -131,15 +129,18 @@ export function MarketPlots({ lang, points, simulationUnit }: LocaleProps & {
 
   function plot(kind: 'close' | 'volume') {
     const isPrice = kind === 'close';
+    const height = isPrice ? 240 : 120;
+    const bottom = height - 27;
+    const y = (value: number, min: number, max: number) => bottom - (value - min) / (max - min) * (bottom - top);
     const min = isPrice ? priceMin : 0;
     const max = isPrice ? priceMax : volumeMax;
     const caption = isPrice ? `${closeLabel} · ${unit}` : `${m.volume} · ${m.shares}`;
     const barWidth = Math.max(0.8, Math.min(24, (right - left) / points.length * 0.65));
     return <figure className="market-history-plot">
       <figcaption><span className={isPrice ? "chart-legend-price" : "chart-legend-volume"} aria-hidden="true" />{caption}</figcaption>
-      <svg className={isPrice ? "chart-price-plot" : "chart-volume-plot"} viewBox={`0 0 ${width} 240`} role="img" aria-label={caption} onPointerMove={pick} onPointerDown={pick}>
+      <svg className={isPrice ? "chart-price-plot" : "chart-volume-plot"} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={caption} onPointerMove={pick} onPointerDown={pick}>
         {isPrice && <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".25" /><stop offset="100%" stopColor="currentColor" stopOpacity=".02" /></linearGradient></defs>}
-        {[0, 1, 2, 3, 4].map(tick => min + (max - min) * tick / 4).map(value => <g key={value}>
+        {(isPrice ? [0,.25,.5,.75,1] : [0,.5,1]).map(tick => min + (max - min) * tick).map(value => <g key={value}>
           <line x1={left - 4} x2={right + 4} y1={y(value, min, max)} y2={y(value, min, max)} className="market-history-gridline" />
           <text x={left - 9} y={y(value, min, max) + 4} textAnchor="end">{axisNumber.format(value)}</text>
         </g>)}
@@ -153,7 +154,7 @@ export function MarketPlots({ lang, points, simulationUnit }: LocaleProps & {
             width={barWidth} height={bottom - y(entry.volume, min, max)} rx="2" className="market-history-bar" data-selected={entry.date===point.date} />)}
         <line x1={x(point)} x2={x(point)} y1={top} y2={bottom} className="market-history-cursor" />
         {isPrice && <circle cx={x(point)} cy={y(point.close, min, max)} r="4.5" className="chart-selected-point" />}
-        {ticks.map(tick => <text key={tick} x={x(points[tick])} y="234" textAnchor={tick === 0 ? 'start' : tick === points.length - 1 ? 'end' : 'middle'}>
+        {ticks.map(tick => <text key={tick} x={x(points[tick])} y={height - 6} textAnchor={tick === 0 ? 'start' : tick === points.length - 1 ? 'end' : 'middle'}>
           {tickDate.format(new Date(points[tick].date))}
         </text>)}
       </svg>

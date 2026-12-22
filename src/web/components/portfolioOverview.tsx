@@ -4,12 +4,13 @@ import type { LocaleProps } from './types';
 
 export type PortfolioHolding = {
   symbol: string; name: string; quantity: string; pru: string; price: string;
-  value: string; gain: string; direction?: 'up' | 'down'; cost: string; date?: string; href?: string; sellHref?: string;
+  value: string; gain: string; direction?: 'up' | 'down'; cost: string; date?: string; href?: string;
 };
 
-export function PortfolioOverview({lang, total, gain, gainDirection, performance, performanceAsOf, cash, reserved, totalCash, securities, count, positions, asOf, partial, simulated}: LocaleProps & {
+export function PortfolioOverview({lang, total, gain, gainDirection, performance, performanceAsOf, cash, reserved, totalCash, securities, count, positions, asOf, partial, simulated, onSell}: LocaleProps & {
   total: string; gain: string; gainDirection?: 'up' | 'down'; performance: string; cash: string; reserved: string; totalCash: string;
   securities: string; count: number | null; positions: readonly PortfolioHolding[] | undefined; asOf?: string; performanceAsOf?: string; partial?: boolean; simulated?: boolean;
+  onSell?: (symbol: string) => void;
 }) {
   const t = (fr: string, en: string) => lang === 'fr' ? fr : en;
   const positionsHeading = useRef<HTMLHeadingElement>(null);
@@ -57,14 +58,12 @@ export function PortfolioOverview({lang, total, gain, gainDirection, performance
         </summary>
         <div className="portfolio-holding-detail"><p>{t('Coût restant','Remaining cost')} · {position.cost}{position.date && <> · {t('Cours au','Quote at')} {position.date}</>}</p>
           {position.href && <a className="wallet-inline-link" href={position.href}>{t('Consulter la société','View company')} →</a>}
-          {position.sellHref && <a className="wallet-inline-link" href={position.sellHref}>{t('Vendre virtuellement','Sell virtually')} →</a>}
+          {onSell && <button className="button outline" type="button" aria-haspopup="dialog" onClick={()=>onSell(position.symbol)}>{t('Vendre virtuellement','Sell virtually')}</button>}
         </div>
       </details>)}</div>}
     </section>
     <nav className="portfolio-secondary" aria-label={t('Autres informations du portefeuille','Additional portfolio information')}>
-      <a href="#history">{t('Mes opérations','My orders')} →</a>
       <a href="#cash-movements">{t('Historique des apports et espèces','Funding and cash history')} →</a>
-      <a href="#performance">{t('Mes performances','My performance')} →</a>
     </nav>
   </div>;
 }

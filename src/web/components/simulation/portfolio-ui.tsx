@@ -8,6 +8,9 @@ import { companyProfile } from '../../../config/marketCompanies';
 import { historyComplete } from '../../../core/marketSimulation';
 import { PortfolioOverview } from '../portfolioOverview';
 import { trainingDirectory } from './catalogue';
+import { OrderTicket } from './orderTicket';
+import type { TicketSelection } from './orderTicket';
+import { SimulationOrders } from './orders-ui';
 
 type Locale='fr'|'en';
 type Point={id:string;at:string;kind:string;total:string|null;complete_session:boolean};
@@ -103,7 +106,7 @@ export function ValueChart({ points,lang }: {points:Point[];lang:Locale}) {
   </>;
 }
 
-export function SimulationHoldings({lang,data}:{lang:Locale;data:Report}) {
+export function SimulationHoldings({lang,data,onSell}:{lang:Locale;data:Report;onSell?:(symbol:string)=>void}) {
   const t=translator(lang);
   const number=new Intl.NumberFormat(lang==='fr'?'fr-FR':'en-GB');
   const money=(value:string|null)=>value===null?t('Indisponible','Unavailable'):number.format(BigInt(value))+' XOF';
@@ -114,12 +117,11 @@ export function SimulationHoldings({lang,data}:{lang:Locale;data:Report}) {
       performance={data.returnPercent===null ? t('Indisponible','Unavailable') : new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'}).format(Number(data.returnPercent))+' %'}
       performanceAsOf={data.returnPercent!==null && data.returnAsOf ? stamp(lang,data.returnAsOf) : undefined}
       cash={money(data.available)} reserved={money(data.reserved)} totalCash={money(data.cash)} securities={money(data.securities)}
-      count={data.marks.length} partial={data.total===null} asOf={stamp(lang,data.asOf)} positions={data.marks.map(mark => ({
+      count={data.marks.length} partial={data.total===null} asOf={stamp(lang,data.asOf)} onSell={onSell} positions={data.marks.map(mark => ({
         symbol:mark.symbol, name:trainingDirectory.find(issuer=>issuer.symbol===mark.symbol)?.name ?? mark.symbol,
         quantity:number.format(BigInt(mark.quantity)), pru:new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(mark.pru))+' XOF',
         price:money(mark.price), value:money(mark.value), gain:signedMoney(mark.latent), direction:direction(mark.latent), cost:money(mark.cost),
-        date:mark.quoteAt ? stamp(lang,mark.quoteAt) : undefined, href:url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol),
-        sellHref:url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)+'&side=sell#simulation-orders'
+        date:mark.quoteAt ? stamp(lang,mark.quoteAt) : undefined, href:url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)
       }))} />;
 }
 
@@ -136,6 +138,8 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
   const [readFailure,setReadFailure]=useState(false);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
+  const [ticket,setTicket]=useState<TicketSelection>();
+  const [openOrders,setOpenOrders]=useState(false);
   const pendingKey='sirax.simulation.deposit.'+scope;
   const [pending,setPending]=useState<{id:string;amount:string}|null>(()=>{
     try{return JSON.parse(sessionStorage.getItem(pendingKey)??'null');}catch{return null;}
@@ -202,8 +206,20 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
     }catch{setNotice(t('Historique indisponible.', 'History unavailable.'));}
     finally{lock.current=false;setBusy(false);}
   }
-  if(view==='holdings' && data) return <SimulationHoldings lang={lang} data={data} />;
-  return <section className="wallet-card sim-portfolio" id="portefeuille">
+  function sell(symbol:string) {
+    const price = data?.marks.find(mark=>mark.symbol===symbol)?.price;
+    setTicket({symbol,side:'sell',price:price == null ? undefined : Number(price)});
+  }
+  const orderDialog = ticket && <OrderTicket lang={lang} selection={ticket} scope={scope} transport={transport}
+    onClose={()=>setTicket(undefined)} onConfirmed={()=>setRefresh(value=>value+1)} />;
+  const pendingOrders = <details className="wallet-card portfolio-open-orders" open={openOrders}
+    onToggle={event=>setOpenOrders(event.currentTarget.open)}>
+    <summary>{t('Ordres en cours','Open orders')}</summary>
+    {openOrders && <SimulationOrders lang={lang} scope={scope} symbol="" open={false} transport={transport}
+      activeOnly onConfirmed={()=>setRefresh(value=>value+1)} />}
+  </details>;
+  if(view==='holdings' && data) return <><SimulationHoldings lang={lang} data={data} onSell={sell} />{pendingOrders}{orderDialog}</>;
+  return <><section className="wallet-card sim-portfolio" id="portefeuille">
     {view !== 'performance' && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
     <h2>{t('Portefeuille virtuel', 'Virtual portfolio')}</h2>
@@ -234,8 +250,8 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
         <tbody>{data.marks.map(mark=><tr key={mark.symbol}>
           <th scope="row"><a href={url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)}>
             {[companyProfile(mark.symbol)?.name, mark.symbol].filter(Boolean).join(' · ')}</a>
-            <small><a href={url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)+'&side=sell#simulation-orders'}>
-              {t('Vendre virtuellement', 'Sell virtually')}</a></small></th>
+            <small><button type="button" className="button outline" aria-haspopup="dialog" onClick={()=>sell(mark.symbol)}>
+              {t('Vendre virtuellement', 'Sell virtually')}</button></small></th>
           <td>{number.format(BigInt(mark.quantity))}</td>
           <td>{new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(mark.pru))} XOF</td>
           <td>{money(mark.cost)}</td><td>{money(mark.price)}{mark.quoteAt && <small>{stamp(lang,mark.quoteAt)}</small>}</td>
@@ -259,7 +275,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
       {' · '}{stamp(lang,row.occurred_at)}</li>)}</ul>
     {!done && data.journal.length===20 && <button type="button" disabled={busy} onClick={()=>void more()}>{t('Mouvements précédents','Earlier movements')}</button>}</>}
     </>}
-  </section>;
+  </section>{view==='positions' && data && pendingOrders}{orderDialog}</>;
 }
 
 export function SimulationAdmin({lang,transport=fetch,home}:{lang:Locale;transport?:SimulationTransport;home?:(lang:Locale)=>string}){

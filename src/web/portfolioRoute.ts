@@ -10,7 +10,12 @@ export function portfolioCategory(hash: string) {
 }
 
 export function walletReport(hash: string) {
-  if (hash === '#history') return 'history';
-  if (hash === '#performance' || hash === '#cash-movements') return 'performance';
+  if (hash === '#cash-movements') return 'cash';
   return undefined;
+}
+
+export function activeWalletHash(hash: string) {
+  if (hash === '#history' || hash === '#performance') return '#positions';
+  if (hash === '#discover') return '#dashboard';
+  return hash;
 }
