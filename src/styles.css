@@ -1448,3 +1448,59 @@ html:has(.sim-integration) { scrollbar-gutter: stable; }
 @media (max-width:560px) {
   .sim-order-dialog { inset:auto 0 0; width:100%; height:auto; max-height:92dvh; min-height: min(420px,92dvh); border:0; border-radius:18px 18px 0 0; padding:12px 14px max(18px,env(safe-area-inset-bottom)); }
 }
+/* Personal account records */
+.account-history { display:grid; gap:16px; min-width:0; }
+.history-context { color:var(--muted); font-size:.88rem; margin:0; }
+.history-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; align-items:end; }
+.history-filters label { display:grid; gap:5px; min-width:0; font-size:.85rem; font-weight:650; color:var(--forest); }
+.history-filters :is(input,select) { width:100%; min-width:0; height:44px; border:1px solid var(--line-warm); border-radius:8px; background:var(--paper); color:var(--forest); padding:7px 10px; font:inherit; }
+.history-search { grid-column:1/-1; }
+.history-filter-actions { display:flex; flex-wrap:wrap; gap:8px; grid-column:1/-1; }
+.history-day { display:grid; gap:10px; min-width:0; }
+.history-day h2 { display:flex; align-items:center; gap:12px; color:var(--forest); font-size:1rem; margin:4px 0; text-transform:capitalize; }
+.history-day h2::after { content:""; flex:1; height:1px; background:var(--line-warm); }
+.account-history :is(.account-history-order,.account-history-cash) { background:var(--paper); border-radius:13px; border:1px solid var(--line-warm); border-inline-start:4px solid var(--green); min-width:0; box-shadow:0 2px 8px rgba(18,66,55,.035); }
+.account-history-order[data-side=sell], .account-history-cash[data-direction=debit] { border-inline-start-color:#a93838; }
+.account-history :is(.account-history-order,.account-history-cash) summary { cursor:pointer; list-style:none; padding:14px 16px; }
+.account-history summary::-webkit-details-marker { display:none; }
+.history-order-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-width:0; }
+.history-order-head strong { font-size:1.12rem; color:var(--forest); }
+.history-order-head small { display:block; color:var(--muted); margin-top:3px; }
+.history-order-head time { font-size:.84rem; color:var(--muted); white-space:nowrap; }
+.history-order-fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 14px; margin:13px 0 0; }
+.history-order-fields dt { font-size:.8rem; color:var(--muted); }
+.history-order-fields dd { margin:3px 0 0; font-weight:650; color:var(--forest); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.history-status[data-status=filled] { color:var(--success); }
+.history-status:is([data-status=cancelled],[data-status=rejected]) { color:#a93838; }
+.history-status:is([data-status=pending],[data-status=partial]) { color:var(--gold-ink); }
+.history-expand-label { display:flex; align-items:center; justify-content:center; gap:6px; padding-top:10px; font-size:.8rem; color:var(--green); border-top:1px solid var(--line-warm); margin-top:12px; }
+.account-history-order[open] .history-expand-label span { transform:rotate(180deg); }
+.history-order-detail { padding:0 16px 16px; border-top:1px solid var(--line-warm); min-width:0; }
+.history-order-detail h3 { margin:16px 0 6px; font-size:.95rem; color:var(--forest); }
+.history-reference { font-size:.83rem; margin-top:12px; overflow-wrap:anywhere; color:var(--muted); }
+.history-fills,.history-events { margin:6px 0; list-style:none; padding:0; font-size:.86rem; }
+.history-fills li { display:flex; gap:10px; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line-warm); }
+.history-fills li>span:last-child { text-align:right; }
+.history-events li { padding:5px 0; border-bottom:1px solid var(--line-warm); }
+.history-cancel { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.account-history-cash summary { display:flex; align-items:center; gap:12px; }
+.cash-direction-icon { display:grid; place-items:center; width:36px;height:36px; border-radius:50%; flex:none; color:var(--green); background:var(--green-soft); font-size:1.25rem;font-weight:700; }
+.account-history-cash[data-direction=debit] .cash-direction-icon { color:#a93838; background:#f8e9e7; }
+.cash-movement-name { flex:1; min-width:0; display:grid; gap:4px; overflow-wrap:anywhere; }
+.cash-movement-name small,.cash-movement-value small { font-size:.8rem;color:var(--muted); }
+.cash-movement-value { display:grid; gap:4px;text-align:right; min-width:0; }
+.cash-movement-value strong { color:var(--success); font-variant-numeric:tabular-nums; }
+.account-history-cash[data-direction=debit] .cash-movement-value strong { color:#a93838; }
+.history-more { justify-self:center; }
+@media(max-width:768px) {
+  .history-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .history-order-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:480px) {
+  .account-history :is(.account-history-order,.account-history-cash) summary { padding:11px 10px; }
+  .history-order-detail { padding:0 10px 12px; }
+  .history-order-head strong { font-size:1rem; }
+  .cash-direction-icon { width:28px;height:28px; }
+  .account-history-cash summary { gap:8px; flex-wrap:wrap; }
+  .cash-movement-value { flex-basis:100%; padding-left:36px; text-align:left; }
+}

@@ -106,9 +106,9 @@ test('signup name validation trims the edges and accepts composed and internatio
   assert.equal(normalizeFullName('  123 --  '), null);
 });
 
-test('retired wallet routes resolve safely and cash movements remain independently accessible', () => {
-  assert.equal(walletReport('#history'), undefined);
-  assert.equal(activeWalletHash('#history'), '#positions');
+test('order history and cash statement are distinct and retired routes resolve safely', () => {
+  assert.equal(walletReport('#history'), 'orders');
+  assert.equal(activeWalletHash('#history'), '#history');
   assert.equal(walletReport('#performance'), undefined);
   assert.equal(activeWalletHash('#performance'), '#positions');
   assert.equal(activeWalletHash('#discover'), '#dashboard');
@@ -486,7 +486,8 @@ test('the FR and EN public site shows the new positioning and has no retired lin
     for (const section of ['dashboard', 'positions']) {
       assert.ok(html.includes(`href="#${section}"`) && html.includes(`id="${section}"`));
     }
-    for (const retired of ['history','performance','discover']) {
+    for (const active of ['history','cash-movements']) assert.ok(html.includes(`href="#${active}"`));
+    for (const retired of ['performance','discover']) {
       assert.ok(!html.includes(`href="#${retired}"`) && !html.includes(`id="${retired}"`));
     }
     assert.ok(html.includes('href="#profile"') && html.includes(lang === 'fr' ? '>Profil<' : '>Profile<'));

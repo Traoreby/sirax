@@ -27,17 +27,55 @@ function candidateSymbol(value: unknown) {
   return found;
 }
 
+function optionalChoice(value: unknown, choices: readonly string[]) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || !choices.includes(value)) invalid();
+  return value;
+}
+
+function optionalDate(value: unknown) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) invalid();
+  const parsed = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10) !== value || value.startsWith('0000')) invalid();
+  return value;
+}
+
+function historyFilters(data: Record<string, unknown>) {
+  const from = optionalDate(data.from), to = optionalDate(data.to);
+  if (from && to && from > to) invalid();
+  if (data.query != null && (typeof data.query !== 'string' || data.query.length > 80)) invalid();
+  const query = typeof data.query === 'string' ? data.query.trim() || null : null;
+  if (data.symbols != null && (typeof data.symbols !== 'string' || data.symbols.length > 1000)) invalid();
+  const symbols = typeof data.symbols === 'string' && data.symbols
+    ? data.symbols.split(',').map(candidateSymbol) : [];
+  if (symbols.length > 48) invalid();
+  return [from, to, query, query ? symbols.join(',') : ''];
+}
+
 export function simulationCommand(deps: Dependencies) {
   return async (request: Request, timings?: SimulationTimings): Promise<{ body: unknown }> => {
     const { resource, write, payload, symbol, before, period } = await input(request);
     if (typeof write !== 'boolean' || !payload || typeof payload !== 'object' || Array.isArray(payload)) invalid();
     const data = payload as Record<string, unknown>;
     try {
-      if (!write && (resource === 'wallet' || resource === 'portfolio' || resource === 'orders')) {
+      if (!write && (resource === 'wallet' || resource === 'portfolio' || resource === 'orders' ||
+          resource === 'order-history' || resource === 'order-detail' || resource === 'cash-statement')) {
         const identity = await deps.identify(request, timings, 'protected-read');
         const periodValue = period ?? '0';
         if (resource === 'portfolio' && periodValue !== '0' && periodValue !== '5' && periodValue !== '30') invalid();
-        const {sql, args} = resource === 'wallet'
+        const {sql, args} = resource === 'order-detail'
+          ? {sql:'sirax_brvm_simulation.order_history_detail($1,$4)', args:[requestId(data.id)]}
+          : resource === 'order-history'
+            ? {sql:"sirax_brvm_simulation.order_history_page($1,$4,$5,$6,$7,string_to_array($8,','),$9,$10,$11)",
+              args:[before == null ? null : whole(before,18), ...historyFilters(data),
+                optionalChoice(data.side,['buy','sell']), optionalChoice(data.kind,['market','limit']),
+                optionalChoice(data.status,['pending','partial','filled','cancelled','rejected'])]}
+          : resource === 'cash-statement'
+            ? {sql:"sirax_brvm_simulation.cash_statement_page($1,$4,$5,$6,$7,string_to_array($8,','),$9,$10)",
+              args:[before == null ? null : whole(before,18), ...historyFilters(data),
+                optionalChoice(data.direction,['credit','debit']), optionalChoice(data.kind,['initial','deposit','buy','sell'])]}
+          : resource === 'wallet'
           ? {sql: 'public.sirax_wallet_read($1,$4)', args: [before == null ? null : requestId(before)]}
           : resource === 'portfolio'
             ? {sql: 'sirax_brvm_simulation.portfolio_report($1,$4,$5)', args: [Number(periodValue), before == null ? null : whole(before, 18)]}

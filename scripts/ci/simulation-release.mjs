@@ -185,7 +185,7 @@ else if (mode === 'verify-schema') {
   const [state] = await query(`
     select (select count(*)::int from supabase_migrations.schema_migrations where version in (
       '20261211160453','20261211160454','20261211160456','20261211160458','20261211160459',
-      '20261211160501','20261211160503','20261211160504','20261211160506')) as applied,
+      '20261211160501','20261211160503','20261211160504','20261211160506','20261222191000')) as applied,
       not exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace
         where n.nspname='sirax_brvm_simulation' and c.relkind='r'
         and (not c.relrowsecurity or not c.relforcerowsecurity)) as isolated,
@@ -195,7 +195,7 @@ else if (mode === 'verify-schema') {
         and (has_schema_privilege(a.role_name,n.oid,'USAGE')
           or has_function_privilege(a.role_name,p.oid,'EXECUTE'))) as private
   `, true, 'Verify simulation migrations and grants');
-  if (!state?.isolated || !state.private || state.applied !== 9) throw Error('Unexpected applied versions, RLS or privileges.');
+  if (!state?.isolated || !state.private || state.applied !== 10) throw Error('Unexpected applied versions, RLS or privileges.');
 }
 else if (mode === 'configure') {
   const {host,passwords,cron} = credentials();

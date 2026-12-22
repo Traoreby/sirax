@@ -278,13 +278,17 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
       const resource = new Map([
         ['/api/simulation', 'market'], ['/api/simulation/orders', 'orders'],
         ['/api/simulation/portfolio', 'portfolio'], ['/api/simulation/admin', 'admin'], ['/api/simulation/instruments', 'instruments'],
-        ['/api/simulation/wallet', 'wallet']
+        ['/api/simulation/wallet', 'wallet'], ['/api/simulation/order-history', 'order-history'],
+        ['/api/simulation/order-detail', 'order-detail'], ['/api/simulation/cash-statement', 'cash-statement']
       ]).get(address.pathname);
       if (!resource || address.origin !== 'http://simulation.local') return new Response(null, { status: 400 });
       const active = await session();
       if (!active) return new Response(null, { status: 401 });
-      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : resource === 'market' && address.searchParams.has('view')
-        ? {view:address.searchParams.get('view')} : {};
+      const historyRead = ['order-history','order-detail','cash-statement'].includes(resource);
+      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : historyRead
+        ? Object.fromEntries(['from','to','query','symbols','side','kind','status','direction','id']
+          .filter(key=>address.searchParams.has(key)).map(key=>[key,address.searchParams.get(key)]))
+        : resource === 'market' && address.searchParams.has('view') ? {view:address.searchParams.get('view')} : {};
       const write = init?.method === 'POST';
       const signal = write ? init?.signal : AbortSignal.any([AbortSignal.timeout(12_000), ...(init?.signal ? [init.signal] : [])]);
       return fetch(publicSupabase.url + '/functions/v1/brvm-simulation', {

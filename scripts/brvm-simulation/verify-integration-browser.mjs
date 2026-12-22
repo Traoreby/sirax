@@ -447,10 +447,22 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('!!document.querySelector(".portfolio-open-orders summary")');
     await click('.portfolio-open-orders summary');
     await wait('!!document.querySelector(".portfolio-open-orders .sim-orders details summary")');
-    await click('.portfolio-open-orders .sim-orders details summary');
-    await wait('!!document.querySelector(".portfolio-open-orders .sim-orders details button:not([disabled])")');
-    await click('.portfolio-open-orders .sim-orders details button');
-    await wait('!!document.querySelector(".portfolio-open-orders .sim-order-receipt[data-status=cancelled]")');
+    await click('.wallet-desktop-nav a[href="#history"]');
+    await wait('location.hash==="#history" && !!document.querySelector(".history-filters")');
+    await click('.history-filter-actions .outline');
+    await wait('!!document.querySelector(".account-history-order .history-status[data-status=pending]")');
+    await evaluate('(()=>{const select=[...document.querySelectorAll(".history-filters select")].at(-1);select.value="pending";select.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    await click('.history-filter-actions .primary');
+    await wait('document.querySelectorAll(".account-history-order").length===1 && !!document.querySelector(".history-status[data-status=pending]")');
+    await click('.account-history-order summary');
+    await wait('!!document.querySelector(".history-order-detail .history-events li")');
+    await click('.history-order-detail > button');
+    await wait('!!document.querySelector(".history-cancel .primary:not([disabled])")');
+    await click('.history-cancel .primary');
+    await wait('document.querySelector(".account-history")?.textContent.includes("Ordre actualisé") && document.querySelector(".account-history")?.textContent.includes("Aucune opération pour cette période.")');
+    await click('.wallet-desktop-nav a[href="#positions"]');
+    await wait('location.hash==="#positions" && !!document.querySelector(".portfolio-open-orders summary")');
+    await click('.portfolio-open-orders summary');
     await wait('document.querySelector(".portfolio-open-orders")?.textContent.includes("Aucun ordre en cours")');
     await click('.portfolio-open-orders summary');
     await wait('!!document.querySelector(\'.wallet-desktop-nav a[href$="/marche-simule/"]\')');
@@ -484,8 +496,18 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     assert.equal(await evaluate('!!document.querySelector("[aria-controls=simulation-ticket]")'),false);
     console.log('Chromium : fiche BICB accessible depuis le catalogue en FR/EN à 1440/768/390 px.');
     await navigate('/fr/portefeuille/#history');
-    await wait('location.hash==="#positions" && !!document.querySelector(".portfolio-value-amount")');
-    assert.equal(await evaluate('!!document.querySelector("a[href=\\"#history\\"],a[href=\\"#performance\\"],a[href=\\"#discover\\"]")'),false);
+    await wait('location.hash==="#history" && !!document.querySelector(".history-filters")');
+    await click('.history-filter-actions .outline');
+    await wait('!!document.querySelector(".account-history-order summary")');
+    assert.equal(await evaluate('!!document.querySelector("a[href=\\"#performance\\"],a[href=\\"#discover\\"]")'),false);
+    await click('.account-history-order summary');
+    await wait('!!document.querySelector(".history-events li")');
+    await navigate('/fr/portefeuille/#cash-movements');
+    await wait('!!document.querySelector(".history-filters")');
+    await click('.history-filter-actions .outline');
+    await wait('!!document.querySelector(".account-history-cash[data-direction=debit]") && !!document.querySelector(".account-history-cash[data-direction=credit]")');
+    await click('.account-history-cash summary');
+    await wait('!!document.querySelector(".account-history-cash[open] .history-reference")');
     await navigate('/fr/portefeuille/#positions');
     for (const width of [1440,768,390]) {
       await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -502,6 +524,23 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('!document.querySelector(".sim-order-dialog") && document.querySelector(".portfolio-holding summary span:nth-child(2) strong")?.textContent==="1"');
     await navigate('/en/portfolio/#performance');
     await wait('location.hash==="#positions" && !!document.querySelector(".portfolio-value-amount")');
+    for (const width of [1440,768,390]) {
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+      for (const locale of ['fr','en']) {
+        const wallet=locale==='fr'?'/fr/portefeuille/':'/en/portfolio/';
+        await navigate(wallet+'#history');
+        await wait('!!document.querySelector(".history-filters")');
+        await click('.history-filter-actions .outline');
+        await wait('!!document.querySelector(".account-history-order")');
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth+1'));
+        await navigate(wallet+'#cash-movements');
+        await wait('!!document.querySelector(".history-filters")');
+        await click('.history-filter-actions .outline');
+        await wait('!!document.querySelector(".account-history-cash")');
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth+1'));
+      }
+    }
+    console.log('Chromium : historique et relevé réels FR/EN, détails, crédits et débits, 1440/768/390 px.');
     await navigate('/fr/portefeuille/marche-simule/admin/');
     await wait('document.body.innerText.includes("Accès refusé")');
     if (browserMfaCode) {
@@ -511,7 +550,11 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await signIn(email);
       await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sirax-market-list")');
       await navigate('/fr/portefeuille/#history');
-      await wait('location.hash==="#positions" && document.querySelector(".portfolio-holding summary span:nth-child(2) strong")?.textContent==="1"');
+      await wait('!!document.querySelector(".history-filters")');
+      await click('.history-filter-actions .outline');
+      await wait('!!document.querySelector(".account-history-order[data-side=sell]")');
+      await navigate('/fr/portefeuille/#positions');
+      await wait('document.querySelector(".portfolio-holding summary span:nth-child(2) strong")?.textContent==="1"');
       await click(".portfolio-open-orders summary");
       await wait('document.querySelector(".portfolio-open-orders")?.textContent.includes("Aucun ordre en cours")');
     }

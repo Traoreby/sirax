@@ -11,7 +11,8 @@ const versions = [
   ['20261211160501_simulation_roles', 'brvm-simulation/005_local_integration'],
   ['20261211160503_simulation_universe', 'brvm-simulation/006_instrument_universe'],
   ['20261211160504_simulation_order_review', 'brvm-simulation/007_order_review'],
-  ['20261211160506_simulation_hosted', 'brvm-simulation/008_hosted']
+  ['20261211160506_simulation_hosted', 'brvm-simulation/008_hosted'],
+  ['20261222191000_simulation_account_history', 'brvm-simulation/009_account_history']
 ];
 
 const catalogue = JSON.parse(await read('brvm-data-pilot/fixtures/catalogue-2026-12-09.json'));

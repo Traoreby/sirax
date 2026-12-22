@@ -53,5 +53,11 @@ export async function verifyHostedSql({psql,repo,port}) {
   await assert.rejects(psql("set session authorization sirax_sim_hosted_worker; set role sirax_sim_admin_gateway;"), /permission denied/);
   assert.equal(await psql(`set session authorization sirax_sim_hosted_reader; set role sirax_sim_market_reader;
     select count(*) from sirax_brvm_simulation.training_issuers();`),'48');
+  assert.equal(await psql(`set session authorization sirax_sim_hosted_client; set role sirax_sim_orders_gateway;
+    select jsonb_array_length(sirax_brvm_simulation.cash_statement_page('${user}',null,null,null,null,null,null,null)->'rows');`),'3');
+  for (const role of ['anon','authenticated','service_role','sirax_sim_market_reader']) {
+    await assert.rejects(psql(`set role ${role};
+      select sirax_brvm_simulation.cash_statement_page('${user}',null,null,null,null,null,null,null);`),/permission denied/);
+  }
   console.log('Migrations de livraison, 48/46, portefeuille historique, apports concurrents, RLS forcée et rôles vérifiés.');
 }

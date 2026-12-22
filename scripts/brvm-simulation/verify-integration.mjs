@@ -13,7 +13,7 @@ const migrations = [
   'supabase/migrations/20261205195024_virtual_wallet.sql',
   'supabase/migrations/20261207090000_brvm_admin.sql',
   'supabase/brvm-data-pilot/002_issuer_catalogue.sql',
-  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration', '006_instrument_universe', '007_order_review']
+  ...['001_local_market', '002_virtual_orders', '003_portfolio_valuations', '004_simulation_admin', '005_local_integration', '006_instrument_universe', '007_order_review', '009_account_history']
     .map(name => 'supabase/brvm-simulation/' + name + '.sql')
 ];
 
@@ -452,6 +452,43 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.deepEqual(isolated.orders,[]);
     assert.deepEqual(isolated.positions,[]);
     assert.equal((await request(b.auth,'orders',{action:'cancel',id:limit.id},true)).status,404);
+    const records = await get(a.auth,'order-history',{});
+    assert.equal(records.rows.length,3);
+    assert.equal(records.next,null);
+    assert.ok(records.rows.every(row=>!Object.hasOwn(row,'user_id') && !Object.hasOwn(row,'executions')));
+    const buys=await get(a.auth,'order-history',{side:'buy',status:'filled'});
+    assert.equal(buys.rows.length,1);
+    assert.equal(buys.rows[0].id,buy.id);
+    assert.equal(buys.rows[0].average_price,Number(chargedPrice).toFixed(2));
+    const detail=await get(a.auth,'order-detail',{id:buy.id});
+    assert.equal(detail.executions.length,1);
+    assert.equal(detail.executions[0].price,chargedPrice);
+    assert.equal((await request(b.auth,'order-detail',{id:buy.id})).status,404);
+    assert.equal((await request(null,'order-history',{})).status,401);
+    assert.equal((await request(a.auth,'order-history',{from:'2026-02-30'})).status,400);
+    assert.equal((await get(a.auth,'order-history',{from:'2099-01-01'})).rows.length,0);
+    const cash = await get(a.auth,'cash-statement',{});
+    assert.equal(cash.rows.length,4);
+    const debit = await get(a.auth,'cash-statement',{direction:'debit',query:'SNTS'});
+    assert.equal(debit.rows.length,1);
+    assert.equal(debit.rows[0].order_id,buy.id);
+    assert.equal(debit.rows[0].price,chargedPrice);
+    assert.equal(BigInt(debit.rows[0].balance_before)+BigInt(debit.rows[0].amount),BigInt(debit.rows[0].balance_after));
+    assert.equal((await get(b.auth,'cash-statement',{query:buy.id})).rows.length,0);
+    await psql(`select count(sirax_brvm_simulation.place_order('${b.id}',gen_random_uuid(),'SNTS','buy','limit',
+      1000000000,1000000000,false)) from generate_series(1,23);`);
+    await psql(`select count(sirax_brvm_simulation.fund_portfolio('${b.id}','deposit',gen_random_uuid(),'1000'))
+      from generate_series(1,23);`);
+    for (const [resource,filter] of [['order-history',{status:'rejected'}],['cash-statement',{kind:'deposit'}]]) {
+      const page=await get(b.auth,resource,filter);
+      assert.equal(page.rows.length,20);
+      assert.ok(page.next);
+      const older=await get(b.auth,resource,filter,false,{before:page.next});
+      assert.equal(older.rows.length,3);
+      assert.equal(older.next,null);
+      assert.equal(new Set([...page.rows,...older.rows].map(row=>row.id)).size,23);
+    }
+    console.log('Historique et relevé : filtres serveur, détail privé, pagination sur 23 écritures, commissions et soldes vérifiés.');
     console.log('Recette HTTP locale · latence des ordres (ms) : '+JSON.stringify(orderSamples));
     await get(admin.auth,'admin',{action:'pause',reason:'Acceptance recipe'},true);
     assert.equal((await get(admin.auth,'admin')).settings.paused,true);

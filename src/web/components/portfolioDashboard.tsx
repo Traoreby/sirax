@@ -1,6 +1,6 @@
 import type { SimulationServices } from '../simulationServices';
 import { SimulationPortfolio } from './simulation/portfolio-ui';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { url } from '../../content';
 import type { WalletSnapshot } from '../../core/wallet';
@@ -12,6 +12,8 @@ import { WalletLayout } from './walletLayout';
 import { WalletProfile } from './walletProfile';
 import { WalletAccountSecurity } from './accountSecurity';
 import type { LocaleProps } from './types';
+
+const AccountHistory = lazy(() => import('./simulation/accountHistory').then(({AccountHistory})=>({default:AccountHistory})));
 
 const messages = {
   fr: {
@@ -94,7 +96,6 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   const showingProfile = hash === '#profile';
   const showingSecurity = hash === '#security';
   const showingSubview = showingPositions || report !== undefined || showingProfile || showingSecurity;
-  const showCashMovements = hash === '#cash-movements' && snapshot !== undefined;
   const portfolioHeading = useRef<HTMLHeadingElement>(null);
   const dashboardHeading = useRef<HTMLElement>(null);
   const previousSubview = useRef(false);
@@ -111,17 +112,15 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
   }, []);
   useEffect(() => {
     if (showingSubview) {
-      const cashHeading = showCashMovements ? document.getElementById('cash-movements') : null;
-      (cashHeading ?? portfolioHeading.current)?.focus({ preventScroll: true });
-      if (cashHeading) cashHeading.scrollIntoView();
-      else window.scrollTo(0, 0);
+      portfolioHeading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
     } else if (previousSubview.current) {
       const destination = document.getElementById(hash.slice(1)) ?? dashboardHeading.current;
       destination?.focus({ preventScroll: true });
       destination?.scrollIntoView();
     }
     previousSubview.current = showingSubview;
-  }, [hash, showingSubview, showCashMovements]);
+  }, [hash, showingSubview]);
   const settings = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const settingsTrigger = useRef<HTMLElement | null>(null);
@@ -155,19 +154,28 @@ export function PortfolioDashboard({ lang, snapshot, sessionReady, loading, xof,
     {showingProfile ? <WalletProfile lang={lang} service={profile} heading={portfolioHeading} />
       : showingSecurity ? <WalletAccountSecurity key={sessionReady ? 'authenticated' : 'anonymous'}
         lang={lang} service={security} heading={portfolioHeading} />
-      : simulation && scope && snapshot !== null && (showingPositions && category === 'listed-equities' || report) ?
+      : report ? <>
+        <h1 id="wallet-report-heading" ref={portfolioHeading} tabIndex={-1}>{report==='orders'
+          ? lang==='fr'?'Historique des ordres':'Order history'
+          : lang==='fr'?'Relevé des opérations d’espèces':'Cash statement'}</h1>
+        {simulation && scope ? <Suspense fallback={<p role="status">{lang==='fr'?'Chargement…':'Loading…'}</p>}>
+          <AccountHistory key={scope+':'+report} lang={lang} mode={report} transport={simulation.request}/>
+        </Suspense> : <div className="wallet-card">
+          {status}
+          {report==='cash' && cashMovements ? cashMovements
+            : <p role="status">{loading ? lang==='fr'?'Chargement…':'Loading…'
+              : lang==='fr'?'Données indisponibles.':'Data unavailable.'}</p>}
+        </div>}
+      </>
+      : simulation && scope && snapshot !== null && showingPositions && category === 'listed-equities' ?
         <><h1 id={showingPositions ? 'portfolio-positions-heading' : 'wallet-report-heading'} ref={portfolioHeading} tabIndex={-1}>
           {showingPositions ? m.positions : (lang === 'fr' ? 'Mouvements d’espèces' : 'Cash movements')}</h1>
           {showingPositions && <a className="wallet-inline-link" href="#positions">{lang === 'fr' ? 'Retour à Mon portefeuille' : 'Back to My portfolio'}</a>}
           {showingPositions && snapshot && <Button kind="quiet" icon={false} onClick={openSettings}>{m.walletSettings}</Button>}
-          <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view={showingPositions ? 'positions' : 'cash'} /></>
+          <SimulationPortfolio key={scope} lang={lang} scope={scope} transport={simulation.request} view="positions" /></>
       : showingPositions ? <PortfolioPositions lang={lang} category={category} snapshot={snapshot} status={status}
       heading={portfolioHeading} busy={busy} openSettings={openSettings} simulation={simulation && scope ? {service:simulation,scope} : undefined} />
-      : report === 'cash' ? <div className="wallet-card" id="cash-movements" tabIndex={-1}>
-        <h1 id="wallet-report-heading" ref={portfolioHeading} tabIndex={-1}>{lang === 'fr' ? 'Mouvements d’espèces' : 'Cash movements'}</h1>
-        {status}{cashMovements}
-        <a className="wallet-inline-link" href="#positions">{m.positions}</a>
-      </div> : <>
+      : <>
       <section ref={dashboardHeading} className="wallet-heading" id="dashboard" tabIndex={-1}>
         <h1>{m.dashboard}</h1><p>{m.subtitle}</p>
       </section>
