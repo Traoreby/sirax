@@ -1,5 +1,5 @@
 import { canPollSimulation, simulationPollMs } from '../../simulationServices';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SimulationTransport } from '../../simulationServices';
 import { SimulationInstruments } from './instruments';
@@ -25,17 +25,35 @@ const dashboard=(lang:Locale)=>lang==='fr'?'/fr/marche-simule/':'/en/simulated-m
 const translator=(lang:Locale)=>(fr:string,en:string)=>lang==='fr'?fr:en;
 const stamp=(lang:Locale,at:string)=>new Intl.DateTimeFormat(lang,{dateStyle:'short',timeStyle:'short',timeZone:'UTC'}).format(new Date(at))+' UTC';
 
-function ValueChart({ points,lang }: {points:Point[];lang:Locale}) {
+export function ValueChart({ points,lang }: {points:Point[];lang:Locale}) {
   const t=translator(lang);
   const visible=points.filter(point=>point.total!==null && point.complete_session);
+  const [selected,setSelected]=useState<number|null>(null);
+  const [width,setWidth]=useState(560);
+  const chart=useRef<HTMLDivElement>(null);
+  const gradientId=useId();
+  const hasHistory=visible.length>=2;
+  useEffect(()=>{
+    const node=chart.current;
+    if(!node || typeof ResizeObserver==='undefined') return;
+    const observer=new ResizeObserver(([entry])=>setWidth(Math.max(240,Math.floor(entry.contentRect.width))));
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  },[hasHistory]);
   if(visible.length<2) return <p>{t('Historique de valorisation insuffisant.', 'Not enough valuation history.')}</p>;
   const values=visible.map(point=>BigInt(point.total!));
   const min=values.reduce((a,b)=>a<b?a:b);
   const max=values.reduce((a,b)=>a>b?a:b);
   const date0=Date.parse(points[0].at);
   const span=Math.max(1,Date.parse(points.at(-1)!.at)-date0);
-  const coord=(p:Point)=>[20+(Date.parse(p.at)-date0)/span*560,
-    max===min?76:128-Number((BigInt(p.total!)-min)*1000n/(max-min))/1000*104];
+  const left=60,right=width-16,top=20,bottom=205;
+  const coord=(p:Point)=>[left+(Date.parse(p.at)-date0)/span*(right-left),
+    max===min?(top+bottom)/2:bottom-Number((BigInt(p.total!)-min)*10000n/(max-min))/10000*(bottom-top)];
+  const number=new Intl.NumberFormat(lang);
+  const axis=new Intl.NumberFormat(lang,{notation:'compact',maximumFractionDigits:2});
+  const current=visible[Math.min(selected??visible.length-1,visible.length-1)];
+  const [cx,cy]=coord(current);
+  const ticks=max===min?[min]:[min,min+(max-min)/2n,max];
   const segments:Point[][]=[];
   let segment:Point[]=[];
   for(const point of points) {
@@ -50,12 +68,33 @@ function ValueChart({ points,lang }: {points:Point[];lang:Locale}) {
   }
   if(segment.length) segments.push(segment);
   return <>
-    <svg className="sim-portfolio-chart" viewBox="0 0 600 150" role="img"
-      aria-label={t('Valorisations enregistrées du portefeuille simulé', 'Recorded simulated portfolio valuations')}>
-      {segments.map(rows=>rows.length===1
-        ? <circle key={rows[0].id} cx={coord(rows[0])[0]} cy={coord(rows[0])[1]} r="3" />
-        : <polyline key={rows[0].id} className="market-history-line" points={rows.map(p=>coord(p).join(',')).join(' ')} />)}
-    </svg>
+    <div ref={chart} className="portfolio-chart-panel">
+      <div className="market-history-readout"><strong>{number.format(BigInt(current.total!))} XOF</strong> · {stamp(lang,current.at)}</div>
+      <svg className="sim-portfolio-chart" viewBox={'0 0 '+width+' 240'} role="img"
+        aria-label={t('Valorisations enregistrées du portefeuille simulé', 'Recorded simulated portfolio valuations')}>
+        <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity=".25" /><stop offset="100%" stopColor="currentColor" stopOpacity=".02" />
+        </linearGradient></defs>
+        {ticks.map((value,index)=>{
+          const y=max===min?(top+bottom)/2:bottom-Number((value-min)*10000n/(max-min))/10000*(bottom-top);
+          return <g key={index}><line x1={left} x2={right} y1={y} y2={y} className="market-history-gridline" />
+            <text x={left-8} y={y+4} textAnchor="end">{axis.format(value)}</text></g>;
+        })}
+        {segments.map(rows=>rows.length===1
+          ? <circle key={rows[0].id} cx={coord(rows[0])[0]} cy={coord(rows[0])[1]} r="3" />
+          : <g key={rows[0].id}><polygon fill={'url(#'+gradientId+')'}
+              points={coord(rows[0])[0]+','+bottom+' '+rows.map(p=>coord(p).join(',')).join(' ')+' '+coord(rows[rows.length-1])[0]+','+bottom} />
+              <polyline className="market-history-line" points={rows.map(p=>coord(p).join(',')).join(' ')} /></g>)}
+        <line x1={cx} x2={cx} y1={top} y2={bottom} className="market-history-cursor" />
+        <circle cx={cx} cy={cy} r="4.5" className="chart-selected-point" />
+        <text x={left} y="232">{new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(points[0].at))}</text>
+        <text x={right} y="232" textAnchor="end">{new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(points[points.length-1].at))}</text>
+      </svg>
+      <label className="market-history-session">{t('Choisir une valorisation','Select a valuation')}
+        <input type="range" min={0} max={visible.length-1} value={Math.min(selected??visible.length-1,visible.length-1)}
+          aria-valuetext={number.format(BigInt(current.total!))+' XOF · '+stamp(lang,current.at)}
+          onChange={event=>setSelected(Number(event.currentTarget.value))}/></label>
+    </div>
     <details><summary>{t('Détail des valorisations', 'Valuation details')}</summary>
       <ul>{points.map(point=><li key={point.id}>{stamp(lang,point.at)} · {
         point.total===null ? t('Indisponible','Unavailable') : new Intl.NumberFormat(lang).format(BigInt(point.total))+' XOF'

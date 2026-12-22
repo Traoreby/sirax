@@ -61,6 +61,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   const [reload, setReload] = useState(0);
   const [walletMissing, setWalletMissing] = useState(false);
   const [notice, setNotice] = useState('');
+  const [receipt, setReceipt] = useState<{status:Status; id:string; filled:number; quantity:number; reason:string|null}>();
+  const [refreshingBalance, setRefreshingBalance] = useState(false);
   const busy = useRef(false);
   const mutationRevision = useRef(0);
   const initialRead = useRef(initialResponse);
@@ -108,6 +110,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     setAction(pending);
     try { sessionStorage.setItem(pendingKey, JSON.stringify(pending)); } catch { /* The in-memory request remains available. */ }
     setNotice('');
+    setReceipt(undefined);
     try {
       const response = await transport('/api/simulation/orders', {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(pending)
@@ -126,7 +129,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
       mutationRevision.current++;
       setAction(undefined);
       try { sessionStorage.removeItem(pendingKey); } catch { /* Storage may be disabled. */ }
-      setNotice(states[order.status][column] + (order.terminal_reason && reasons[order.terminal_reason] ? ' · ' + reasons[order.terminal_reason][column] : ''));
+      setReceipt({status:order.status,id:order.id,filled:order.filled,quantity:order.quantity,reason:order.terminal_reason});
+      setRefreshingBalance(true);
       setOlder(rows => rows.map(row => row.id === order.id ? { ...row, status:order.status, terminal_reason:order.terminal_reason } : row));
       const updated = await load().catch(() => undefined);
       if (updated) { setSnapshot(updated); setLoadFailed(false); }
@@ -136,6 +140,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         'Check the order history before placing a new order. Retry sends the same request.'));
     } finally {
       busy.current = false;
+      setRefreshingBalance(false);
       setSending(false);
     }
   }
@@ -151,6 +156,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     busy.current = true;
     setSending(true);
     setNotice('');
+    setReceipt(undefined);
     try {
       const response = await transport('/api/simulation/orders', {
         method: 'POST', headers: { 'Content-Type':'application/json' },
@@ -198,13 +204,20 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     {!symbol && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
     <h2>{t('Ordres virtuels', 'Virtual orders')}</h2>
+    {receipt && <div className="sim-order-receipt" data-status={receipt.status} role="status">
+      <strong>{states[receipt.status][column]}</strong>
+      <span>{receipt.filled}/{receipt.quantity} {t('exécuté(s)', 'filled')} · {t('Référence', 'Reference')} <code>{receipt.id}</code></span>
+      {receipt.reason && reasons[receipt.reason] && <span>{reasons[receipt.reason][column]}</span>}
+      {refreshingBalance && <small>{t('Actualisation des espèces et positions…', 'Updating cash and positions…')}</small>}
+    </div>}
+    {sending && !receipt && <p role="status">{t('Traitement de la demande…', 'Processing request…')}</p>}
     {loadFailed && <p role="alert">{walletMissing ? t('Créez d’abord votre portefeuille virtuel.', 'Create your virtual portfolio first.')
       : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}{walletMissing && walletPath && <> <a href={walletPath}>{t('Ouvrir mon portefeuille', 'Open My portfolio')}</a></>}</p>}
     {loadFailed && !walletMissing && <button type="button" className="button outline" onClick={() => { setLoadFailed(false); setReload(value => value + 1); }}>
       {t('Réessayer', 'Try again')}</button>}
     {!snapshot && !loadFailed && <p role="status">{t('Vérification des espèces et titres disponibles…', 'Checking available cash and shares…')}</p>}
     {snapshot && <>
-      <dl className="sim-quote-grid">
+      <dl className="sim-quote-grid" aria-busy={refreshingBalance}>
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>
         <div><dt>{t('Réservées', 'Reserved')}</dt><dd>{money(snapshot.reserved)}</dd></div>
         <div><dt>{t('Disponibles', 'Available')}</dt><dd>{money(BigInt(snapshot.balance)-BigInt(snapshot.reserved))}</dd></div>

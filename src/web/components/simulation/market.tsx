@@ -13,11 +13,10 @@ import { hostedSimulation } from '../../../config/publicSupabase';
 import { canPollSimulation, simulationPollMs } from '../../simulationServices';
 import { simulationCatalogueSearch, simulationHref, simulationSummaryQuery } from './navigation';
 import type { SimulationHistoryCache } from './charts';
+import { SimulationOrders } from './orders-ui';
 
 const HistoryChart = lazy(() => import('./charts').then(({HistoryChart}) => ({default:HistoryChart})));
 const SimulationMarketActivity = lazy(() => import('./charts').then(({SimulationMarketActivity}) => ({default:SimulationMarketActivity})));
-const loadOrders = () => import('./orders-ui');
-const SimulationOrders = lazy(() => loadOrders().then(({SimulationOrders}) => ({default:SimulationOrders})));
 const SimulationPortfolio = lazy(() => import('./portfolio-ui').then(({SimulationPortfolio}) => ({default:SimulationPortfolio})));
 
 const labels = (lang: Locale) => (fr: string, en: string) => lang === 'fr' ? fr : en;
@@ -211,7 +210,6 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
       {ticketAvailable && ordersEnabled && !ticket && <div className="sim-trade-actions">
         {(['buy', 'sell'] as const).map(side => <button key={side} className={'button sirax-market-' + side}
           type="button" aria-expanded={false} aria-controls="simulation-ticket"
-          onPointerEnter={() => void loadOrders().catch(() => {})} onFocus={() => void loadOrders().catch(() => {})}
           onClick={() => {
             if (ticketRead.current) return;
             const controller = new AbortController();
@@ -231,11 +229,11 @@ export function SimulationMarket({ lang, symbol, rootPath, companyPath = rootPat
     </Suspense></VisibleChart>}
     {currentSnapshot && ordersEnabled && (!embedded || ticket && ticketAvailable) && <div id="simulation-ticket">
       {embedded && <h2 tabIndex={-1} ref={ticketHeading}>{t('Ticket d’ordre · ', 'Order ticket · ')}{symbol}</h2>}
-      <Suspense fallback={fallback}><SimulationOrders lang={lang} symbol={quote?.symbol ?? ''}
+      <SimulationOrders lang={lang} symbol={quote?.symbol ?? ''}
         referencePrice={quote?.close}
         initialResponse={ticketRead.current?.response} initialSide={embedded ? ticketSide : undefined}
         open={currentSnapshot.open && !currentSnapshot.paused && !failed && (quote?.tradable ?? true)} scope={orderScope}
-        transport={transport} reviewRequired={embedded} walletPath={embedded ? url(lang,'wallet') : undefined} /></Suspense>
+        transport={transport} reviewRequired={embedded} walletPath={embedded ? url(lang,'wallet') : undefined} />
     </div>}
     {currentSnapshot && quote && <>
       <section className="wallet-card sim-session-details">

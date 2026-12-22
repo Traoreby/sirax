@@ -53,9 +53,15 @@ export function simulationCommand(deps: Dependencies) {
       }
       const identity = await deps.identify(request, timings, resource === 'market' && !write ? 'market' : 'full');
       const user = identity.user;
-      const query = async (name: string, params: unknown[]) => ({
-        body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])
-      });
+      const query = async (name: string, params: unknown[]) => {
+        const started = performance.now();
+        try {
+          return {body: await deps.wallet('select sirax_brvm_simulation.' + name + ' as result', [user, ...params])};
+        } finally {
+          if (timings) timings[resource === 'orders' ? data.action === 'estimate' ? 'orderEstimate' :
+            data.action === 'cancel' ? 'orderCancel' : 'orderPlace' : 'walletMutation'] = performance.now() - started;
+        }
+      };
       if (resource === 'market' && !write) {
         const view = data.view ?? 'full';
         if (view === 'access') {

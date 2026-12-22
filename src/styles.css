@@ -1410,3 +1410,34 @@ html:has(.sim-integration) { scrollbar-gutter: stable; }
 .sim-price-change[data-direction=up] { color: var(--success); font-weight: 700; }
 .sim-price-change[data-direction=down] { color: #9e2e2e; font-weight: 700; }
 .sim-price-change[data-direction=flat] { color: var(--gold-ink); }
+/* Financial charts share the same visual language and keep their axes readable on narrow screens. */
+.market-history-plot {
+  padding: 14px 12px 8px;
+  border: 1px solid var(--line-warm);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.market-history-plot figcaption { display:flex; align-items:center; gap:8px; color:var(--forest); margin-bottom:8px; }
+.chart-legend-price,.chart-legend-volume { display:inline-block; width:18px; height:9px; border-radius:3px; background:var(--green); }
+.chart-legend-volume { background:var(--gold); }
+.market-history-plot svg { height:240px; overflow:visible; }
+.market-history-plot .chart-price-plot { color:var(--green); }
+.market-history-plot .chart-volume-plot { color:var(--muted); }
+.market-history-plot svg text,.sim-portfolio-chart text { fill:var(--muted); font-size:11px; }
+.market-history-gridline { stroke-dasharray:3 4; }
+.market-history-line { stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+.market-history-bar { fill:var(--gold); opacity:.66; }
+.market-history-bar[data-selected=true] { opacity:1; fill:var(--gold-ink); }
+.chart-selected-point { fill:var(--paper); stroke:var(--green); stroke-width:2.5; vector-effect:non-scaling-stroke; }
+.market-history-readout { border:1px solid var(--line-warm); background:var(--green-soft); color:var(--forest); font-variant-numeric:tabular-nums; }
+.market-history-readout strong { color:var(--forest); }
+.portfolio-chart-panel { min-width:0; margin-block:10px; }
+.sim-portfolio-chart { max-height:none; height:240px; fill:currentColor; }
+.sim-order-receipt { display:grid; gap:5px; border:1px solid var(--line-warm); background:var(--green-soft); border-radius:12px; padding:13px; margin-block:12px; overflow-wrap:anywhere; }
+.sim-order-receipt[data-status=rejected],.sim-order-receipt[data-status=cancelled] { background:#f8e9e7; color:#8c3030; }
+.sim-orders .company-shortcuts { display:flex; flex-wrap:wrap; gap:9px 16px; align-items:center; margin-block:12px; }
+.sim-orders .company-shortcuts a { color:var(--green); font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.sim-orders .sim-quote-grid[aria-busy=true] { opacity:.65; }
+@media(max-width:560px) {
+  .market-history-plot { padding:9px 5px 5px; }
+}

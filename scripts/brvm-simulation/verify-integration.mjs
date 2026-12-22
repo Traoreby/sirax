@@ -263,10 +263,18 @@ export async function verifyIntegration({ psql, repo, port }) {
       signal:AbortSignal.timeout(15_000),
       headers:{'Content-Type':'application/json', ...(session && {Authorization:'Bearer '+session.access_token}), ...headers},
       body:JSON.stringify({ resource, write, payload, ...extras })});
+    const orderSamples = [];
     const get = async (...params) => {
+      const started = performance.now();
       const response = await request(...params);
       assert.equal(response.status,200,await response.clone().text());
-      return response.json();
+      const result = await response.json();
+      if (params[1] === 'orders' && params[3]) {
+        const stages = Object.fromEntries([...(response.headers.get('server-timing') ?? '').matchAll(/(\w+);dur=([\d.]+)/g)]
+          .map(([,name,ms])=>[name,Number(ms)]));
+        orderSamples.push({action:params[2].action, ms:Math.round(performance.now()-started), stages});
+      }
+      return result;
     };
     async function activateOtherInstruments() {
       const symbols = issuers.filter(row=>row.status==='listed' && !['SNTS','BICB'].includes(row.symbol)).map(row=>row.symbol);
@@ -444,6 +452,7 @@ export async function verifyIntegration({ psql, repo, port }) {
     assert.deepEqual(isolated.orders,[]);
     assert.deepEqual(isolated.positions,[]);
     assert.equal((await request(b.auth,'orders',{action:'cancel',id:limit.id},true)).status,404);
+    console.log('Recette HTTP locale · latence des ordres (ms) : '+JSON.stringify(orderSamples));
     await get(admin.auth,'admin',{action:'pause',reason:'Acceptance recipe'},true);
     assert.equal((await get(admin.auth,'admin')).settings.paused,true);
     await get(admin.auth,'admin',{action:'resume',reason:'Acceptance recipe'},true);

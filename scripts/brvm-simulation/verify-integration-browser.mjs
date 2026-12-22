@@ -116,11 +116,21 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     async function confirmOrder() {
       await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
       await setInput('.sim-orders input[name=quantity]', '1');
+      const side=await evaluate('document.querySelector(".sim-orders select[name=side]").value');
+      const reviewStarted=performance.now();
       await click('.sim-orders form button');
       await wait('!!document.querySelector(".sim-order-review button.primary:not([disabled])")',
         'document.querySelector(".sim-orders")?.innerText.slice(0,1400)');
+      const reviewMs=Math.round(performance.now()-reviewStarted);
       assert.ok(await evaluate('document.querySelector(".sim-order-review").innerText.includes("XOF")'));
+      const confirmationStarted=performance.now();
       await click('.sim-order-review button.primary');
+      await wait('!!document.querySelector(".sim-order-receipt[data-status=filled]")');
+      const confirmationMs=Math.round(performance.now()-confirmationStarted);
+      await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
+      console.log('Chromium · ordre confirmé en recette locale (ms) : '+JSON.stringify({
+        side,reviewMs,confirmationMs,balancesMs:Math.round(performance.now()-confirmationStarted)
+      }));
     }
     await navigate('/fr/portefeuille/marche-simule/societe/?symbol=SNTS');
     await wait(pathEquals('/fr/connexion/')+' && location.search.includes("simulationCompany") && location.search.includes("SNTS")');
@@ -274,7 +284,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           const company = Math.round(performance.now()-start);
           start = performance.now();
           await trustedClick('[aria-controls="simulation-ticket"]');
-          await wait('!!document.querySelector("#simulation-ticket h2")');
+          await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
           const ticket = Math.round(performance.now()-start);
           start = performance.now();
           await trustedClick('.sim-market .wallet-heading a');
@@ -362,7 +372,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       assert.equal(await evaluate('document.activeElement.id'), 'simulation-heading');
       const ticketStart = performance.now();
       await click('[aria-controls="simulation-ticket"]');
-      await wait('!!document.querySelector("#simulation-ticket h2")');
+      await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
       const ticketMs = Math.round(performance.now() - ticketStart);
       const backStart = performance.now();
       await evaluate('history.back()');

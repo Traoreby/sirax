@@ -15,14 +15,21 @@ export function simulationIdentity(origin: string, key: string, gateway: Databas
   return async (request: Request, timings?: SimulationTimings, mode: SimulationIdentityMode = 'full') => {
     const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
     if (!token) throw new RequestError(401, 'auth_required');
-    let start = performance.now();
-    const userResult = mode === 'full' ? await auth.auth.getUser(token) : undefined;
-    if (timings) timings.authUser = performance.now() - start;
+    const userStarted = performance.now();
+    const userCheck = mode === 'full' ? auth.auth.getUser(token).finally(() => {
+      if (timings) timings.authUser = performance.now() - userStarted;
+    }) : Promise.resolve(undefined);
+    if (timings && mode !== 'full') timings.authUser = 0;
+    const claimsStarted = performance.now();
+    const claimsCheck = auth.auth.getClaims(token).finally(() => {
+      if (timings) timings.authClaims = performance.now() - claimsStarted;
+    });
+    // Both independent checks use the same explicit token. Neither can authorize a mutation alone.
+    const [userResult, claimsResult] = await Promise.all([userCheck, claimsCheck]);
+    if (timings && mode === 'full') timings.authParallel = performance.now() - userStarted;
     const user = userResult?.data.user;
     if (mode === 'full' && (userResult?.error || !user || user.is_anonymous)) throw new RequestError(401, 'auth_required');
-    start = performance.now();
-    const { data: verified, error: claimsError } = await auth.auth.getClaims(token);
-    if (timings) timings.authClaims = performance.now() - start;
+    const { data: verified, error: claimsError } = claimsResult;
     const claims = verified?.claims;
     if (mode !== 'full' && claimsError && (claimsError.status === 0 || (claimsError.status ?? 0) >= 500)) {
       throw new RequestError(503, 'auth_unavailable');
@@ -37,7 +44,7 @@ export function simulationIdentity(origin: string, key: string, gateway: Databas
     const identity = { user: claims.sub, session: claims.session_id, aal: claims.aal as 'aal1' | 'aal2' };
     // Personal reads check the live session in the same SQL statement as the data lookup.
     if (mode === 'protected-read') return identity;
-    start = performance.now();
+    const start = performance.now();
     const { rows } = await gateway.query<{ active: boolean }>(
       'select sirax_brvm_simulation.active_session($1,$2,$3) as active', [claims.sub, claims.session_id, claims.aal]);
     if (timings) timings.activeSession = performance.now() - start;
