@@ -418,75 +418,9 @@
 .company-heading:focus-visible { outline: none; }
 .company-heading:focus-visible h1 { text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
 .company-symbol { display: grid; place-items: center; width: 66px; height: 66px; flex: 0 0 auto; border-radius: 12px; background: var(--gold-tint); color: var(--forest); font: 700 1rem var(--serif); }
-.company-shortcuts { display: flex; flex-wrap: wrap; gap: 4px 17px; border-bottom: 1px solid var(--line-warm); }
-.company-shortcuts a { padding-block: 7px; color: var(--green); font-size: .88rem; font-weight: 650; }
-.company-shortcuts a:hover { text-decoration: underline; text-underline-offset: .2em; }
-.company-shortcuts a[aria-current="location"] { text-decoration: underline solid var(--focus) 2px; text-underline-offset: .25em; }
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.sonatel-grid) { scroll-behavior: smooth; }
-}
-.company-quote-status { margin: 0; }
-.company-card h2[id] { scroll-margin-block-start: 16px; }
-.company-card h2[id]:focus-visible, #market-catalogue-title:focus-visible {
-  outline: none;
-  text-decoration: underline solid var(--focus) 1px;
-  text-underline-offset: .14em;
-}
-.company-card p + p { margin-top: 8px; }
-.company-card .market-company-link { display: inline-block; margin-top: 12px; font-size: .88rem; }
-.company-sources { display: flex; flex-wrap: wrap; gap: 2px 14px; }
-.company-quote-list { display: grid; gap: 2px; margin: 0; }
-.company-quote-list > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; border-bottom: 1px solid var(--line-warm); }
-.company-quote-list dd { margin: 0; }
-.sonatel-grid { display: grid; gap: 13px; }
-.sonatel-overview { width: min(100%, 760px); }
-.documents-library { min-width: 0; }
-.documents-company { font-weight: 650; color: var(--green); }
-.documents-summary { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-block: 12px; border-block: 1px solid var(--line-warm); }
-.documents-summary dt { font-size: .83rem; }
-.documents-summary dd { margin: 0; font-weight: 700; }
-.documents-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.documents-filters .full { grid-column: 1 / -1; }
-.documents-results { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-block: 8px; font-size: .88rem; }
-.documents-external { font-size: .84rem; }
-.documents-list { border-top: 1px solid var(--line-warm); list-style: none; margin: 12px 0 0; padding: 0; }
-.document-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding-block: 12px; border-bottom: 1px solid var(--line-warm); }
-.document-format { display: grid; place-items: center; min-width: 40px; padding: 5px; border-radius: 8px; background: var(--green-soft); color: var(--forest); font-size: .67rem; font-weight: 700; }
-.document-format svg { width: 16px; height: 16px; }
-.sonatel-grid .document-row h3 { margin: 3px 0; }
-.document-meta { font-size: .81rem; line-height: 1.4; }
-.document-content .document-meta + .document-meta { margin-top: 3px; }
-.document-actions { display: grid; justify-items: start; gap: 5px; }
-.documents-library .document-actions a { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
-.document-consult svg { width: 13px; height: 13px; }
-.documents-empty { padding: 10px; border: 1px solid var(--line-warm); border-radius: 8px; }
-@media (max-width: 830px) {
-  .documents-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .document-row { grid-template-columns: auto minmax(0, 1fr); }
-  .document-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px 16px; }
-}
-@media (max-width: 390px) {
-  .documents-filters { grid-template-columns: minmax(0, 1fr); }
-}
-.sonatel-grid .company-card h3 { margin-block: 16px 6px; }
-.sonatel-grid .sonatel-overview h3:first-of-type { margin-top: 0; }
-.sonatel-company-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0; padding-block: 9px; border-block: 1px solid var(--line-warm); }
-.sonatel-company-facts dt { font-size: .75rem; }
-.sonatel-company-facts dd { margin: 0; color: var(--forest); font-weight: 650; }
-.sonatel-market-identity { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 0 0 14px; }
-.sonatel-market-identity dt, .sonatel-market-unit { font-size: .78rem; }
-.sonatel-market-identity dd, .sonatel-market-headlines dd, .sonatel-market-performance dd { margin: 0; }
-.sonatel-market-identity dd { color: var(--forest); font-weight: 650; }
-.sonatel-market-note { font-size: .9rem; }
-.sonatel-market-headlines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 12px; }
-.sonatel-market-headlines > div { padding: 10px; border: 1px solid var(--line-warm); border-radius: 9px; background: var(--green-soft); }
-.sonatel-market-headlines dd:first-of-type { font-weight: 700; color: var(--forest); }
-.sonatel-market-reference dd, .sonatel-quote-table td { text-align: right; }
-.sonatel-market-simulations { border-top: 1px solid var(--line-warm); margin-top: 14px; }
-.sonatel-grid .sonatel-market-details > h3 { margin-top: 0; }
+#market-catalogue-title:focus-visible { outline: none; text-decoration: underline solid var(--focus) 1px; text-underline-offset: .14em; }
 .sonatel-market-block { border-top: 1px solid var(--line-warm); margin-top: 20px; }
 .sonatel-market-block h3[id] { scroll-margin-block-start: 16px; }
-.sonatel-event-date { margin-top: 16px; }
 .market-history-ranges { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 10px; }
 .market-history-ranges button { min-height: 38px; padding: 4px 9px; border: 1px solid var(--line-warm); border-radius: 8px; background: transparent; color: var(--forest); }
 .market-history-ranges button[aria-pressed="true"] { background: var(--green-soft); border-color: var(--green); font-weight: 650; }
@@ -505,40 +439,10 @@
 .market-history-readout { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--green-soft); }
 .market-history-session { display: grid; gap: 5px; margin-top: 8px; }
 .market-history-session input { width: 100%; accent-color: var(--green); }
-.sonatel-quote-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .9rem; }
-.sonatel-quote-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--line-warm); text-align: left; }
-.sonatel-quote-table thead { background: var(--green-soft); }
-.sonatel-quote-table :is(th:last-child, td) { text-align: right; }
-.sonatel-quote-table th span { display: block; font-size: .8rem; font-weight: 400; }
 .sonatel-market-performance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px 16px; margin: 12px 0 0; }
 .sonatel-market-performance > div { border-bottom: 1px solid var(--line-warm); padding-block: 5px; }
 .sonatel-market-performance dt { font-weight: 650; }
-.company-financial-view { min-width: 0; }
-.finance-block + .finance-block { margin-top: 22px; border-top: 1px solid var(--line-warm); }
-.finance-block .finance-meta { margin-top: 8px; font-size: .85rem; }
-.finance-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 10px 16px; margin: 12px 0; }
-.finance-summary > div { padding-bottom: 7px; border-bottom: 1px solid var(--line-warm); }
-.finance-summary dt { font-size: .85rem; }
-.finance-summary dd { margin: 3px 0 0; color: var(--forest); font-weight: 700; font-variant-numeric: tabular-nums; }
-.finance-table-wrap { overflow-x: auto; margin-top: 10px; }
-.finance-table-wrap table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
-.finance-table-wrap :is(th, td) { padding: 8px; border-bottom: 1px solid var(--line-warm); text-align: left; vertical-align: top; }
-.finance-table-wrap thead { background: var(--green-soft); }
-.finance-balance-group { background: var(--gold-tint); }
-.finance-table-wrap :is(.sonatel-annual-table, .finance-balance-table, .finance-interim-table, .finance-dividend-table) :is(td, th:not(:first-child)) { text-align: right; white-space: nowrap; }
-.finance-table-wrap th span, .finance-dividend-table td > span { display: block; font-weight: 400; font-size: .78rem; }
-.finance-table-wrap th span { white-space: nowrap; }
-.finance-ratio-table td:nth-child(2) { white-space: nowrap; }
-.finance-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
-.finance-source { font-size: .8rem; }
-.finance-report .finance-source .market-company-link, .finance-dividend-table .market-company-link { margin-top: 0; font-size: inherit; }
-.finance-trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 14px; }
-.finance-trend { margin: 0; padding: 12px; border: 1px solid var(--line-warm); border-radius: 10px; }
-.finance-trend figcaption { font-weight: 650; }
-.finance-trend svg { display: block; width: 100%; height: auto; color: var(--green); fill: currentColor; font-size: 10px; }
-.finance-chart-grid { stroke: var(--line-warm); }
-.finance-chart-line { fill: none; stroke: currentColor; stroke-width: 2; }
-.company-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.sonatel-market-performance dd { margin: 0; }
 @media (max-width: 900px) {
   .market-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-search { grid-column: 1 / -1; }
@@ -1379,3 +1283,130 @@ html:has(.sim-integration) { scrollbar-gutter: stable; }
 }
 
 .market-issuer-status { display: block; font-weight: normal; }
+
+/* Portfolio overview */
+.portfolio-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.portfolio-overview { display:grid; gap:18px; min-width:0; }
+.portfolio-value { background:linear-gradient(125deg,var(--forest),var(--green-highlight)); color:var(--text-on-dark); border-radius:20px; padding:clamp(22px,4vw,44px); min-width:0; }
+.portfolio-value h2 { color:var(--green-on-dark); font-size:clamp(1rem,2vw,1.2rem); margin:8px 0; }
+.portfolio-value-context { color:var(--gold-on-dark); font-size:.85rem; margin:0; }
+.portfolio-value-amount { display:block; font-size:clamp(1.85rem,5vw,3.3rem); line-height:1.12; overflow-wrap:anywhere; letter-spacing:-.025em; }
+.portfolio-value-results { display:flex; gap:clamp(20px,5vw,64px); flex-wrap:wrap; margin:24px 0 14px; }
+.portfolio-value-results > div { display:grid; gap:5px; }
+.portfolio-value-results span { color:var(--green-on-dark); font-size:.85rem; }
+.portfolio-value-results strong { font-size:1.15rem; }
+.portfolio-value-results [data-direction=up] { color:#b6e4c1; }
+.portfolio-value-results [data-direction=down] { color:#ffb9b9; }
+.portfolio-essential { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.portfolio-essential-card { display:grid; gap:8px; align-content:start; }
+.portfolio-essential-card h2 { font-size:1rem; margin:0; }
+.portfolio-essential-card > strong { font-size:clamp(1.15rem,3vw,1.7rem); overflow-wrap:anywhere; color:var(--forest); }
+.portfolio-essential-card p, .portfolio-essential-card dl { margin:0; }
+.portfolio-essential-card summary, .portfolio-text-button { color:var(--green); font-weight:600; cursor:pointer; font-size:.88rem; }
+.portfolio-essential-card dl { display:grid; gap:8px; padding-top:10px; }
+.portfolio-essential-card dl div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.portfolio-essential-card dd { margin:0; }
+.portfolio-text-button { border:0; padding:5px 0; text-align:left; background:transparent; }
+.portfolio-holdings-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.portfolio-holdings-heading h2 { margin:0; }
+.portfolio-holding { border-top:1px solid var(--line-warm); }
+.portfolio-holding summary { cursor:pointer; list-style:none; display:grid; grid-template-columns:minmax(140px,1.7fr) repeat(5,minmax(0,1fr)) 18px; align-items:center; gap:12px; padding:18px 2px; }
+.portfolio-holding summary::-webkit-details-marker { display:none; }
+.portfolio-holding summary > span { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.portfolio-holding summary small { color:var(--muted); font-size:.78rem; }
+.portfolio-holding summary strong { font-size:.9rem; }
+.portfolio-holding-name strong { color:var(--forest); }
+.portfolio-holding [data-direction=up] { color:var(--success); }
+.portfolio-holding [data-direction=down] { color:#9e2e2e; }
+.portfolio-holding[open] .portfolio-holding-chevron { transform:rotate(180deg); }
+.portfolio-holding-detail { padding:10px 12px 16px; background:var(--green-soft); border-radius:10px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.portfolio-holding-detail p { margin:0; flex:1 1 100%; }
+.portfolio-empty { padding:clamp(22px,5vw,48px) 12px; text-align:center; }
+.portfolio-empty h3 { font-size:1.2rem; }
+.portfolio-secondary { display:flex; flex-wrap:wrap; gap:8px 20px; padding:12px 3px; }
+.portfolio-secondary a { color:var(--green); font-weight:600; padding:8px 0; }
+@media (max-width:1050px) {
+  .portfolio-holding summary { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .portfolio-holding-name { grid-column:span 2; }
+  .portfolio-holding-chevron { grid-column:3; grid-row:1; justify-self:end; }
+}
+@media (max-width:560px) {
+  .portfolio-overview { gap:12px; }
+  .portfolio-essential { grid-template-columns:1fr; gap:10px; }
+  .portfolio-holding summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .portfolio-holding-name { grid-column:1 / -1; padding-right:20px; }
+  .portfolio-holding-chevron { grid-column:2; grid-row:1; }
+  .portfolio-secondary { flex-direction:column; gap:0; }
+}
+
+/* Market directory: compact, responsive rows */
+.sirax-market-list { list-style:none; padding:0; margin:12px 0; border-top:1px solid var(--line-warm); }
+.sirax-market-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(105px,1fr) minmax(110px,.85fr) minmax(0,auto); gap:16px; align-items:center; padding:15px 4px; min-block-size:86px; border-bottom:1px solid var(--line-warm); }
+.sirax-market-row:hover { background:var(--green-soft); }
+.sirax-market-identity { display:flex; align-items:center; gap:12px; min-width:0; }
+.sirax-market-identity > div { min-width:0; display:grid; gap:5px; overflow-wrap:anywhere; }
+.sirax-market-symbol { display:grid; place-items:center; flex:0 0 52px; height:46px; padding:3px; border-radius:10px; background:var(--forest); color:var(--gold-on-dark); font-size:.74rem; font-weight:800; letter-spacing:.025em; }
+.sirax-market-profile { color:var(--forest); font-weight:750; text-decoration:none; }
+.sirax-market-profile:hover { text-decoration:underline; }
+.sirax-market-row small { display:block; font-size:.78rem; color:var(--muted); }
+.sirax-market-price, .sirax-market-volume { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.sirax-market-price strong { color:var(--forest); font-size:1rem; }
+.sirax-market-price [data-direction=up] { color:var(--success); font-weight:700; }
+.sirax-market-price [data-direction=down] { color:#9e2e2e; font-weight:700; }
+.sirax-market-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:7px; }
+.sirax-market-actions :is(a,button) { display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:6px 10px; border-radius:8px; font-weight:700; font-size:.8rem; text-decoration:none; }
+.sirax-market-buy { background:var(--green); color:white; }
+.sirax-market-sell { background:#f8e9e7; color:#8c3030; border:1px solid #e6c6c0; }
+.sirax-market-star, .sim-favorites-filter { background:var(--gold-tint); color:var(--gold-ink); border:1px solid var(--gold-line); cursor:pointer; }
+.sirax-market-actions .sirax-market-star { min-width:38px; font-size:1.25rem; }
+.sirax-market-star[aria-pressed=true], .sim-favorites-filter[aria-pressed=true] { background:var(--gold); color:var(--forest); }
+.sim-market-filters { grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)) auto; align-items:end; }
+.sim-favorites-filter { min-height:44px; border-radius:8px; padding:6px 12px; font-weight:700; }
+@media(max-width:1100px) {
+  .sim-market-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .sim-market-filters .market-search { grid-column:1/-1; }
+  .sirax-market-row { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto; gap:6px 12px; }
+  .sirax-market-identity { grid-column:1; grid-row:1 / 3; }
+  .sirax-market-price { grid-column:2; grid-row:1; text-align:left; }
+  .sirax-market-volume { grid-column:2; grid-row:2; }
+  .sirax-market-actions { grid-column:3; grid-row:1 / 3; }
+}
+@media(max-width:560px) {
+  .sirax-market-row { padding:12px 0; grid-template-columns:minmax(0,1fr) auto; gap:9px; }
+  .sirax-market-identity { grid-column:1 / -1; grid-row:auto; }
+  .sirax-market-price { grid-column:1; grid-row:auto; text-align:left; }
+  .sirax-market-volume { grid-column:2; grid-row:auto; text-align:right; }
+  .sirax-market-actions { grid-column:1 / -1; grid-row:auto; }
+  .sirax-market-actions :is(a,button) { min-height:44px; }
+  .sirax-market-symbol { flex-basis:46px; height:42px; }
+  .sim-market-filters { gap:8px; }
+}
+.market-extra-details > summary { cursor:pointer; font-weight:700; color:var(--forest); }
+.market-extra-details[open] > summary { margin-bottom:18px; }
+.market-extra-details .market-section, .market-extra-details .market-rankings { margin-top:16px; }
+.sim-market .sim-trade-summary > .sim-trade-actions {
+  display: flex;
+  gap: 10px;
+}
+.sim-trade-actions .button {
+  min-height: 44px;
+  min-width: 112px;
+  justify-content: center;
+}
+.sim-session-details .sim-quote-grid {
+  gap: 8px;
+  margin: 12px 0;
+}
+.sim-session-details .sim-quote-grid > div {
+  padding: 12px;
+  background: var(--surface, #f6f5ef);
+  border-radius: 8px;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .sim-market .sim-trade-summary > .sim-trade-actions { width: 100%; }
+  .sim-trade-actions .button { flex: 1; min-width: 0; }
+}
+.sim-price-change[data-direction=up] { color: var(--success); font-weight: 700; }
+.sim-price-change[data-direction=down] { color: #9e2e2e; font-weight: 700; }
+.sim-price-change[data-direction=flat] { color: var(--gold-ink); }

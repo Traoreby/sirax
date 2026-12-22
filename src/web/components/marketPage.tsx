@@ -117,28 +117,14 @@ function Catalogue({ lang, snapshot, format, loading, sessionReady, issuers }: L
         <option value="down">{m.down}</option><option value="flat">{m.flat}</option>
       </select></label>
     </div>
-    <div className="market-table table-scroll" tabIndex={0} role="region" aria-label={m.catalogue}>
-      <table><thead><tr>{[m.company, m.symbol, m.last, m.variation, m.volume, m.date, m.fiche]
-        .map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
-        <tbody>{rows.map(equity => <tr key={equity.symbol}>
-          <th scope="row">{equity.name}{equity.issuer && <small className="market-issuer-status">{catalogueSegments[equity.issuer.segment][lang]} · {catalogueStatuses[equity.issuer.status][lang]}</small>}</th><td>{equity.symbol}</td>
-          <td>{format.currency(equity.quote?.price)}</td>
-          <td data-direction={marketTone(equity.quote?.changePercent)}>{format.percent(equity.quote?.changePercent)}</td>
-          <td>{format.number(equity.quote?.volume)}</td><td>{format.date(equity.quote)}</td><td>{profileLink(equity)}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    {rows.length > 0 && <ul className="market-mobile-equities">{rows.map(equity => <li key={equity.symbol}>
-      <details><summary>
-        <span><strong>{equity.name}</strong><small>{equity.symbol}</small>{equity.issuer &&
-          <small>{catalogueSegments[equity.issuer.segment][lang]} · {catalogueStatuses[equity.issuer.status][lang]}</small>}</span>
-        <span>{format.currency(equity.quote?.price)}<small data-direction={marketTone(equity.quote?.changePercent)}>
-          {format.percent(equity.quote?.changePercent)}</small></span><Icon name="chevron" />
-      </summary><dl>
-        <div><dt>{m.volume}</dt><dd>{format.number(equity.quote?.volume)}</dd></div>
-        <div><dt>{m.date}</dt><dd>{format.date(equity.quote)}</dd></div>
-        <div><dt>{m.fiche}</dt><dd>{profileLink(equity)}</dd></div>
-      </dl></details>
+    {rows.length>0 && <ul className="sirax-market-list" aria-label={m.catalogue}>{rows.map(equity=><li key={equity.symbol} className="sirax-market-row">
+      <div className="sirax-market-identity"><span className="sirax-market-symbol" aria-hidden="true">{equity.symbol}</span><div>
+        <strong>{equity.name} · {equity.symbol}</strong>
+        {equity.issuer && <small>{catalogueSegments[equity.issuer.segment][lang]} · {catalogueStatuses[equity.issuer.status][lang]}</small>}
+      </div></div>
+      <div className="sirax-market-price"><strong>{format.currency(equity.quote?.price)}</strong><small data-direction={marketTone(equity.quote?.changePercent)}>{format.percent(equity.quote?.changePercent)}</small></div>
+      <div className="sirax-market-volume"><small>{m.volume}</small><strong>{format.number(equity.quote?.volume)}</strong><small>{format.date(equity.quote)}</small></div>
+      <div className="sirax-market-actions">{profileLink(equity)}</div>
     </li>)}</ul>}
     {!rows.length && <div className="market-empty" role="status"><Icon name="layers" /><strong>{message}</strong></div>}
     <div className="market-pagination">
@@ -237,6 +223,10 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         }}>{m.retry}</Button>
       </Notice>}
       {logoutError && <Notice tone="error">{copy[lang].serviceError}</Notice>}
+      {catalogueError && <Notice tone="error">{copy[lang].serviceError}</Notice>}
+      <Catalogue lang={lang} issuers={issuers} snapshot={snapshot} format={format} loading={state.status === 'loading'} sessionReady={sessionReady} />
+      <details className="wallet-card market-extra-details">
+        <summary>{lang === 'fr' ? 'Indices, statistiques et classements' : 'Indices, statistics and rankings'}</summary>
       <section className="market-section">
         <h2>{m.indices}</h2>
         <div className="market-indices" aria-label={m.indices} role="region" tabIndex={0}>
@@ -260,8 +250,7 @@ export function MarketPage({ lang, account, wallet, market }: LocaleProps & {
         <Movers title={m.losers} equities={movers?.losers ?? noEquities}
           message={state.status === 'loading' ? '—' : movers?.down === 0 && movers.hasChanges ? m.noLosers : m.rankingUnavailable} format={format} />
       </div>
-      {catalogueError && <Notice tone="error">{copy[lang].serviceError}</Notice>}
-      <Catalogue lang={lang} issuers={issuers} snapshot={snapshot} format={format} loading={state.status === 'loading'} sessionReady={sessionReady} />
+      </details>
     </div>
   </WalletLayout>;
 }

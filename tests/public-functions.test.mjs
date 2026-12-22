@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles } = await build({
@@ -31,6 +32,8 @@ const { outputFiles } = await build({
       export * from './src/core/companyDocuments';
       export * from './src/config/companyDocuments';
       export * from './src/config/companyFinancials';
+      export * from './src/config/companyIssuerDetails';
+      export * from './src/config/issuerFinancialSummary';
       export * from './src/config/marketCompanies';
       export * from './src/web/companyRoute';
     `
@@ -42,11 +45,59 @@ const { approvedContactLinks, authRedirectTo, recoveryLinkAccessToken, readAuthC
   filterMarketEquities, marketMovers, companyProfile, companyCatalogue, companyLoginPath, companyUrl, companyFinancialData, financialMetrics,
   approvedMarketHistory, prepareMarketHistory, historyWindow, historyStatistics,
   companyDocuments, documentCategories, verifiedCompanyDocuments, emptyDocumentFilters, filterCompanyDocuments,
+  companyArchive, companyIssuerDetails, issuerFinancialSummary,
   listedEquityValuation, portfolioCategories, portfolioCategory, portfolioCategoryHash, walletReport, walletNetContributions, normalizeFullName } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const choice = { from: 'SN', to: 'IN', send: 'XOF', receive: 'INR', amount: 101 };
 const record = { ...choice, approved: true, rate: 0.005, fee: 1.5, commission: 0.5 };
+
+test('every non-Sonatel issuer has a verified archive, with financial figures tied to the original publication', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json', import.meta.url), 'utf8'));
+  const issuers = fixture.records.filter(issuer => issuer.symbol !== 'SNTS');
+  assert.equal(issuers.length, 47);
+  assert.equal(new Set(issuers.map(issuer => companyArchive(issuer.symbol))).size, 47);
+  for (const record of issuers) {
+    const issuer = {...record, id:record.symbol, aliases:record.aliases ?? [], source:fixture.source, observedOn:fixture.observedOn};
+    const enriched = companyIssuerDetails(issuer);
+    assert.match(enriched.archive, /^https:\/\/www\.brvm\.org\/fr\/rapports-societe-cotes\//);
+    assert.equal(enriched.issuer.status, record.status);
+    assert.equal(enriched.issuer.symbol, record.symbol);
+    const summary = issuerFinancialSummary(record.symbol);
+    if (summary) {
+      assert.ok(companyDocuments(record.symbol).some(document => document.status === 'available' && document.fileUrl === summary.source));
+      assert.ok(Object.values(summary.values).every(Number.isFinite));
+    }
+  }
+  assert.equal(issuerFinancialSummary('BICC').values.bankingIncome, 21214);
+  assert.equal(issuerFinancialSummary('BICC').values.revenue, undefined);
+  assert.equal(issuerFinancialSummary('CABC').values.netIncome, -221.7);
+  assert.equal(issuerFinancialSummary('UNKNOWN'), undefined);
+  assert.equal(companyArchive('__proto__'), undefined);
+  assert.equal(companyDocuments('SICC').length, 1);
+});
+
+test('all 47 issuer quote pages render without corporate sections in both languages', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json', import.meta.url), 'utf8'));
+  const { outputFiles: [bundle] } = await build({stdin:{resolveDir:root, contents:`
+    import { createElement } from 'react';
+    import { renderToStaticMarkup } from 'react-dom/server';
+    import { CompanySections } from './src/web/components/companyPage';
+    export const render = (lang, issuer) => renderToStaticMarkup(createElement(CompanySections, {lang, profile:issuer}));
+  `}, bundle:true, format:'cjs', platform:'node', packages:'external', write:false});
+  const module = {exports:{}};
+  runInNewContext(bundle.text, {module, exports:module.exports, require:createRequire(import.meta.url)});
+  for (const record of fixture.records.filter(issuer => issuer.symbol !== 'SNTS')) {
+    const issuer = {...record, id:record.symbol, aliases:record.aliases ?? [], source:fixture.source, observedOn:fixture.observedOn};
+    for (const lang of ['fr','en']) {
+      const html = module.exports.render(lang, issuer);
+      assert.ok(html.includes(lang === 'fr' ? 'Cotation officielle' : 'Official quote'));
+      assert.doesNotMatch(html,/company-overview|company-financials|company-documents/);
+      if (record.status === 'suspended') assert.doesNotMatch(html,/symbol=/);
+      else assert.ok(html.includes('symbol=' + record.symbol));
+    }
+  }
+});
 
 test('signup name validation trims the edges and accepts composed and international names', () => {
   assert.equal(normalizeFullName('  Aïssata N’Diaye-Diop  '), 'Aïssata N’Diaye-Diop');

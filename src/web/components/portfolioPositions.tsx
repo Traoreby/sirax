@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { SimulationPortfolio } from './simulation/portfolio-ui';
 import type { SimulationServices } from '../simulationServices';
 import type { MouseEventHandler, ReactNode, Ref } from 'react';
@@ -7,11 +6,11 @@ import { companyProfile } from '../../config/marketCompanies';
 import type { WalletSnapshot } from '../../core/wallet';
 import { listedEquityValuation } from '../../core/walletPositions';
 import { companyUrl } from '../companyRoute';
-import { portfolioCategories, portfolioCategoryHash } from '../portfolioRoute';
+import { portfolioCategories } from '../portfolioRoute';
 import type { PortfolioCategory } from '../portfolioRoute';
 import { Button, Icon } from './shared';
-import type { IconName } from './shared';
 import type { LocaleProps } from './types';
+import { PortfolioOverview } from './portfolioOverview';
 
 const messages = {
   fr: {
@@ -52,8 +51,6 @@ const messages = {
   }
 };
 
-const icons: readonly IconName[] = ['chart', 'coins', 'target', 'book', 'layers'];
-
 function formatChange(lang: LocaleProps['lang'], value: bigint | null) {
   if (value === null) return '—';
   const absolute = value < 0n ? -value : value;
@@ -70,15 +67,12 @@ export function PortfolioPositions({ lang, category, snapshot, status, heading, 
   heading: Ref<HTMLHeadingElement>; busy: boolean; openSettings: MouseEventHandler<HTMLButtonElement>;
 }) {
   const m = messages[lang];
-  const [simulationTotals,setSimulationTotals] = useState<{count:number;value:string|null}>();
   const title = category ? m.categories[portfolioCategories.indexOf(category)] : m.title;
   const valuation = snapshot?.listedEquities && listedEquityValuation(snapshot.listedEquities);
   const currency = new Intl.NumberFormat(lang, { style: 'currency', currency: 'XOF', currencyDisplay: 'code' });
   const xof = (value: bigint | string | null | undefined) => value == null ? '—' : currency.format(BigInt(value));
   const formatQuantity = new Intl.NumberFormat(lang);
   const formatDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' });
-  // This ledger has one cash balance and no reserved cash; securities totals require complete coverage.
-  const summary = [undefined, undefined, undefined, undefined, undefined, undefined, snapshot?.balance, snapshot?.balance];
 
   return <div className="portfolio-positions-page">
     {category && <a className="wallet-inline-link portfolio-positions-back" href="#positions"><Icon name="arrow" />{m.back}</a>}
@@ -88,33 +82,18 @@ export function PortfolioPositions({ lang, category, snapshot, status, heading, 
       <a className="wallet-inline-link" href="#dashboard">{m.dashboard}<Icon name="arrow" /></a>
     </div>}
     {(snapshot || snapshot === undefined && simulation && category === undefined) && (category === undefined ? <>
-      <section className="wallet-card portfolio-summary" aria-labelledby="portfolio-summary">
-        <div className="portfolio-summary-head">
-          <h2 id="portfolio-summary">{m.summary}</h2>
-          <Button className="wallet-add-funds" kind="quiet" icon="coins" disabled={busy || !snapshot} onClick={openSettings}>{m.addFunds}</Button>
-        </div>
-        {!simulation && <><dl className="wallet-position-tiles portfolio-summary-tiles">{m.tiles.map((label, index) => <div key={label}
-          className={index >= 6 ? 'portfolio-cash-tile' : undefined}>
-          <dt>{label}</dt><dd>{xof(summary[index])}</dd>
-        </div>)}</dl>
-        <p className="portfolio-positions-note">{m.summaryNote}</p></>}
-      </section>
-      {simulation && <SimulationPortfolio key={simulation.scope} lang={lang} scope={simulation.scope}
-        transport={simulation.service.request} view="overview" onRead={setSimulationTotals} />}
-      <section className="portfolio-instruments" aria-labelledby="portfolio-instruments">
-        <h2 id="portfolio-instruments">{m.instruments}</h2>
-        <ul>{portfolioCategories.map((item, index) => {
-          const listed = item === 'listed-equities';
-          const data = listed ? valuation : undefined;
-          const simulated = listed && simulation ? simulationTotals : undefined;
-          return <li key={item}><a href={portfolioCategoryHash(item)}>
-            <span className="portfolio-instrument-icon" data-instrument={item}><Icon name={icons[index]} /></span>
-            <span><strong>{m.categories[index]}</strong><small>{simulated ? m.count(simulated.count) : data ? m.count(data.positions.length)
-              : listed ? m.positionsUnavailable : m.trackingUnavailable}</small></span>
-            <span className="portfolio-instrument-value">{xof(simulated ? simulated.value : data?.value)}</span><Icon name="chevron" />
-          </a></li>;
-        })}</ul>
-      </section>
+      <div className="portfolio-actions"><a className="wallet-inline-link" href="#dashboard">{m.dashboard}</a>
+        <Button className="wallet-add-funds" kind="outline" icon="coins" disabled={busy || !snapshot} onClick={openSettings}>{m.addFunds}</Button></div>
+      {simulation ? <SimulationPortfolio key={simulation.scope} lang={lang} scope={simulation.scope}
+        transport={simulation.service.request} view="holdings" /> : snapshot && <PortfolioOverview lang={lang}
+        total={xof(valuation?.value == null ? null : BigInt(snapshot.balance)+valuation.value)} gain="—"
+        performance={formatChange(lang,valuation?.changeBasisPoints ?? null)} cash={xof(snapshot.balance)} reserved="—" totalCash={xof(snapshot.balance)}
+        securities={xof(valuation?.value)} count={valuation?.positions.length ?? null} partial={valuation?.value == null}
+        positions={valuation?.positions.map(position => ({symbol:position.symbol, name:position.name,
+          quantity:formatQuantity.format(BigInt(position.quantity)), pru:xof(position.averageCost), price:xof(position.close?.amountXof),
+          value:xof(position.value), gain:xof(position.value===null ? null : position.value-BigInt(position.remainingCostXof)), cost:xof(position.remainingCostXof),
+          date:position.close ? formatDate.format(new Date(position.close.date+'T00:00:00Z')) : undefined,
+          href:companyUrl(lang,position.symbol)}))} />}
     </> : category === 'listed-equities' ? <>
       <dl className="wallet-position-tiles portfolio-summary-tiles portfolio-equity-metrics">
         {[xof(valuation?.value), xof(valuation?.cost), xof(valuation?.gain), formatChange(lang, valuation?.changeBasisPoints ?? null)]

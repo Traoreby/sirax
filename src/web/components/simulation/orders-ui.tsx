@@ -34,9 +34,9 @@ const reasons: Record<string, [string, string]> = {
   liquidity_remainder: ['Reliquat annulé faute de liquidité', 'Unfilled remainder cancelled'],
 };
 
-export function SimulationOrders({ lang, symbol, open, scope, transport = fetch, reviewRequired = false, walletPath }: {
+export function SimulationOrders({ lang, symbol, open, scope, transport = fetch, reviewRequired = false, walletPath, referencePrice, initialResponse, initialSide }: {
   lang: 'fr' | 'en'; symbol: string; open: boolean; scope: string; transport?: SimulationTransport;
-  reviewRequired?: boolean; walletPath?: string;
+  reviewRequired?: boolean; walletPath?: string; referencePrice?: number; initialResponse?: Promise<Response>; initialSide?: 'buy' | 'sell';
 }) {
   const column = lang === 'fr' ? 0 : 1;
   const t = (fr: string, en: string) => column ? en : fr;
@@ -49,7 +49,9 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   const [hasMore, setHasMore] = useState(true);
   const [kind, setKind] = useState('market');
   const [review, setReview] = useState<{ request: Request; estimate: Estimate }>();
-  const initialSide = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('side') === 'sell' ? 'sell' : 'buy';
+  const [side, setSide] = useState(initialSide ?? (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('side') === 'sell' ? 'sell' : 'buy'));
+  const [quantity, setQuantity] = useState('');
+  const [limit, setLimit] = useState('');
   const pendingKey = 'sirax.simulation.pending.' + scope;
   const [action, setAction] = useState<Request | undefined>(() => {
     try { return JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { return undefined; }
@@ -60,9 +62,13 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   const [walletMissing, setWalletMissing] = useState(false);
   const [notice, setNotice] = useState('');
   const busy = useRef(false);
+  const mutationRevision = useRef(0);
+  const initialRead = useRef(initialResponse);
 
   async function load(signal?: AbortSignal) {
-    const response = await transport('/api/simulation/orders', { signal });
+    const pending = initialRead.current;
+    initialRead.current = undefined;
+    const response = await (pending ?? transport('/api/simulation/orders', { signal }));
     if (!signal?.aborted) {
       setWalletMissing(response.status===404);
       if (response.status === 401 || response.status === 403) setSnapshot(undefined);
@@ -75,15 +81,16 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
     const controller = new AbortController();
     let next: ReturnType<typeof setTimeout>;
     async function refresh() {
+      const revision = mutationRevision.current;
       try {
-        if (!canPollSimulation()) return;
+        if (!canPollSimulation() || busy.current) return;
         const data = await load(controller.signal);
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && revision === mutationRevision.current && !busy.current) {
           setSnapshot(data);
           setLoadFailed(false);
         }
       } catch {
-        if (!controller.signal.aborted) setLoadFailed(true);
+        if (!controller.signal.aborted && revision === mutationRevision.current && !busy.current) setLoadFailed(true);
       } finally {
         if (!controller.signal.aborted) next = setTimeout(refresh, simulationPollMs);
       }
@@ -95,6 +102,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
   async function send(pending: Request) {
     if (busy.current) return;
     busy.current = true;
+    mutationRevision.current++;
     setSending(true);
     setReview(undefined);
     setAction(pending);
@@ -115,12 +123,14 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         throw new Error('unavailable');
       }
       const order = await response.json() as Order;
+      mutationRevision.current++;
       setAction(undefined);
       try { sessionStorage.removeItem(pendingKey); } catch { /* Storage may be disabled. */ }
       setNotice(states[order.status][column] + (order.terminal_reason && reasons[order.terminal_reason] ? ' · ' + reasons[order.terminal_reason][column] : ''));
       setOlder(rows => rows.map(row => row.id === order.id ? { ...row, status:order.status, terminal_reason:order.terminal_reason } : row));
       const updated = await load().catch(() => undefined);
-      if (updated) setSnapshot(updated);
+      if (updated) { setSnapshot(updated); setLoadFailed(false); }
+      else setLoadFailed(true);
     } catch {
       setNotice(t('Vérifiez l’historique avant de ressaisir un ordre. Le bouton Réessayer reprend la même demande.',
         'Check the order history before placing a new order. Retry sends the same request.'));
@@ -132,7 +142,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
 
   async function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!open || action || busy.current || review) return;
+    if (!open || !snapshot || loadFailed || action || busy.current || review) return;
     const data = new FormData(event.currentTarget);
     const request: Request = { id: crypto.randomUUID(), action:'place', symbol, kind,
       side:String(data.get('side')), quantity:String(data.get('quantity')),
@@ -178,6 +188,12 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
 
   const estimate = review?.estimate;
   const amount = (value: string | null) => value === null ? t('Indisponible','Unavailable') : money(value);
+  const indicatedPrice = kind === 'limit' ? Number(limit) : referencePrice;
+  const units = Number(quantity);
+  const indicativeGross = Number.isSafeInteger(units) && units > 0 && units <= 1000000000 &&
+    indicatedPrice !== undefined && Number.isSafeInteger(indicatedPrice) && indicatedPrice > 0 && indicatedPrice <= 1000000000
+      ? BigInt(units) * BigInt(indicatedPrice) : undefined;
+  const indicativeFee = indicativeGross === undefined ? undefined : (indicativeGross + 499n) / 500n;
   return <section className="wallet-card sim-orders" id="simulation-orders">
     {!symbol && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}
@@ -186,7 +202,8 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
       : t('Portefeuille virtuel indisponible.', 'Virtual portfolio unavailable.')}{walletMissing && walletPath && <> <a href={walletPath}>{t('Ouvrir mon portefeuille', 'Open My portfolio')}</a></>}</p>}
     {loadFailed && !walletMissing && <button type="button" className="button outline" onClick={() => { setLoadFailed(false); setReload(value => value + 1); }}>
       {t('Réessayer', 'Try again')}</button>}
-    {!snapshot ? (!loadFailed && <p>{t('Chargement…', 'Loading…')}</p>) : <>
+    {!snapshot && !loadFailed && <p role="status">{t('Vérification des espèces et titres disponibles…', 'Checking available cash and shares…')}</p>}
+    {snapshot && <>
       <dl className="sim-quote-grid">
         <div><dt>{t('Espèces', 'Cash')}</dt><dd>{money(snapshot.balance)}</dd></div>
         <div><dt>{t('Réservées', 'Reserved')}</dt><dd>{money(snapshot.reserved)}</dd></div>
@@ -194,16 +211,23 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         {symbol && <div><dt>{t('Titres disponibles', 'Available shares')} · {symbol}</dt>
           <dd>{formatter.format(BigInt(snapshot.positions.find(position => position.symbol === symbol)?.available ?? '0'))}</dd></div>}
       </dl>
+    </>}
       {symbol && <form className="sim-order-form" onSubmit={place}>
-        <label>{t('Sens', 'Side')}<select name="side" defaultValue={initialSide} disabled={sending || !!review}><option value="buy">{t('Acheter', 'Buy')}</option>
+        <label>{t('Sens', 'Side')}<select name="side" value={side} onChange={event => setSide(event.currentTarget.value === 'sell' ? 'sell' : 'buy')} disabled={sending || !!review}><option value="buy">{t('Acheter', 'Buy')}</option>
           <option value="sell">{t('Vendre', 'Sell')}</option></select></label>
         <label>{t('Type', 'Type')}<select value={kind} disabled={sending || !!review} onChange={event => setKind(event.currentTarget.value)}>
           <option value="market">{t('Au marché', 'Market')}</option><option value="limit">{t('À cours limité', 'Limit')}</option></select></label>
-        <label>{t('Quantité', 'Quantity')}<input name="quantity" type="number" min="1" max="1000000000" step="1" disabled={sending || !!review} required /></label>
-        {kind === 'limit' && <label>{t('Limite XOF', 'Limit XOF')}<input name="limit" type="number" min="1" max="1000000000" step="1" disabled={sending || !!review} required /></label>}
-        <button disabled={!open || loadFailed || sending || !!action || !!review}>{reviewRequired ? t('Vérifier l’ordre', 'Review order') : t('Placer l’ordre virtuel', 'Place virtual order')}</button>
+        <label>{t('Quantité', 'Quantity')}<input name="quantity" type="number" min="1" max="1000000000" step="1" value={quantity} onChange={event => setQuantity(event.currentTarget.value)} disabled={sending || !!review} required /></label>
+        {kind === 'limit' && <label>{t('Limite XOF', 'Limit XOF')}<input name="limit" type="number" min="1" max="1000000000" step="1" value={limit} onChange={event => setLimit(event.currentTarget.value)} disabled={sending || !!review} required /></label>}
+        <button disabled={!snapshot || !open || loadFailed || sending || !!action || !!review}>{reviewRequired ? t('Vérifier l’ordre', 'Review order') : t('Placer l’ordre virtuel', 'Place virtual order')}</button>
       </form>}
+      {indicativeGross !== undefined && indicativeFee !== undefined && <div aria-live="polite">
+        <p>{t('Estimation indicative', 'Indicative estimate')} · {money(indicativeGross)} · {t('Commission', 'Fee')} {money(indicativeFee)}</p>
+        <p>{side === 'sell' ? t('Crédit estimé', 'Estimated proceeds') : t('Débit estimé', 'Estimated debit')} <strong>{money(side === 'sell' ? indicativeGross - indicativeFee : indicativeGross + indicativeFee)}</strong></p>
+        <small>{t('Prix et disponibilité à vérifier côté serveur avant confirmation.', 'Price and availability are checked by the server before confirmation.')}</small>
+      </div>}
       {symbol && !open && <p>{t('Le placement est momentanément indisponible.', 'Order placement is temporarily unavailable.')}</p>}
+    {snapshot && <>
       {review && estimate && <section className="sim-order-review" aria-labelledby="sim-order-review-heading">
         <h3 id="sim-order-review-heading">{t('Vérification de l’ordre virtuel', 'Virtual order review')}</h3>
         <p>{review.request.side === 'sell' ? t('Vente', 'Sell') : t('Achat', 'Buy')} · {review.request.quantity} × {symbol}</p>
@@ -222,7 +246,7 @@ export function SimulationOrders({ lang, symbol, open, scope, transport = fetch,
         {estimate.reason && <p role="alert">{reasons[estimate.reason]?.[column] ?? t('Ordre indisponible.', 'Order unavailable.')}</p>}
         <div className="company-shortcuts">
           <button type="button" className="button outline" onClick={() => setReview(undefined)}>{t('Modifier', 'Edit')}</button>
-          <button type="button" className="button primary" disabled={!open || !!estimate.reason || sending}
+          <button type="button" className="button primary" disabled={!open || loadFailed || !!estimate.reason || sending}
             onClick={() => void send(review.request)}>{t('Confirmer l’ordre virtuel', 'Confirm virtual order')}</button>
         </div>
       </section>}

@@ -2,7 +2,7 @@ import { url } from '../../../content';
 import type { Locale } from '../../../content';
 import { marketSymbol } from '../../../core/market';
 
-const filters = ['q', 'sector', 'segment', 'page'] as const;
+const filters = ['q', 'sector', 'segment', 'sort', 'favorites', 'page'] as const;
 
 export function simulationSummaryQuery(symbol?: string) {
   return '?view=summary' + (symbol ? '&symbol=' + encodeURIComponent(symbol) : '');

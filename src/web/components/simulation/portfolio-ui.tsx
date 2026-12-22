@@ -6,6 +6,8 @@ import { SimulationInstruments } from './instruments';
 import { url } from '../../../content';
 import { companyProfile } from '../../../config/marketCompanies';
 import { historyComplete } from '../../../core/marketSimulation';
+import { PortfolioOverview } from '../portfolioOverview';
+import { trainingDirectory } from './catalogue';
 
 type Locale='fr'|'en';
 type Point={id:string;at:string;kind:string;total:string|null;complete_session:boolean};
@@ -62,8 +64,28 @@ function ValueChart({ points,lang }: {points:Point[];lang:Locale}) {
   </>;
 }
 
+export function SimulationHoldings({lang,data}:{lang:Locale;data:Report}) {
+  const t=translator(lang);
+  const number=new Intl.NumberFormat(lang==='fr'?'fr-FR':'en-GB');
+  const money=(value:string|null)=>value===null?t('Indisponible','Unavailable'):number.format(BigInt(value))+' XOF';
+    const gain = data.latent === null ? null : BigInt(data.realized) + BigInt(data.latent);
+    const signedMoney = (value: string | bigint | null) => value === null ? t('Indisponible','Unavailable') : (BigInt(value)>0n ? '+' : '') + money(String(value));
+    const direction = (value: string | bigint | null): 'up' | 'down' | undefined => value === null || BigInt(value)===0n ? undefined : BigInt(value)>0n ? 'up' : 'down';
+    return <PortfolioOverview lang={lang} simulated total={money(data.total)} gain={signedMoney(gain)} gainDirection={direction(gain)}
+      performance={data.returnPercent===null ? t('Indisponible','Unavailable') : new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'}).format(Number(data.returnPercent))+' %'}
+      performanceAsOf={data.returnPercent!==null && data.returnAsOf ? stamp(lang,data.returnAsOf) : undefined}
+      cash={money(data.available)} reserved={money(data.reserved)} totalCash={money(data.cash)} securities={money(data.securities)}
+      count={data.marks.length} partial={data.total===null} asOf={stamp(lang,data.asOf)} positions={data.marks.map(mark => ({
+        symbol:mark.symbol, name:trainingDirectory.find(issuer=>issuer.symbol===mark.symbol)?.name ?? mark.symbol,
+        quantity:number.format(BigInt(mark.quantity)), pru:new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(mark.pru))+' XOF',
+        price:money(mark.price), value:money(mark.value), gain:signedMoney(mark.latent), direction:direction(mark.latent), cost:money(mark.cost),
+        date:mark.quoteAt ? stamp(lang,mark.quoteAt) : undefined, href:url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol),
+        sellHref:url(lang,'simulationCompany')+'?symbol='+encodeURIComponent(mark.symbol)+'&side=sell#simulation-orders'
+      }))} />;
+}
+
 export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRead}:{
-  lang:Locale;scope:string;transport?:SimulationTransport;view?:'all'|'overview'|'positions'|'performance'|'cash';
+  lang:Locale;scope:string;transport?:SimulationTransport;view?:'all'|'overview'|'positions'|'performance'|'cash'|'holdings';
   onRead?: (summary: { count: number; value: string | null } | undefined) => void;
 }) {
   const t=translator(lang);
@@ -141,6 +163,7 @@ export function SimulationPortfolio({lang,scope,transport=fetch,view='all',onRea
     }catch{setNotice(t('Historique indisponible.', 'History unavailable.'));}
     finally{lock.current=false;setBusy(false);}
   }
+  if(view==='holdings' && data) return <SimulationHoldings lang={lang} data={data} />;
   return <section className="wallet-card sim-portfolio" id="portefeuille">
     {view !== 'performance' && <p className="sim-label">{t('MARCHÉ SIMULÉ — DONNÉES FICTIVES À DES FINS PÉDAGOGIQUES',
       'SIMULATED MARKET — FICTITIOUS DATA FOR EDUCATIONAL PURPOSES')}</p>}

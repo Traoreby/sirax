@@ -1,5 +1,7 @@
 import { verifiedCompanyDocuments } from '../core/companyDocuments';
 import type { CompanyDocument } from '../core/companyDocuments';
+import archiveDocuments from './companyArchiveDocuments.json';
+import catalogue from '../../supabase/brvm-data-pilot/fixtures/catalogue-2026-12-09.json';
 
 const brvm = 'https://www.brvm.org';
 const files = `${brvm}/sites/default/files/`;
@@ -82,10 +84,15 @@ const sonatelEntries: readonly SonatelEntry[] = [
   }
 ];
 
-const documents: readonly CompanyDocument[] = sonatelEntries.map(entry => ({
+const documents: readonly CompanyDocument[] = [...sonatelEntries.map(entry => ({
   ...entry, symbol: 'SNTS', company: 'Sonatel', format: 'PDF', language: 'fr', verifiedAt: '2026-12-06', status: 'available',
   originalFilename: entry.fileUrl?.split('/').at(-1)
-}));
+} satisfies CompanyDocument)), ...archiveDocuments.map(entry => ({
+  ...entry, id: entry.symbol.toLowerCase() + '-archive-' + entry.year + '-' + entry.period,
+  company: catalogue.records.find(issuer => issuer.symbol === entry.symbol)?.name ?? entry.symbol,
+  format: 'PDF', language: 'fr', verifiedAt: '2026-12-20', publisher: 'BRVM',
+  originalFilename: entry.fileUrl.split('/').at(-1)
+} as CompanyDocument))];
 
 export function companyDocuments(symbol: string) {
   return verifiedCompanyDocuments(documents, symbol);

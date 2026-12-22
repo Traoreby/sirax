@@ -139,14 +139,8 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait(pathEquals('/en/portfolio/simulated-market/company/')+' && location.search==="?symbol=SNTS" && document.body.innerText.includes("Last simulated quote")');
     assert.equal(await evaluate('!!document.querySelector(".sim-orders input[name=quantity]")'),false);
     assert.equal(await evaluate("!!document.querySelector('.sim-integration a[href$=\"/admin/\"]')"),false);
-    const sectionHeadings = ['company-overview','company-financials','company-documents'];
-    for (const [index, heading] of [[0,sectionHeadings[0]],[2,sectionHeadings[1]],[3,sectionHeadings[2]]]) {
-      await click('.sim-market nav.market-history-ranges button:nth-child('+(index+1)+')');
-      await wait('!!document.getElementById('+JSON.stringify(heading)+')');
-      assert.equal(await evaluate(JSON.stringify(sectionHeadings)+'.filter(id=>document.getElementById(id)).length'),1);
-    }
-    await click('.sim-market nav.market-history-ranges button:nth-child(2)');
-
+    assert.equal(await evaluate('!!document.querySelector("#company-overview,#company-financials,#company-documents")'),false);
+    assert.ok(await evaluate('!!document.querySelector(".sim-trade-actions .sirax-market-buy") && !!document.querySelector(".sim-trade-actions .sirax-market-sell")'));
     await evaluate(`(() => {
       const fetchOriginal = window.fetch;
       window.auditHistoryReads = 0;
@@ -158,18 +152,38 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await wait('!!document.querySelector(".sim-chart-slot")');
     await evaluate('document.querySelector(".sim-chart-slot").scrollIntoView()');
     await wait('!!document.querySelector(".sim-chart h2")');
-    await click('.sim-market nav.market-history-ranges button:nth-child(1)');
-    await wait('!!document.getElementById("company-overview")');
-    await click('.sim-market nav.market-history-ranges button:nth-child(2)');
-    await wait('!!document.querySelector(".sim-chart-slot")');
-    await evaluate('document.querySelector(".sim-chart-slot").scrollIntoView()');
-    await wait('!!document.querySelector(".sim-chart h2")');
+    await click('.sim-chart .market-history-ranges button:nth-child(1)');
+    await click('.sim-chart .market-history-ranges button:nth-child(2)');
     const historyReads = await evaluate('window.auditHistoryReads');
-    assert.ok(historyReads<=1, 'Reopening an unchanged history must not duplicate the network request');
-    console.log('Chromium · deux ouvertures successives de l’historique : '+historyReads+' appel(s) réseau observé(s).');
+    assert.ok(historyReads<=1, 'Changing the chart period must not duplicate the network request');
+    console.log('Chromium · changement de période de l’historique : '+historyReads+' appel(s) réseau observé(s).');
 
+    await evaluate(`(() => {
+      const original = window.fetch;
+      const waiting = new Promise(resolve => window.releaseTicketRead = resolve);
+      window.ticketReads = 0;
+      window.fetch = async (input, init) => {
+        if (typeof init?.body === 'string') {
+          const body = JSON.parse(init.body);
+          if (body.resource === 'orders' && body.write === false) {
+            window.ticketReads++;
+            await waiting;
+          }
+        }
+        return original(input, init);
+      };
+    })()`);
+    const ticketStarted = performance.now();
     await click('[aria-controls="simulation-ticket"]');
-    await wait('!!document.querySelector(".sim-orders input[name=quantity]")');
+    await wait('!!document.querySelector(".sim-orders input[name=quantity]") && window.ticketReads === 1');
+    const ticketReadyMs = Math.round(performance.now() - ticketStarted);
+    assert.ok(await evaluate('document.querySelector(".sim-orders form button").disabled'));
+    await setInput('.sim-orders input[name=quantity]', '1');
+    await wait('document.querySelector(".sim-orders")?.innerText.includes("Indicative estimate")');
+    assert.ok(await evaluate('document.querySelector(".sim-orders form button").disabled'));
+    await evaluate('window.releaseTicketRead()');
+    await wait('!!document.querySelector(".sim-orders form button:not([disabled])")');
+    console.log('Chromium : ticket et estimation visibles avant réponse privée, soumission bloquée, lecture unique ('+ticketReadyMs+' ms).');
     await confirmOrder();
     await wait('document.querySelector(".sim-orders")?.innerText.includes("2 share(s)")');
 
@@ -182,7 +196,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     if (process.env.SIRAX_BROWSER_PERFORMANCE === '1') {
       const recorded = [];
       await cdp('Network.enable',{});
-      const until = () => wait('!!document.querySelector(".sim-ticker") && !!document.querySelector(".sim-table tbody a")');
+      const until = () => wait('!!document.querySelector(".sim-ticker") && !!document.querySelector(".sirax-market-list .sirax-market-profile")');
       const openPositions = async portfolio => {
         await navigate(portfolio);
         await wait(pathEquals(portfolio)+' && !!document.querySelector(".wallet-shell")');
@@ -220,7 +234,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           await cdp('Network.setCacheDisabled',{cacheDisabled:true});
           let start = performance.now();
           await navigate(market);
-          await wait('[...document.querySelectorAll(".sim-table tbody th,.market-mobile-equities .sim-mobile-summary")].some(node=>node.getClientRects().length>0)');
+          await wait('[...document.querySelectorAll(".sirax-market-row")].some(node=>node.getClientRects().length>0)');
           const firstDirectory = Math.round(performance.now()-start);
           await until();
           const cold = Math.round(performance.now()-start);
@@ -252,7 +266,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
           const warmVitals = await evaluate('window.siraxVitals');
           const warmMarketViews = await evaluate('window.auditMarketViews');
           await setInput('.sim-catalogue input[type=search]','SNTS');
-          const listing = (width<571 ? '.market-mobile-equities' : '.market-table')+' a[href$="symbol=SNTS"]';
+          const listing = '.sirax-market-list .sirax-market-profile[href$="symbol=SNTS"]';
           await wait('!!document.querySelector('+JSON.stringify(listing)+')');
           start = performance.now();
           await trustedClick(listing);
@@ -320,7 +334,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await cdp('Network.setCacheDisabled',{cacheDisabled:false});
       await setInput('.sim-catalogue input[type=search]','SNTS');
       const documentStart = await evaluate('performance.timeOrigin');
-      const listing = (layout.width<571 ? '.sim-catalogue .market-mobile-equities ' : '.sim-catalogue .market-table ')+'a[href$="symbol=SNTS"]';
+      const listing = '.sim-catalogue .sirax-market-profile[href$="symbol=SNTS"]';
       await wait('!!document.querySelector('+JSON.stringify(listing)+')');
       await evaluate(`(() => {
         const request = window.fetch;
@@ -364,15 +378,14 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await wait('!!document.querySelector("#market-heading")');
       await wait('document.body.innerText.includes('+JSON.stringify(layout.label==='Marché simulé'?'Cotations indisponibles':'Quotes unavailable')+')');
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
-      const issuerLink = (layout.width<640 ? '.market-mobile-equities ' : '.market-table ')+'a[href$="symbol=BICB"]';
+      const issuerLink = '.sirax-market-list a[href$="symbol=BICB"]';
       const selector = JSON.stringify(issuerLink);
       await wait('!!document.querySelector('+selector+')');
-      if (layout.width<640) await evaluate('document.querySelector('+selector+').closest("details").open=true');
+
       assert.ok(await evaluate('document.querySelector('+selector+').getBoundingClientRect().height>0'));
       await click(issuerLink);
-      await wait('location.search==="?symbol=BICB" && !!document.getElementById("company-overview")');
-      await click('a[href="#company-quotes"]');
-      await wait('!!document.getElementById("company-quotes") && location.hash==="#company-quotes"');
+      await wait('location.search==="?symbol=BICB" && !!document.getElementById("company-quotes")');
+      assert.equal(await evaluate('!!document.querySelector("#company-overview,#company-financials,#company-documents")'),false);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
       assert.equal(await evaluate('!!document.querySelector(".sim-market")'),false);
     }
@@ -388,7 +401,18 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     })()`);
     await wait('new URLSearchParams(location.search).get("sector")==="TEL"');
     await setInput('.sim-catalogue input[type=search]','SNTS');
-    await wait('!!document.querySelector(".sim-table a[href*=SNTS]") && location.search.includes("q=SNTS")');
+    await wait('!!document.querySelector(".sirax-market-list a[href*=SNTS]") && location.search.includes("q=SNTS")');
+    await click('.sirax-market-star');
+    await wait('document.querySelector(".sirax-market-star")?.getAttribute("aria-pressed")==="true"');
+    await click('.sim-favorites-filter');
+    await wait('location.search.includes("favorites=1")');
+    await click('.sirax-market-buy');
+    await wait('location.search.includes("side=buy") && !!document.querySelector("#simulation-ticket input[name=quantity]")');
+    assert.equal(await evaluate('document.querySelector("#simulation-ticket select[name=side]")?.value'),'buy');
+    await click('.sim-market .wallet-heading a');
+    await wait(pathEquals(marketPath)+' && location.search.includes("favorites=1") && !!document.querySelector(".sirax-market-star")');
+    await click('.sim-favorites-filter');
+    await wait('!location.search.includes("favorites=1")');
     await click('.wallet-desktop-nav a[href$="#positions"]');
     await wait(pathEquals('/fr/portefeuille/')+' && location.hash==="#positions"');
     await wait('!!document.querySelector(\'.wallet-desktop-nav a[href$="/marche-simule/"]\')');
@@ -424,10 +448,13 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
     await navigate('/fr/portefeuille/#history');
     await wait('document.body.innerText.includes("Historique des ordres et exécutions")');
     await navigate('/fr/portefeuille/#positions');
-    await wait('document.body.innerText.includes("Espèces réservées") && !!document.querySelector(".portfolio-instruments a")');
-    await click('.portfolio-instruments a');
-    await wait('!!document.querySelector(".sim-portfolio tbody") && document.body.innerText.includes("PRU")');
-    const sellLink = '.sim-portfolio a[href*="symbol=SNTS&side=sell"]';
+    for (const width of [1440,768,390]) {
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+      await wait('!!document.querySelector(".portfolio-value-amount") && !!document.querySelector(".portfolio-holding summary")');
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
+    }
+    await click('.portfolio-holding summary');
+    const sellLink = '.portfolio-holding[open] a[href*="symbol=SNTS&side=sell"]';
     await wait('!!document.querySelector('+JSON.stringify(sellLink)+')');
     await click(sellLink);
     await wait('location.search.includes("side=sell") && document.querySelector(".sim-orders select[name=side]")?.value==="sell"');
@@ -442,7 +469,7 @@ export async function verifyBrowser({ origin, fixturePassword, email, adminEmail
       await navigate('/fr/portefeuille/marche-simule/');
       await wait(pathEquals('/fr/connexion/')+' && new URLSearchParams(location.search).get("flow")==="simulation"');
       await signIn(email);
-      await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sim-table")');
+      await wait(pathEquals('/fr/portefeuille/marche-simule/')+' && !!document.querySelector(".sirax-market-list")');
       await navigate('/fr/portefeuille/#history');
       await wait('!!document.querySelector(".sim-orders details") && document.querySelector(".sim-orders details summary").textContent.includes("Vente")');
     }

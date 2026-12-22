@@ -61,7 +61,6 @@ export interface MarketServices {
   read(): Promise<MarketSnapshot | null>;
   catalogue?(): Promise<readonly CatalogueIssuer[]>;
   company?(symbol: string): Promise<CatalogueIssuer | null>;
-  companyArchive?(symbol: string): Promise<string | undefined>;
 }
 
 export type MarketDirection = '' | 'up' | 'down' | 'flat';

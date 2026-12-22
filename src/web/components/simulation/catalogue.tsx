@@ -15,9 +15,9 @@ export const trainingDirectory = trainingCatalogue.records.map(({symbol, name, c
   source: trainingCatalogue.source, observedOn: trainingCatalogue.observedOn
 })) as CatalogueIssuer[];
 
-export function SimulationCatalogue({ lang, issuers, equities, companyPath, failed, loading, routeSearch, checking = false }: {
+export function SimulationCatalogue({ lang, issuers, equities, companyPath, failed, loading, routeSearch, checking = false, scope, ordersEnabled = false }: {
   lang: Locale; issuers: readonly CatalogueIssuer[]; equities: Quotes; companyPath: string; failed: boolean; loading: boolean; routeSearch: string;
-  checking?: boolean;
+  checking?: boolean; scope?: string; ordersEnabled?: boolean;
 }) {
   const t = (fr: string, en: string) => lang === 'fr' ? fr : en;
   const [selection, setSelection] = useState(() => simulationCatalogueSearch(routeSearch));
@@ -25,6 +25,21 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
   const query = selection.get('q') ?? '';
   const sector = selection.get('sector') ?? '';
   const segment = selection.get('segment') ?? '';
+  const sort = selection.get('sort') ?? '';
+  const favoritesOnly = selection.get('favorites') === '1';
+  const favoriteKey = scope ? 'sirax.simulation.favorites.' + scope : undefined;
+  const [favorites, setFavorites] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const stored: unknown = favoriteKey ? JSON.parse(localStorage.getItem(favoriteKey) ?? '[]') : [];
+      setFavorites(Array.isArray(stored) ? stored.filter((symbol): symbol is string => typeof symbol === 'string') : []);
+    } catch { setFavorites([]); }
+  }, [favoriteKey]);
+  function toggleFavorite(symbol: string) {
+    const next = favorites.includes(symbol) ? favorites.filter(item => item !== symbol) : [...favorites, symbol];
+    setFavorites(next);
+    if (favoriteKey) try { localStorage.setItem(favoriteKey, JSON.stringify(next)); } catch { /* Favorites remain available during this visit. */ }
+  }
   const requestedPage = Number(selection.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   function change(key: string, value: string) {
@@ -44,12 +59,21 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
     }));
     return [...published, ...additional];
   }, [issuers, equities]);
-  const filtered = useMemo(() => filterMarketEquities(catalogue.filter(row => !segment || row.issuer?.segment === segment),
-    query, sector, '', '', lang), [catalogue, segment, query, sector, lang]);
+  const filtered = useMemo(() => {
+    const result = filterMarketEquities(catalogue.filter(row => (!segment || row.issuer?.segment === segment) &&
+      (!favoritesOnly || favorites.includes(row.symbol))), query, sector, '', '', lang);
+    if (sort === 'symbol') result.sort((a,b) => a.symbol.localeCompare(b.symbol));
+    if (sort === 'price' || sort === 'change') result.sort((a,b) => {
+      const first = quotes.get(a.symbol), second = quotes.get(b.symbol);
+      if (!first || !second) return Number(!!second) - Number(!!first);
+      return sort === 'price' ? second.close-first.close : second.changePercent-first.changePercent;
+    });
+    return result;
+  }, [catalogue, segment, query, sector, lang, sort, favoritesOnly, favorites, quotes]);
   const pages = Math.max(1, Math.ceil(filtered.length / marketPageSize));
   const current = Math.min(page, pages);
   const rows = filtered.slice((current-1)*marketPageSize, current*marketPageSize);
-  const reservedRows = query || sector || segment ? 1 : marketPageSize;
+  const reservedRows = query || sector || segment || favoritesOnly ? 1 : marketPageSize;
   const skeleton = loading ? Array.from({length:Math.max(0,reservedRows-rows.length)}, (_, index) => index) : [];
   const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
   const signed = new Intl.NumberFormat(lang, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
@@ -66,17 +90,16 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
         : loading && !failed ? t('Statut en attente', 'Status pending') : t('Non activé ou indisponible', 'Inactive or unavailable');
     return row.issuer ? catalogueSegments[row.issuer.segment][lang]+' · '+eligibility : eligibility;
   };
-  const columns = [t('Dernier cours simulé', 'Last simulated price'), t('Variation', 'Change'),
-    t('Volume de séance', 'Session volume'), t('Liquidité du créneau', 'Slot liquidity')];
-  const profile = (symbol: string) => {
+  const profile = (symbol: string, side?: 'buy' | 'sell') => {
     const next = new URLSearchParams(selection);
     next.set('symbol', symbol);
+    if (side) next.set('side', side);
     return simulationHref(companyPath, next);
   };
   return <section className="wallet-card market-catalogue sim-catalogue" aria-labelledby="simulation-catalogue" aria-busy={loading}>
     <h2 id="simulation-catalogue" tabIndex={-1}>{t('Catalogue du marché simulé', 'Simulated market catalogue')}</h2>
     {failed && <p role="status">{t('Le catalogue des sociétés est momentanément indisponible.', 'The issuer catalogue is temporarily unavailable.')}</p>}
-    <div className="market-filter">
+    <div className="market-filter sim-market-filters">
       <label className="market-search">{t('Rechercher un nom ou un symbole', 'Search company name or ticker')}
         <input type="search" className="field-control" disabled={checking} value={query} onChange={e=>change('q',e.currentTarget.value)} />
       </label>
@@ -84,6 +107,12 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
         <option value="">{t('Tous', 'All')}</option>
         {Object.entries(catalogueSectors).map(([key,label])=><option key={key} value={key}>{label[lang]}</option>)}
       </select></label>
+      <label>{t('Trier par', 'Sort by')}<select className="field-control" disabled={checking} value={sort} onChange={e=>change('sort',e.currentTarget.value)}>
+        <option value="">{t('Société (A–Z)', 'Company (A–Z)')}</option><option value="symbol">{t('Symbole', 'Ticker')}</option>
+        <option value="price">{t('Cours décroissant', 'Highest price')}</option><option value="change">{t('Plus fortes hausses', 'Top gainers')}</option>
+      </select></label>
+      {scope && <button type="button" className="sim-favorites-filter" aria-pressed={favoritesOnly} onClick={()=>change('favorites',favoritesOnly?'':'1')}>
+        {favoritesOnly?'★':'☆'} {t('Favoris','Favorites')}</button>}
       <label>{t('Compartiment', 'Segment')}<select className="field-control" disabled={checking} value={segment} onChange={e=>change('segment',e.currentTarget.value)}>
         <option value="">{t('Tous', 'All')}</option>
         {Object.entries(catalogueSegments).map(([key,label])=><option key={key} value={key}>{label[lang]}</option>)}
@@ -93,30 +122,25 @@ export function SimulationCatalogue({ lang, issuers, equities, companyPath, fail
       : loading ? t('Chargement du catalogue…', 'Loading catalogue…')
       : filtered.length === 0 && failed ? t('Catalogue indisponible', 'Catalogue unavailable')
         : filtered.length + ' ' + t('titres', 'instruments')}</p>
-    {(loading || rows.length>0) && <>
-      <div className="market-table table-scroll" role="region" tabIndex={loading ? -1 : 0} aria-labelledby="simulation-catalogue">
-        <table className="sim-table"><thead><tr><th scope="col">{t('Société', 'Company')}</th>
-          {columns.map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-          <tbody>{rows.map(row=><tr key={row.symbol}>
-            <th scope="row">{checking ? <span>{row.name} · {row.symbol}</span> : <a href={profile(row.symbol)}>{row.name} · {row.symbol}</a>}<small>{detail(row)}</small></th>
-            {values(row.symbol).map((value,i)=><td key={columns[i]}>{value}</td>)}
-          </tr>)}{skeleton.map(index=><tr key={index} aria-hidden="true">
-            <td><span className="sim-skeleton" /></td>{columns.map(label=><td key={label}><span className="sim-skeleton" /></td>)}
-          </tr>)}</tbody></table>
-      </div>
-      <ul className="market-mobile-equities">{rows.map(row=>{
+    {(loading || rows.length>0) && <ul className="sirax-market-list">{rows.map(row=>{
         const [price, variation, volume, liquidity] = values(row.symbol);
-        return <li key={row.symbol} className="sim-mobile-company">
-          <div className="sim-mobile-summary"><div>{checking ? <span>{row.name} · {row.symbol}</span> : <a href={profile(row.symbol)}>{row.name} · {row.symbol}</a>}
-            <small>{detail(row)}</small></div><div><strong>{price}</strong><small>{variation}</small></div></div>
-          <details><summary>{t('Volume et liquidité', 'Volume and liquidity')}</summary><dl>
-            <div><dt>{columns[2]}</dt><dd>{volume}</dd></div><div><dt>{columns[3]}</dt><dd>{liquidity}</dd></div>
-          </dl></details>
+        const quote = quotes.get(row.symbol);
+        const tradable = ordersEnabled && !checking && !failed && !loading && quote?.tradable && row.issuer?.status !== 'suspended';
+        const starred = favorites.includes(row.symbol);
+        return <li key={row.symbol} className="sirax-market-row">
+          <div className="sirax-market-identity"><span className="sirax-market-symbol" aria-hidden="true">{row.symbol}</span>
+            <div>{checking ? <strong>{row.name} · {row.symbol}</strong> : <a className="sirax-market-profile" href={profile(row.symbol)}>{row.name} · {row.symbol}</a>}
+              <small>{detail(row)}</small></div></div>
+          <div className="sirax-market-price"><strong>{price}</strong><small data-direction={quote && quote.changePercent !== 0 ? quote.changePercent>0?'up':'down':undefined}>{variation}</small></div>
+          <div className="sirax-market-volume"><small>{t('Volume','Volume')}</small><strong>{volume}</strong><small>{t('Liquidité','Liquidity')} · {liquidity}</small></div>
+          <div className="sirax-market-actions">{tradable && <><a className="sirax-market-buy" href={profile(row.symbol,'buy')} aria-label={t('Acheter virtuellement','Buy virtually')+' '+row.symbol}>{t('Acheter','Buy')}</a><a className="sirax-market-sell" href={profile(row.symbol,'sell')} aria-label={t('Vendre virtuellement','Sell virtually')+' '+row.symbol}>{t('Vendre','Sell')}</a></>}
+            {scope && !checking && <button type="button" className="sirax-market-star" aria-pressed={starred} aria-label={t('Favori','Favorite')+' '+row.symbol} onClick={()=>toggleFavorite(row.symbol)}>{starred?'★':'☆'}</button>}</div>
         </li>;
-      })}{skeleton.map(index=><li key={index} className="sim-mobile-company" aria-hidden="true">
+      })}{skeleton.map(index=><li key={index} className="sirax-market-row" aria-hidden="true">
         <span className="sim-skeleton" />
       </li>)}</ul>
-    </>}
+    }
+    {!loading && !rows.length && <p>{favoritesOnly ? t('Aucun favori correspondant.','No matching favorites.') : t('Aucun titre correspondant.','No matching instruments.')}</p>}
     <nav className="market-pagination" aria-label={t('Pagination des titres', 'Instrument pages')}>
       <button type="button" className="button outline" disabled={loading || current===1} onClick={()=>change('page',String(current-1))}>{t('Précédent', 'Previous')}</button>
       <span aria-live="polite">{loading ? '…' : current + ' / ' + pages}</span>

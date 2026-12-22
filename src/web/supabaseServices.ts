@@ -345,12 +345,6 @@ export function createSupabaseServices(preview: Pick<WebServices, 'getEstimate'>
         if (error) throw error;
         return data as CatalogueIssuer | null;
       },
-      async companyArchive(symbol) {
-        const { data, error } = await client.rpc('sirax_brvm_catalogue_company', { p_symbol: symbol, p_section: 'documents' });
-        if (error?.code === 'PGRST202') return undefined;
-        if (error) throw error;
-        return (data as { archive?: string } | null)?.archive;
-      },
       async read() {
         const { data, error } = await client.rpc('sirax_brvm_pilot_close');
         if (error?.code === 'PGRST202') return null;
